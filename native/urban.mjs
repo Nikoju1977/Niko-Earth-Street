@@ -15,7 +15,7 @@ export function buildingMesh(poly,h,y,spec=null){
  const n=poly.length;if(n<3||n>250||!Number.isFinite(h)||h<=0||!Number.isFinite(y))return null;
  const roof=triangulate(poly);if(!roof)return null;
  const pitched=quadRoof(poly,spec,h),eave=y+h-(pitched?.rise||0),vertices=[],indices=[];
- for(let i=0;i<n;i++){const a=poly[i],b=poly[(i+1)%n],k=vertices.length/5;vertices.push(a[0],y,a[1],0,0,b[0],y,b[1],1,0,a[0],eave,a[1],0,1,b[0],eave,b[1],1,1);indices.push(k,k+1,k+2,k+2,k+1,k+3);}
+ for(let i=0;i<n;i++){const a=poly[i],b=poly[(i+1)%n],k=vertices.length/5,len=Math.hypot(b[0]-a[0],b[1]-a[1]);vertices.push(a[0],y,a[1],0,0,b[0],y,b[1],len,0,a[0],eave,a[1],0,eave-y,b[0],eave,b[1],len,eave-y);indices.push(k,k+1,k+2,k+2,k+1,k+3);}
  if(!pitched){const off=vertices.length/5;for(const [x,z]of poly)vertices.push(x,y+h,z,-1,0);for(const i of roof)indices.push(off+i);}
  else{
   const {q,r0,r1}=pitched,top=y+h;

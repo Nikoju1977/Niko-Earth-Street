@@ -23,7 +23,7 @@ canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);
 canvas.addEventListener('pointermove',e=>{const prev=pointers.get(e.pointerId);if(!prev)return;pointers.set(e.pointerId,[e.clientX,e.clientY]);if(pointers.size===1)move(e.clientX-prev[0],e.clientY-prev[1]);else if(pointers.size===2){const [a,b]=[...pointers.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch>0&&(d/pinch>1.5||d/pinch<.67)){changeZoom(d>pinch?1:-1,(a[0]+b[0])/2-w/2,(a[1]+b[1])/2-h/2);pinch=d;}}});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{pointers.delete(e.pointerId);pinch=0;});
 canvas.addEventListener('wheel',e=>{e.preventDefault();changeZoom(e.deltaY<0?1:-1,e.clientX-w/2,e.clientY-h/2);},{passive:false});
-$('plus').onclick=()=>changeZoom(1);$('minus').onclick=()=>changeZoom(-1);$('satellite').onclick=()=>{satellite=!satellite;redraw();};
+$('plus').onclick=()=>changeZoom(1);$('minus').onclick=()=>changeZoom(-1);$('satellite').onclick=()=>{satellite=!satellite;$('satellite').setAttribute('aria-pressed',String(satellite));redraw();};
 $('loc').onsubmit=e=>{e.preventDefault();const p=parsePosition($('coord').value);if(!p){$('state').textContent='Coordonnées invalides';return;}center=mapPoint(...p,z);$('coord').blur();redraw();};
 $('gps').onclick=()=>navigator.geolocation?.getCurrentPosition(p=>{center=mapPoint(p.coords.latitude,p.coords.longitude,z);redraw();},()=>{$('state').textContent='Position indisponible';},{timeout:10000});
 $('share').onclick=async()=>{try{await navigator.clipboard.writeText(stateURL().href);$('state').textContent='Lien copié';}catch{history.replaceState(null,'',stateURL());$('state').textContent='Lien disponible dans la barre d’adresse';}};

@@ -84,10 +84,10 @@ if (roadwalkButton) roadwalkButton.onclick = () => {
         })()}>Hybride réel · Niko GEO</a>''')
     # Preserve the upstream legal notices and include an integration note.
     (out / "FUSION.md").write_text(
-        "# RAUS Earth Fusion V25\n"
+        "# RAUS Earth Fusion V26\n"
         "RAUS — Réseau Actif d'Utilité Sociale — https://www.lechasseur.art\n"
         "RoadWalk MIT upstream " + REV + "\n"
-        "Niko GEO Photographic V25 integration — Studio Niko Design.\n"
+        "Niko GEO Real-time Facades V26 integration — Studio Niko Design.\n"
         "Two renderers, one site. Location is transferred both ways; heading is transferred to Niko only.\n"
         "Street geometry is reconstructed; satellite resolution depends on providers. No imagery is bundled.\n",
         encoding="utf-8")
