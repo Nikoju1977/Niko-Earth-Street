@@ -1,0 +1,5 @@
+NIKO Reality V19 — Studio Niko Design
+Basé sur RAUS — Réseau Actif d'Utilité Sociale — https://www.lechasseur.art
+Code RAUS original et licence MIT conservés dans le dépôt hôte.
+Moteur optionnel indépendant; aucune fusion de moteurs ni import de photos Google.
+Source: https://github.com/Nikoju1977/RAUS-Earth-Street

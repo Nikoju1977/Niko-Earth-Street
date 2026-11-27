@@ -176,6 +176,21 @@ export default function Explorer() {
           </div>
           <div className="flex flex-col items-end gap-2">
           <ControlsBar mode={mode} onMode={onMode} time={time} onTime={onTime} weatherLabel={hud?.weatherLabel} onHelp={() => setHelp(true)} />
+          {hud && Number.isFinite(hud.lat) && Number.isFinite(hud.lon) && (
+            <a
+              data-testid="niko-reality-v19"
+              className="self-end rounded-xl border border-emerald-400/40 bg-slate-950/85 px-3 py-2 text-xs font-medium text-emerald-200 shadow-xl hover:bg-slate-800"
+              href={import.meta.env.BASE_URL + "niko-reality/native.html?" + new URLSearchParams({
+                lat: String(hud.lat), lon: String(hud.lon), heading: String(hud.heading),
+                mode: mode === "fly" ? "fly" : "walk",
+              }).toString()}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Ouvrir NIKO Reality V19 à la position actuelle dans un autre onglet"
+            >
+              Reality V19 · Studio Niko
+            </a>
+          )}
           <p
             className="pointer-events-auto max-w-[440px] text-right font-mono text-[9px] leading-tight text-slate-400/70 [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
             data-testid="hud-attribution"
