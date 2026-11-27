@@ -24,3 +24,6 @@ Version autonome de référence : https://nikoju1977.github.io/RAUS-Earth-Street
 Attribution : Basé sur RAUS — Réseau Actif d'Utilité Sociale — https://www.lechasseur.art. Les mentions et la licence MIT du code original restent intactes. Les conditions des sources tierces restent applicables. Pas de nouvelle licence générale attribuée au code Studio Niko.
 
 CI : le workflow de cette branche récupère la révision RAUS exacte, vérifie le dry-run, installe les fichiers, compile le frontend et vérifie les ressources générées. La validation sur appareil et le déploiement du dépôt original restent à faire.
+
+## Branche RAUS prête à récupérer
+Le workflow publie aussi, après compilation réussie, une branche `raus/ready-v19` dans le dépôt Studio Niko, contenant l'historique RAUS et le commit d'intégration. Le push est non forcé. Thierry peut récupérer cette branche comme remote externe et inspecter le commit; aucun push n'est effectué dans son dépôt. Tant que le workflow n'a pas terminé, cette branche n'est pas garantie présente.

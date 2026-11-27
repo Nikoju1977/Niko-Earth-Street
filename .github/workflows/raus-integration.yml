@@ -18,6 +18,7 @@ jobs:
           repository: tpaulico-dotcom/raus
           ref: bd1b25ad29535f66c4ed0b9edf86f9d47b29dbf4
           path: upstream-raus
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -28,6 +29,11 @@ jobs:
           git -C upstream-raus diff --check
           git -C upstream-raus diff --stat
           test -f upstream-raus/frontend/public/niko-reality/native.html
+          git -C upstream-raus config user.name 'Studio Niko integration'
+          git -C upstream-raus config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C upstream-raus add frontend/src/pages/Explorer.tsx frontend/public/niko-reality
+          git -C upstream-raus commit -m 'Integrate optional NIKO Reality V19 engine'
+          git -C upstream-raus bundle create "$RUNNER_TEMP/raus-integration.bundle" integration/niko-reality-v19
       - working-directory: upstream-raus/frontend
         run: |
           npm ci
@@ -35,3 +41,28 @@ jobs:
           test -f dist/niko-reality/native.html
           test -f dist/niko-reality/native/main.mjs
           grep -F 'NIKO GEO NATIVE V19' dist/niko-reality/native.html
+      - name: Save tested integration commit
+        uses: actions/upload-artifact@v4
+        with:
+          name: raus-integration-bundle
+          path: ${{ runner.temp }}/raus-integration.bundle
+          retention-days: 7
+
+  publish:
+    needs: integration
+    if: github.ref == 'refs/heads/integration/raus-v19'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: raus-integration-bundle
+          path: ${{ runner.temp }}/raus-bundle
+      - name: Publish RAUS branch without force
+        run: |
+          git bundle verify "$RUNNER_TEMP/raus-bundle/raus-integration.bundle"
+          git fetch "$RUNNER_TEMP/raus-bundle/raus-integration.bundle" refs/heads/integration/niko-reality-v19:refs/remotes/bundle/raus-v19
+          git merge-base --is-ancestor bd1b25ad29535f66c4ed0b9edf86f9d47b29dbf4 refs/remotes/bundle/raus-v19
+          git push origin refs/remotes/bundle/raus-v19:refs/heads/raus/ready-v19
