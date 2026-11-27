@@ -8,5 +8,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check native/core.mjs && node --check native/renderer.mjs && node --check native/webgpu.mjs && node --check native/touch.mjs && node --check native/lod.mjs && node --check native/movement.mjs && node --check native/main.mjs && node --check native/urban.mjs && node --check native/perf.mjs && node --check native/jobs.mjs && node --check native/geo.worker.mjs && node --check native/network.mjs && node --check native/vector.mjs && node --check reality/core.mjs && node --check reality/main.mjs && node --check reality/gpu.mjs && node --check app.mjs
+      - run: node --check native/core.mjs && node --check native/renderer.mjs && node --check native/webgpu.mjs && node --check native/touch.mjs && node --check native/lod.mjs && node --check native/seams.mjs && node --check native/movement.mjs && node --check native/main.mjs && node --check native/urban.mjs && node --check native/perf.mjs && node --check native/jobs.mjs && node --check native/geo.worker.mjs && node --check native/network.mjs && node --check native/vector.mjs && node --check reality/core.mjs && node --check reality/main.mjs && node --check reality/gpu.mjs && node --check app.mjs
       - run: node --test tests/*.test.mjs
