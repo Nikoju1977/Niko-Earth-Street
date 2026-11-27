@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {hybridVisibility} from '../native/satellite.mjs';
+test('hysteresis and walking keep correct visibility',()=>{assert.equal(hybridVisibility('fly',220),true);assert.equal(hybridVisibility('fly',190,true),true);assert.equal(hybridVisibility('fly',190,false),false);assert.equal(hybridVisibility('fly',160,true),false);assert.equal(hybridVisibility('walk',500,true),false);assert.equal(hybridVisibility('drive',500,true),false);});

@@ -14,3 +14,9 @@ export function sourceReadout(tile,legacy){
   const label=tile.source==='EOX'?' · aperçu mondial': '';
   return legacy+' · '+tile.photoWidth+' px/tuile'+label;
 }
+
+// Hysteresis prevents flashing buildings when the altitude fluctuates near the threshold.
+export function hybridVisibility(mode,alt,previous=false){
+  if(mode!=='fly'||!Number.isFinite(alt))return false;
+  return previous?alt>160:alt>=220;
+}

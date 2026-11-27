@@ -8,7 +8,13 @@ try{
  await page.route('https://**/*',r=>r.abort());
  await page.goto(base+'/native.html?lat=&lon=');await page.waitForFunction(()=>document.querySelector('#telemetry').textContent.startsWith('48.85660, 2.35220'),null,{timeout:15000});await page.goto(base+'/native.html?lat=48.85&lon=2.35');
  await page.waitForFunction(()=>document.querySelector('#telemetry').textContent.includes('FPS'),null,{timeout:15000});
+ await page.locator('#hybrid').click();
+ assert.equal(await page.locator('#hybrid').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('[data-mode=fly]').evaluate(e=>e.classList.contains('active')),true);
+ await page.locator('[data-mode=walk]').click();
+ assert.equal(await page.locator('#hybrid').getAttribute('aria-pressed'),'true');
  await page.locator('#satellite').click();
+ assert.equal(await page.locator('#hybrid').getAttribute('aria-pressed'),'false');
  assert.equal(await page.locator('#satellite').getAttribute('aria-pressed'),'true');
  assert.equal(await page.locator('[data-mode=fly]').evaluate(e=>e.classList.contains('active')),true);
  assert.equal(await page.locator('#light-mode').inputValue(),'original');
