@@ -76,6 +76,7 @@ if (roadwalkButton) roadwalkButton.onclick = () => {
         className="absolute bottom-24 left-3 z-[100] rounded-lg border border-cyan-300/50 bg-slate-950/90 px-3 py-2 text-sm text-white shadow"
         href={(() => {
           const u = new URL("/earth/index.html", window.location.origin);
+          u.searchParams.set("view", "satellite");
           const p = hud ?? origin;
           if (p) { u.searchParams.set("lat", String(p.lat)); u.searchParams.set("lon", String(p.lon)); }
           if (hud) u.searchParams.set("heading", String(hud.heading));
