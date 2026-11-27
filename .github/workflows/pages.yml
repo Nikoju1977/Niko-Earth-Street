@@ -89,5 +89,5 @@ jobs:
         env:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
-          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/index.html" | grep -F 'NIKO GEO FUSION V30'
+          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/index.html" | grep -F 'NIKO GEO FUSION V31'
           curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/native/main.mjs" >/dev/null
