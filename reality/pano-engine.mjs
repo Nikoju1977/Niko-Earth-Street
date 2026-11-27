@@ -15,11 +15,11 @@ function ncc(a,b,dx,dy,step){
  let n=0,s=0,t=0,ss=0,tt=0,st=0;
  for(let y=y0;y<y1;y+=step)for(let x=x0;x<x1;x+=step){const i=y*a.w+x,j=(y-dy)*b.w+x-dx;
  const u=a.g[i+1]-a.g[i-1],v=b.g[j+1]-b.g[j-1];if(!Number.isFinite(u)||!Number.isFinite(v))continue;n++;s+=u;t+=v;ss+=u*u;tt+=v*v;st+=u*v;}
- const aa=ss-s*s/n,bb=tt-t*t/n;if(n<120||aa/n<5||bb/n<5)return -1;return (st-s*t/n)/Math.sqrt(aa*bb);
+ const aa=ss-s*s/n,bb=tt-t*t/n;if(n<(step>=5?45:120)||aa/n<5||bb/n<5)return -1;return (st-s*t/n)/Math.sqrt(aa*bb);
 }
 export function match(a,b){
  if(!a.g||!b.g)return null;const limit=Math.floor(Math.min(a.w,b.w)*.82),vertical=Math.floor(Math.min(a.h,b.h)*.12);let best={score:-1,dx:0,dy:0};
- for(let dy=-vertical;dy<=vertical;dy++)for(let dx=-limit;dx<=limit;dx++){if(Math.abs(dx)<a.w*.07)continue;const score=ncc(a,b,dx,dy,7);if(score>best.score)best={score,dx,dy};}
+ for(let dy=-vertical;dy<=vertical;dy++)for(let dx=-limit;dx<=limit;dx++){if(Math.abs(dx)<a.w*.07)continue;const score=ncc(a,b,dx,dy,5);if(score>best.score)best={score,dx,dy};}
  const coarse=best;best={...coarse,score:-1};for(let dy=coarse.dy-4;dy<=coarse.dy+4;dy++)for(let dx=coarse.dx-4;dx<=coarse.dx+4;dx++){const score=ncc(a,b,dx,dy,2);if(score>best.score)best={score,dx,dy};}
  if(best.score<.58)return null;
  // Reject ambiguous repeating patterns rather than silently fabricating a join.

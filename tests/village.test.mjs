@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readVillage,nearbyBuildings,VILLAGE,villageURL} from '../native/village.mjs';
+const polygon=(x,y)=>({type:'Feature',geometry:{type:'Polygon',coordinates:[[[x,y],[x+.0001,y],[x+.0001,y+.0001],[x,y+.0001],[x,y]]]}});
+test('inventory reads full commune and selects local footprints only',()=>{const d=readVillage({type:'FeatureCollection',features:[polygon(-1.4016,47.5596),polygon(-1.38,47.58)]});assert.equal(d.total,2);assert.equal(d.items.length,2);assert.equal(nearbyBuildings(d,VILLAGE.lat,VILLAGE.lon).length,1);assert.equal(d.skipped,0);assert.match(villageURL(),/village=1/);});
+test('invalid coordinates are rejected',()=>assert.throws(()=>readVillage({type:'FeatureCollection',features:[polygon(0,0)]})));

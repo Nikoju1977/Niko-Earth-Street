@@ -38,6 +38,8 @@ jobs:
       - name: Assemble public static site
         run: |
           python3 tools/build_pages.py "$RUNNER_TEMP/raus-site/RAUS-Earth-Street"
+      - name: Retrieve official cadastral inventory
+        run: python3 tools/fetch_village.py "$RUNNER_TEMP/raus-site/RAUS-Earth-Street/data"
       - name: Install browser test dependencies
         run: npm install --no-save --package-lock=false playwright@1.56.1 three@0.169.0 @mkkellogg/gaussian-splats-3d@0.4.7 pngjs@7.0.0
       - name: Install Chromium and dependencies with retry
@@ -59,6 +61,7 @@ jobs:
           node tests/browser-v7.mjs
           node tests/splat-browser.mjs
           node tests/pano-browser.mjs
+          node tests/village-browser.mjs
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -86,5 +89,5 @@ jobs:
         env:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
-          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/index.html" | grep -F 'NIKO GEO FUSION V29'
+          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/index.html" | grep -F 'NIKO GEO FUSION V30'
           curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/native/main.mjs" >/dev/null

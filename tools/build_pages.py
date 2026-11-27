@@ -7,7 +7,7 @@ out = Path(sys.argv[1]).resolve()
 if out.exists():
     raise SystemExit("output directory must be new")
 out.mkdir(parents=True)
-files = ["immersive-photo.html", "photo-map.html", "photo-map.css", "index.html", "native.html", "three.html", "globe.html", "reality.html", "local-splat.html", "capture.html", "style.css", "geo.mjs", "app.mjs", "globe.mjs"]
+files = ["village.html", "immersive-photo.html", "photo-map.html", "photo-map.css", "index.html", "native.html", "three.html", "globe.html", "reality.html", "local-splat.html", "capture.html", "style.css", "geo.mjs", "app.mjs", "globe.mjs"]
 files += [str(p.relative_to(root)) for folder in ("native", "reality") for p in (root / folder).iterdir() if p.suffix in (".mjs", ".css") and p.is_file()]
 for name in files:
     src = root / name
