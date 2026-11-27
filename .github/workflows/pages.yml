@@ -40,7 +40,13 @@ jobs:
           python3 tools/build_pages.py "$RUNNER_TEMP/raus-site/RAUS-Earth-Street"
       - name: Install browser test dependencies
         run: npm install --no-save --package-lock=false playwright@1.56.1 three@0.169.0 @mkkellogg/gaussian-splats-3d@0.4.7 pngjs@7.0.0
-      - run: npx playwright install --with-deps chromium
+      - name: Install Chromium and dependencies with retry
+        run: |
+          for attempt in 1 2 3; do
+            if npx playwright install --with-deps chromium; then exit 0; fi
+            sleep 10
+          done
+          exit 1
       - name: Test exact publishable site under project subpath
         env:
           TEST_BASE_URL: http://127.0.0.1:8080/RAUS-Earth-Street
@@ -79,5 +85,5 @@ jobs:
         env:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
-          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/index.html" | grep -F 'NIKO GEO FUSION V27'
+          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/index.html" | grep -F 'NIKO GEO FUSION V28'
           curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/native/main.mjs" >/dev/null
