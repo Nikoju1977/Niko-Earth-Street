@@ -1,0 +1,3 @@
+# GitHub Pages — secours gratuit
+Dans Settings → Pages, choisir Deploy from a branch, branche engine/niko-geo-native et dossier / (root), puis Save. Ce dépôt public contient uniquement une application statique; le fichier .nojekyll désactive Jekyll. Une fois la publication réussie, ouvrir l'URL affichée par GitHub Pages. La branche main reste intacte. Aucune activation Pages n'est effectuée par ce commit.
+Le workflow Live vector source smoke teste la disponibilité réelle d'OpenFreeMap depuis un runner GitHub, à deux points publics (Paris, Lyon). Il ne prouve pas le CORS ni le rendu sur Android. Le test standard reste séparé des pannes de fournisseurs.
