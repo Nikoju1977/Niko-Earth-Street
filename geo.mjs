@@ -16,3 +16,20 @@ export function dem(r,g,b){return r*256+g+b/256-32768;}
 export function inside(x,z,p){let hit=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[c,d]=p[j];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)hit=!hit;}return hit;}
 export function height(tags={}){const h=parseFloat(tags.height),l=parseFloat(tags['building:levels']);return Number.isFinite(h)&&h>0?clamp(h,2,350):Number.isFinite(l)&&l>0?clamp(l*3.1,2,350):7;}
 export function wanted(f,x,z,yaw,radius){const gx=f.x+x/f.m,gy=f.y+z/f.m,tx=Math.floor(gx),ty=Math.floor(gy),out=[];for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){const a=tx+dx,b=ty+dy;if(b<0||b>=N)continue;const vx=a+.5-gx,vz=b+.5-gy;out.push({x:a,y:b,key:`${a}/${b}`,p:Math.hypot(vx,vz)-.5*(-vx*Math.sin(yaw)-vz*Math.cos(yaw))/Math.max(.5,Math.hypot(vx,vz))});}return out.sort((a,b)=>a.p-b.p);}
+
+// Shared Web Mercator ground position, texture crop and bounds (north = v=0).
+export function groundTile(f,x,z){
+ const gx=f.x+x/f.m,gy=f.y+z/f.m,tx=Math.floor(gx),ty=Math.floor(gy);
+ return {x:tx,y:ty,key:tx+'/'+ty,u:gx-tx,v:gy-ty};
+}
+export function tileCrop(x,y,span,z){
+ if(![x,y,span,z].every(Number.isInteger)||span<1||z<0||z>Z||y<0||y+span>N)throw Error('Invalid geographic tile');
+ const p=parent(x,y,z),s=p.s*span;
+ if(p.u+s>1+1e-9||p.v+s>1+1e-9)throw Error('Crop crosses source tile');
+ return {...p,s};
+}
+export function tileBounds(x,y,span=1){
+ const [north,west]=coords(x,y),[south]=coords(x,y+span);
+ // East is unwrapped relative to west, preserving antimeridian boundaries.
+ return {north,south,west,east:west+360*span/N};
+}
