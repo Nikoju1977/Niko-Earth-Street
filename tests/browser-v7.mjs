@@ -25,6 +25,7 @@ try{
   r.dispose();c.remove();return result;
  });
  assert.equal(gpu.error,0);assert.equal(gpu.drawn,1);assert.ok(gpu.pixel[0]>gpu.pixel[1]+50,JSON.stringify(gpu));
+ await page.locator('#facades').click();assert.equal(await page.locator('#facades').getAttribute('aria-pressed'),'true');await page.locator('#facades').click();assert.equal(await page.locator('#facades').getAttribute('aria-pressed'),'false');
  await page.locator('#google').click();
  await page.waitForURL('**/reality.html?mode=google**');
  const link=new URL(await page.locator('#google-open').getAttribute('href'));
