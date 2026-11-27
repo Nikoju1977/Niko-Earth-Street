@@ -14,3 +14,5 @@
 
 /* V11 analog joystick; keyboard and directional buttons remain accessible. */
 #joystick{display:none;position:fixed;left:18px;bottom:calc(76px + env(safe-area-inset-bottom));width:88px;height:88px;border-radius:50%;border:1px solid #b1c8cc88;background:#142b3177;z-index:5;touch-action:none;user-select:none;align-items:center;justify-content:center}#joystick-knob{width:34px;height:34px;border-radius:50%;background:#c9f5e1bb;box-shadow:0 2px 6px #0007;pointer-events:none}@media(pointer:coarse){.native-ui #joystick{display:flex}.native-ui .pad{display:none}}.native-ui.immersive #joystick{opacity:.55}.native-ui.immersive #joystick:active{opacity:1}#backend{font-size:10px}
+
+.native-ui #light-mode{max-width:100%;font:inherit;background:#20383e;color:#eef8f3;border:1px solid #537078;border-radius:6px;padding:5px}.native-ui #sun-info{font-size:10px;color:#a7f6ce}
