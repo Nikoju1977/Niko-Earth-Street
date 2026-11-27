@@ -33,6 +33,8 @@ try{
  await page.goto(base+'/reality.html?mode=auto&lat=48.85&lon=2.35');
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('repli 3D natif'),{timeout:20000});
  assert.ok((await page.locator('#stage iframe').getAttribute('src')).startsWith('native.html?'));
+ await page.waitForFunction(()=>document.querySelector('#back').getAttribute('href').includes('heading='),null,{timeout:15000});
+ const handoff=new URL(await page.locator('#back').getAttribute('href'),base);assert.equal(Number(handoff.searchParams.get('lat')).toFixed(2),'48.85');assert.ok(handoff.searchParams.has('pitch'));
  assert.deepEqual(errors,[]);
  console.log('PASS mobile controls, WebGL pixel, Google link, automatic fallback');
 }finally{await browser.close();}
