@@ -19,8 +19,8 @@ function ncc(a,b,dx,dy,step){
 }
 export function match(a,b){
  if(!a.g||!b.g)return null;const limit=Math.floor(Math.min(a.w,b.w)*.82),vertical=Math.floor(Math.min(a.h,b.h)*.12);let best={score:-1,dx:0,dy:0};
- for(let dy=-vertical;dy<=vertical;dy+=4)for(let dx=-limit;dx<=limit;dx+=4){if(Math.abs(dx)<a.w*.07)continue;const score=ncc(a,b,dx,dy,5);if(score>best.score)best={score,dx,dy};}
- const coarse=best;for(let dy=coarse.dy-4;dy<=coarse.dy+4;dy++)for(let dx=coarse.dx-4;dx<=coarse.dx+4;dx++){const score=ncc(a,b,dx,dy,2);if(score>best.score)best={score,dx,dy};}
+ for(let dy=-vertical;dy<=vertical;dy++)for(let dx=-limit;dx<=limit;dx++){if(Math.abs(dx)<a.w*.07)continue;const score=ncc(a,b,dx,dy,7);if(score>best.score)best={score,dx,dy};}
+ const coarse=best;best={...coarse,score:-1};for(let dy=coarse.dy-4;dy<=coarse.dy+4;dy++)for(let dx=coarse.dx-4;dx<=coarse.dx+4;dx++){const score=ncc(a,b,dx,dy,2);if(score>best.score)best={score,dx,dy};}
  if(best.score<.58)return null;
  // Reject ambiguous repeating patterns rather than silently fabricating a join.
  let rival=-1;for(let dx=-limit;dx<=limit;dx+=4)if(Math.abs(dx-best.dx)>12&&Math.abs(dx)>=a.w*.07)rival=Math.max(rival,ncc(a,b,dx,best.dy,5));
