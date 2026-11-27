@@ -2,7 +2,7 @@ name: Gaussian local scene
 on:
   push:
     branches: ['engine/niko-geo-native']
-    paths: ['local-splat.html','reality/local-splat.mjs','reality/neural.mjs','tests/splat-browser.mjs','.github/workflows/splat-browser.yml']
+    paths: ['local-splat.html','reality/local-splat.mjs','reality/neural.mjs','reality/catalog.mjs','tests/splat-browser.mjs','.github/workflows/splat-browser.yml']
   workflow_dispatch:
 permissions:
   contents: read
