@@ -11,3 +11,6 @@
 
 /* V7 immersive mode retains essential movement and data attribution. */
 .native-ui #ui-toggle{pointer-events:auto;font-size:10px;padding:6px;min-height:32px}.native-ui header{gap:5px}.native-ui.immersive .search,.native-ui.immersive .modes,.native-ui.immersive .hud,.native-ui.immersive .status{display:none}.native-ui.immersive .pad,.native-ui.immersive .look{opacity:.55}.native-ui.immersive .pad:active,.native-ui.immersive .look:active{opacity:1}@media(max-width:800px){.native-ui .brand small{display:none}.native-ui .status{max-width:35%;font-size:8px}.native-ui #ui-toggle{font-size:9px;white-space:nowrap}}
+
+/* V11 analog joystick; keyboard and directional buttons remain accessible. */
+#joystick{display:none;position:fixed;left:18px;bottom:calc(76px + env(safe-area-inset-bottom));width:88px;height:88px;border-radius:50%;border:1px solid #b1c8cc88;background:#142b3177;z-index:5;touch-action:none;user-select:none;align-items:center;justify-content:center}#joystick-knob{width:34px;height:34px;border-radius:50%;background:#c9f5e1bb;box-shadow:0 2px 6px #0007;pointer-events:none}@media(pointer:coarse){.native-ui #joystick{display:flex}.native-ui .pad{display:none}}.native-ui.immersive #joystick{opacity:.55}.native-ui.immersive #joystick:active{opacity:1}#backend{font-size:10px}

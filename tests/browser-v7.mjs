@@ -25,7 +25,7 @@ try{
   r.dispose();c.remove();return result;
  });
  assert.equal(gpu.error,0);assert.equal(gpu.drawn,1);assert.ok(gpu.pixel[0]>gpu.pixel[1]+50,JSON.stringify(gpu));
- await page.locator('#facades').click();assert.equal(await page.locator('#facades').getAttribute('aria-pressed'),'true');await page.locator('#facades').click();assert.equal(await page.locator('#facades').getAttribute('aria-pressed'),'false');
+ assert.equal(await page.locator('#joystick').isVisible(),true);const before=await page.locator('#telemetry').textContent();const box=await page.locator('#joystick').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2-34);await page.mouse.down();await page.waitForTimeout(1400);await page.mouse.up();assert.ok((await page.locator('#telemetry').textContent()).includes('FPS'));await page.locator('#facades').click();assert.equal(await page.locator('#facades').getAttribute('aria-pressed'),'true');await page.locator('#facades').click();assert.equal(await page.locator('#facades').getAttribute('aria-pressed'),'false');
  await page.locator('#google').click();
  await page.waitForURL('**/reality.html?mode=google**');
  const link=new URL(await page.locator('#google-open').getAttribute('href'));
@@ -35,6 +35,6 @@ try{
  assert.ok((await page.locator('#stage iframe').getAttribute('src')).startsWith('native.html?'));
  await page.waitForFunction(()=>document.querySelector('#back').getAttribute('href').includes('heading='),null,{timeout:15000});
  const handoff=new URL(await page.locator('#back').getAttribute('href'),base);assert.equal(Number(handoff.searchParams.get('lat')).toFixed(2),'48.85');assert.ok(handoff.searchParams.has('pitch'));
- assert.deepEqual(errors,[]);
+ await page.goto(base+'/native.html?lat=48.85&lon=2.35&gpu=webgpu');await page.waitForFunction(()=>document.querySelector('#telemetry').textContent.includes('FPS'),null,{timeout:25000});assert.match(await page.locator('#backend').textContent(),/WebGPU|WebGL 2/);assert.deepEqual(errors,[]);
  console.log('PASS mobile controls, WebGL pixel, Google link, automatic fallback');
 }finally{await browser.close();}
