@@ -23,4 +23,4 @@ export function sampleHeight(h,u,v,segments=16){if(!h)return null;const a=Math.m
 
 export function pixelRatio(w,h,dpr,budget=2500000){return Math.min(Math.max(1,dpr||1),2,Math.sqrt(budget/Math.max(1,w*h)),4096/Math.max(1,w),4096/Math.max(1,h));}
 
-export function preferSource(current,incoming){const ranks={none:0,EOX:1,USGS:2,IGN:3};return (ranks[incoming]??-1)>(ranks[current]??0);}
+export function preferSource(current,incoming){const ranks={none:0,EOX:1,USGS:2,IGN:3,SWISS:3,PDOK:3,PNOA:3};return (ranks[incoming]??-1)>(ranks[current]??0);}
