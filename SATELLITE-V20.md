@@ -1,0 +1,2 @@
+# Satellite pur V20
+Mode dédié au survol presque vertical, sans bâtiments, voies, végétation ou eau reconstruits. Brume fortement réduite sur les deux backends. Priorité des requêtes aux orthophotos régionales et détail z19 à basse altitude ; résolution native affichée. Les tuiles de secours EOX restent de faible résolution en dehors des zones couvertes. Aucun détail inventé ni nouvelle source externe. Tests unitaires et compilation ne constituent pas une validation visuelle sur appareil.

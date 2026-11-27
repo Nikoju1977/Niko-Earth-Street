@@ -8,6 +8,12 @@ try{
  await page.route('https://**/*',r=>r.abort());
  await page.goto(base+'/native.html?lat=&lon=');await page.waitForFunction(()=>document.querySelector('#telemetry').textContent.startsWith('48.85660, 2.35220'),null,{timeout:15000});await page.goto(base+'/native.html?lat=48.85&lon=2.35');
  await page.waitForFunction(()=>document.querySelector('#telemetry').textContent.includes('FPS'),null,{timeout:15000});
+ await page.locator('#satellite').click();
+ assert.equal(await page.locator('#satellite').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('[data-mode=fly]').evaluate(e=>e.classList.contains('active')),true);
+ assert.equal(await page.locator('#light-mode').inputValue(),'original');
+ await page.locator('[data-mode=walk]').click();
+ assert.equal(await page.locator('#satellite').getAttribute('aria-pressed'),'false');
  await page.locator('#ui-toggle').click();
  assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('immersive')),true);
  assert.equal(await page.locator('.search').isVisible(),false);
@@ -22,9 +28,14 @@ try{
   r.draw([0,5,0],0,-Math.PI/4,10000);
   const p=new Uint8Array(4);r.gl.readPixels(50,50,1,1,r.gl.RGBA,r.gl.UNSIGNED_BYTE,p);
   const result={pixel:[...p],drawn:r.stats.drawn,error:r.gl.getError()};
+  r.add(tileMesh(-5,-10,10,1),[0,1,0],1);
+  r.satelliteOnly=true;
+  r.draw([0,5,0],0,-Math.PI/4,10000);
+  result.satelliteDrawn=r.stats.drawn;
+  result.satelliteError=r.gl.getError();
   r.dispose();c.remove();return result;
  });
- assert.equal(gpu.error,0);assert.equal(gpu.drawn,1);assert.ok(gpu.pixel[0]>gpu.pixel[1]+50,JSON.stringify(gpu));
+ assert.equal(gpu.error,0);assert.equal(gpu.satelliteDrawn,1);assert.equal(gpu.satelliteError,0);assert.equal(gpu.drawn,1);assert.ok(gpu.pixel[0]>gpu.pixel[1]+50,JSON.stringify(gpu));
  assert.equal(await page.locator('#joystick').isVisible(),true);const before=await page.locator('#telemetry').textContent();const box=await page.locator('#joystick').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2-34);await page.mouse.down();await page.waitForTimeout(1400);await page.mouse.up();assert.ok((await page.locator('#telemetry').textContent()).includes('FPS'));await page.locator('#retry-data').click();await page.locator('#quality').click();await page.locator('#quality').click();assert.match(await page.locator('#quality').textContent(),/HD forcée/);await page.locator('[data-mode=fly]').click();await page.waitForFunction(()=>/\+ [1-9]\d* LOD/.test(document.querySelector('#status').textContent),null,{timeout:15000});await page.locator('[data-mode=walk]').click();await page.locator('#quality').click();await page.locator('#light-mode').selectOption('0');await page.waitForFunction(()=>document.querySelector('#sun-info').textContent.includes('Simulation'));await page.locator('#light-mode').selectOption('original');await page.locator('#water').click();assert.equal(await page.locator('#water').getAttribute('aria-pressed'),'true');await page.locator('#water').click();await page.locator('#trees').click();assert.equal(await page.locator('#trees').getAttribute('aria-pressed'),'true');await page.locator('#trees').click();await page.locator('#facades').click();assert.equal(await page.locator('#facades').getAttribute('aria-pressed'),'true');await page.locator('#facades').click();assert.equal(await page.locator('#facades').getAttribute('aria-pressed'),'false');
  await page.locator('#google').click();
  await page.waitForURL('**/reality.html?mode=google**');
