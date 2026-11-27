@@ -1,7 +1,7 @@
 name: Live reality sources
 on:
   push:
-    branches: ['engine/niko-geo-native']
+    branches: [main, 'engine/niko-geo-native']
     paths: ['reality/**','tests/live-reality.mjs','.github/workflows/live-reality.yml']
   workflow_dispatch:
 permissions:

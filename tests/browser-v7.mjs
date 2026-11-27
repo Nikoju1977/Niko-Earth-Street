@@ -52,6 +52,10 @@ try{
  assert.ok((await page.locator('#stage iframe').getAttribute('src')).startsWith('native.html?'));
  await page.waitForFunction(()=>document.querySelector('#back').getAttribute('href').includes('heading='),null,{timeout:15000});
  const handoff=new URL(await page.locator('#back').getAttribute('href'),base);assert.equal(Number(handoff.searchParams.get('lat')).toFixed(2),'48.85');assert.ok(handoff.searchParams.has('pitch'));
+ await page.goto(base+'/reality.html?mode=real&lat=48.85&lon=2.35');
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('aucune 3D inventée'),null,{timeout:25000});
+ assert.ok((await page.locator('#stage iframe').getAttribute('src')).includes('photo-map.html'));
+ assert.equal(await page.locator('[data-mode=real]').getAttribute('aria-pressed'),'true');
  await page.goto(base+'/photo-map.html?lat=48.85&lon=2.35&z=17');
  await page.waitForFunction(()=>document.querySelector('#position').textContent.includes('48.850000'));
  await page.locator('#plus').click();await page.waitForFunction(()=>document.querySelector('#scale').textContent.includes('Zoom 18'));
