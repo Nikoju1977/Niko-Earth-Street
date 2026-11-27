@@ -36,7 +36,7 @@ def main():
     earth.mkdir()
     for name in ("index.html","native.html","three.html","globe.html","capture.html",
                  "reality.html","local-splat.html","style.css","app.mjs","geo.mjs","globe.mjs",
-                 "native","reality"):
+                 "photo-map.html","photo-map.css","native","reality"):
         src = ROOT / name
         if src.is_dir():
             shutil.copytree(src, earth / name)
@@ -84,10 +84,10 @@ if (roadwalkButton) roadwalkButton.onclick = () => {
         })()}>Hybride réel · Niko GEO</a>''')
     # Preserve the upstream legal notices and include an integration note.
     (out / "FUSION.md").write_text(
-        "# RAUS Earth Fusion V24\n"
+        "# RAUS Earth Fusion V25\n"
         "RAUS — Réseau Actif d'Utilité Sociale — https://www.lechasseur.art\n"
         "RoadWalk MIT upstream " + REV + "\n"
-        "Niko GEO Georeferenced V24 integration — Studio Niko Design.\n"
+        "Niko GEO Photographic V25 integration — Studio Niko Design.\n"
         "Two renderers, one site. Location is transferred both ways; heading is transferred to Niko only.\n"
         "Street geometry is reconstructed; satellite resolution depends on providers. No imagery is bundled.\n",
         encoding="utf-8")
