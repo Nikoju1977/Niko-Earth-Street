@@ -8,5 +8,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check native/core.mjs && node --check native/renderer.mjs && node --check native/main.mjs && node --check native/urban.mjs
+      - run: node --check native/core.mjs && node --check native/renderer.mjs && node --check native/main.mjs && node --check native/urban.mjs && node --check native/perf.mjs && node --check native/jobs.mjs && node --check native/geo.worker.mjs
       - run: node --test tests/*.test.mjs
