@@ -76,18 +76,18 @@ if (roadwalkButton) roadwalkButton.onclick = () => {
         className="absolute bottom-24 left-3 z-[100] rounded-lg border border-cyan-300/50 bg-slate-950/90 px-3 py-2 text-sm text-white shadow"
         href={(() => {
           const u = new URL("/earth/index.html", window.location.origin);
-          u.searchParams.set("view", "satellite");
+          u.searchParams.set("view", "hybrid");
           const p = hud ?? origin;
           if (p) { u.searchParams.set("lat", String(p.lat)); u.searchParams.set("lon", String(p.lon)); }
           if (hud) u.searchParams.set("heading", String(hud.heading));
           return u.pathname + u.search;
-        })()}>Satellite · Niko GEO</a>''')
+        })()}>Hybride réel · Niko GEO</a>''')
     # Preserve the upstream legal notices and include an integration note.
     (out / "FUSION.md").write_text(
-        "# RAUS Earth Fusion V20\n"
+        "# RAUS Earth Fusion V21\n"
         "RAUS — Réseau Actif d'Utilité Sociale — https://www.lechasseur.art\n"
         "RoadWalk MIT upstream " + REV + "\n"
-        "Niko GEO Native V19 integration — Studio Niko Design.\n"
+        "Niko GEO Hybrid V21 integration — Studio Niko Design.\n"
         "Two renderers, one site. Location is transferred both ways; heading is transferred to Niko only.\n"
         "Street geometry is reconstructed; satellite resolution depends on providers. No imagery is bundled.\n",
         encoding="utf-8")
