@@ -1,0 +1,25 @@
+name: Build RAUS Earth Fusion
+on:
+  push:
+    branches: [fusion-roadwalk-v20]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm test
+      - run: python3 tools/build-roadwalk-fusion.py --output /tmp/raus-fusion --build
+      - run: tar --exclude=.git --exclude=node_modules --exclude=__pycache__ -czf /tmp/raus-fusion-v20.tar.gz -C /tmp/raus-fusion .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raus-fusion-v20
+          path: /tmp/raus-fusion-v20.tar.gz
