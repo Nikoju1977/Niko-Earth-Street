@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 const browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-unsafe-webgpu']});
-const base='http://127.0.0.1:8080';
+const base=(process.env.TEST_BASE_URL||'http://127.0.0.1:8080').replace(/\/$/,'');
 try{
  const page=await browser.newPage({viewport:{width:393,height:780},deviceScaleFactor:1,isMobile:true,hasTouch:true});
  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -14,8 +14,8 @@ try{
  await page.locator('#ui-toggle').click();
  assert.equal(await page.locator('.search').isVisible(),true);
  const gpu=await page.evaluate(async()=>{
-  const {GeoRenderer}=await import('/native/renderer.mjs');
-  const {tileMesh}=await import('/native/core.mjs');
+  const {GeoRenderer}=await import(new URL('native/renderer.mjs',location.href).href);
+  const {tileMesh}=await import(new URL('native/core.mjs',location.href).href);
   const c=document.createElement('canvas');c.style.cssText='position:fixed;left:0;top:0;width:100px;height:100px';document.body.append(c);
   const r=new GeoRenderer(c);
   const m=r.add(tileMesh(-5,-10,10,1),[1,0,0]);
@@ -38,8 +38,8 @@ try{
  const webgpu=await page.evaluate(async()=>{
   if(!navigator.gpu)return {skipped:'API absent'};
   const a=await navigator.gpu.requestAdapter();if(!a)return {skipped:'No adapter'};
-  const {WebGPUGeoRenderer}=await import('/native/webgpu.mjs');
-  const {tileMesh}=await import('/native/core.mjs');
+  const {WebGPUGeoRenderer}=await import(new URL('native/webgpu.mjs',location.href).href);
+  const {tileMesh}=await import(new URL('native/core.mjs',location.href).href);
   const c=document.createElement('canvas');c.style.cssText='position:fixed;left:0;top:0;width:100px;height:100px';document.body.append(c);
   let r;try{r=await WebGPUGeoRenderer.create(c);const d=r.device;d.pushErrorScope('validation');const target=d.createTexture({size:[100,100],format:r.format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC});r.add(tileMesh(-5,-10,10,1),[1,0,0]);r.draw([0,5,0],0,-Math.PI/4,10000,target);
   const buffer=d.createBuffer({size:256,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});const enc=d.createCommandEncoder();enc.copyTextureToBuffer({texture:target,origin:[50,50,0]},{buffer,bytesPerRow:256},[1,1,1]);d.queue.submit([enc.finish()]);await buffer.mapAsync(GPUMapMode.READ);const raw=[...new Uint8Array(buffer.getMappedRange()).slice(0,4)];buffer.unmap();buffer.destroy();target.destroy();const error=await d.popErrorScope();const pixel=r.format.startsWith('bgra')?[raw[2],raw[1],raw[0],raw[3]]:raw;return {pixel,drawn:r.stats.drawn,error:error?.message??null};}finally{r?.dispose();c.remove();}

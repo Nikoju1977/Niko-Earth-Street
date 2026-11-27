@@ -1,0 +1,74 @@
+name: Deploy RAUS to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: raus-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Unit and capture checks
+        run: |
+          npm test
+          python3 tests/capture_test.py
+      - name: Assemble public static site
+        run: |
+          python3 tools/build_pages.py "$RUNNER_TEMP/raus-site/RAUS-Earth-Street"
+      - name: Install browser test dependencies
+        run: npm install --no-save --package-lock=false playwright@1.56.1 three@0.169.0 @mkkellogg/gaussian-splats-3d@0.4.7 pngjs@7.0.0
+      - run: npx playwright install --with-deps chromium
+      - name: Test exact publishable site under project subpath
+        env:
+          TEST_BASE_URL: http://127.0.0.1:8080/RAUS-Earth-Street
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/raus-site" > /tmp/raus-http.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS "$TEST_BASE_URL/index.html" >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/browser-v7.mjs
+          node tests/splat-browser.mjs
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/raus-site/RAUS-Earth-Street
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Publish tested artifact
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Check published version
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/index.html" | grep -F 'NIKO GEO NATIVE V19'
+          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/native/main.mjs" >/dev/null
