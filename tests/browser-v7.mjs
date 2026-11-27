@@ -52,6 +52,12 @@ try{
  assert.ok((await page.locator('#stage iframe').getAttribute('src')).startsWith('native.html?'));
  await page.waitForFunction(()=>document.querySelector('#back').getAttribute('href').includes('heading='),null,{timeout:15000});
  const handoff=new URL(await page.locator('#back').getAttribute('href'),base);assert.equal(Number(handoff.searchParams.get('lat')).toFixed(2),'48.85');assert.ok(handoff.searchParams.has('pitch'));
+ await page.goto(base+'/photo-map.html?lat=48.85&lon=2.35&z=17');
+ await page.waitForFunction(()=>document.querySelector('#position').textContent.includes('48.850000'));
+ await page.locator('#plus').click();await page.waitForFunction(()=>document.querySelector('#scale').textContent.includes('Zoom 18'));
+ await page.locator('#satellite').click();assert.equal(await page.locator('#satellite').getAttribute('aria-pressed'),'true');
+ const hand=new URL(await page.locator('#open3d').getAttribute('href'));assert.ok(Math.abs(Number(hand.searchParams.get('lat'))-48.85)<1e-6);assert.ok(Math.abs(Number(hand.searchParams.get('lon'))-2.35)<1e-6);
+ await page.goto(base+'/native.html?lat=48.85&lon=2.35');await page.waitForFunction(()=>document.querySelector('#telemetry').textContent.includes('FPS'));
  const webgpu=await page.evaluate(async()=>{
   if(!navigator.gpu)return {skipped:'API absent'};
   const a=await navigator.gpu.requestAdapter();if(!a)return {skipped:'No adapter'};

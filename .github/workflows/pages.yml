@@ -22,6 +22,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Checkout pinned Code Mode Pro audit engine
+        uses: actions/checkout@v4
+        with:
+          repository: Nikoju1977/AutoCoder-Studio-Niko
+          ref: 0b539eacd016822fd81809728fed409c5227a500
+          path: .code-mode-pro
+          persist-credentials: false
+      - name: Code Mode Pro static audit
+        run: node tools/code-mode-audit.mjs
       - name: Unit and capture checks
         run: |
           npm test
@@ -70,5 +79,5 @@ jobs:
         env:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
-          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/index.html" | grep -F 'NIKO GEO FUSION V24'
+          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/index.html" | grep -F 'NIKO GEO FUSION V25'
           curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/native/main.mjs" >/dev/null
