@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GraphicsMode } from "@/viewer/motion";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import { Compass, Crosshair, MapPinned } from "lucide-react";
+import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Radar, Music2, Settings2, Search, Eye, X } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import SearchBar from "@/components/hud/SearchBar";
 import Telemetry from "@/components/hud/Telemetry";
@@ -38,6 +38,8 @@ export default function Explorer() {
   const [photo, setPhoto] = useState(true);
   const [traffic,setTraffic]=useState(false);
   const [roomPlayers,setRoomPlayers]=useState<RemotePlayer[]>([]);
+  const [quickPanel,setQuickPanel]=useState("");
+  const root=useRef<HTMLDivElement>(null);
   const [graphics,setGraphics]=useState<GraphicsMode>("auto");
   const [sensitivity,setSensitivity]=useState(1);
   const [walkSpeed,setWalkSpeed]=useState(1.8);
@@ -156,13 +158,17 @@ export default function Explorer() {
     engine.current?.setMode(m);
     setModeState(engine.current?.getMode()??m);
   };
+  const panelSelectors:Record<string,string>={social:".niko-connect",radar:".niko-radar",radio:".world-radio",settings:".world-options",destination:".niko-destination"};
+  const togglePanel=(name:string)=>{const all=Object.values(panelSelectors);const target=root.current?.querySelector<HTMLDetailsElement>(panelSelectors[name]);const next=!!target&&!target.open;for(const selector of all){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}if(target&&next){target.open=true;setQuickPanel(name);if(document.pointerLockElement)document.exitPointerLock();}else setQuickPanel("");};
+  const closePanels=()=>{for(const selector of Object.values(panelSelectors)){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}setQuickPanel("");};
+  useEffect(()=>{const el=root.current;if(!el)return;const changed=(event:Event)=>{const node=event.target;if(!(node instanceof HTMLDetailsElement))return;const entry=Object.entries(panelSelectors).find(([,selector])=>node.matches(selector));if(!entry)return;if(node.open){for(const [name,selector] of Object.entries(panelSelectors)){if(name===entry[0])continue;const other=el.querySelector<HTMLDetailsElement>(selector);if(other)other.open=false;}setQuickPanel(entry[0]);}else setQuickPanel(v=>v===entry[0]?"":v);};el.addEventListener("toggle",changed,true);const escape=(e:KeyboardEvent)=>{if(e.key==="Escape")closePanels();};window.addEventListener("keydown",escape);return()=>{el.removeEventListener("toggle",changed,true);window.removeEventListener("keydown",escape);};},[]);
   const onTime = (t: TimeOfDay) => {
     engine.current?.setTimeOfDay(t);
     setTime(t);
   };
 
   return (
-    <div className="raus-world fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-immersive={immersive} data-testid="france-3d-explorer-container">
+    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-immersive={immersive} data-testid="france-3d-explorer-container">
       <div ref={mount} className="absolute inset-0" />
       {plan && hud && (
         <div data-testid="world-minimap"
@@ -223,7 +229,7 @@ export default function Explorer() {
                 <p className="truncate text-[11px] text-slate-300 drop-shadow" data-testid="hud-current-place">{place}</p>
               </div>
             </div>
-            <details className="niko-destination"><summary>Changer de lieu</summary><SearchBar onGo={onSearch}/></details>
+            <details className="niko-destination"><summary>Changer de lieu</summary><SearchBar onGo={r=>{onSearch(r);closePanels();}}/></details>
           </div>
           <div className="flex flex-col items-end gap-2">
           <ControlsBar mode={mode} onMode={onMode} time={time} onTime={onTime} weatherLabel={hud?.weatherLabel} onHelp={() => setHelp(true)} />
@@ -297,6 +303,18 @@ export default function Explorer() {
       </div>
 
       {!splash && <>
+        <nav className="niko-dock" aria-label="Commandes rapides" data-testid="niko-dock">
+          <button type="button" aria-label="À pied" aria-pressed={mode==="walk"} onClick={()=>{closePanels();onMode("walk");}}><Footprints/><span>À pied</span></button>
+          <button type="button" aria-label="Voiture" aria-pressed={mode==="car"} onClick={()=>{closePanels();onMode("car");}}><Car/><span>Voiture</span></button>
+          <i aria-hidden="true"/>
+          <button type="button" aria-label="Amis" aria-expanded={quickPanel==="social"} onClick={()=>togglePanel("social")}><Users/><span>Amis{roomPlayers.length?` (${roomPlayers.length})`:""}</span></button>
+          <button type="button" aria-label="Radar" aria-expanded={quickPanel==="radar"} onClick={()=>togglePanel("radar")}><Radar/><span>Radar</span></button>
+          <button type="button" aria-label="Radio" aria-expanded={quickPanel==="radio"} onClick={()=>togglePanel("radio")}><Music2/><span>Radio</span></button>
+          <button type="button" aria-label="Destination" aria-expanded={quickPanel==="destination"} onClick={()=>togglePanel("destination")}><Search/><span>Lieu</span></button>
+          <button type="button" aria-label="Réglages" aria-expanded={quickPanel==="settings"} onClick={()=>togglePanel("settings")}><Settings2/><span>Options</span></button>
+          <button type="button" aria-label="Mode cinéma" aria-pressed={immersive} onClick={()=>{closePanels();setImmersive(v=>!v);}}><Eye/><span>Vue</span></button>
+        </nav>
+        {quickPanel&&<button type="button" className="niko-close-panel" aria-label="Fermer le panneau" onClick={closePanels}><X/></button>}
         <button type="button" className="world-focus" data-testid="world-focus" aria-pressed={immersive}
           onClick={() => setImmersive(v => !v)}>{immersive ? "Afficher le HUD" : "Mode cinéma"}</button>
         {hud && !immersive && <div className="niko-traffic-status" data-testid="traffic-status">{traffic?`${hud.trafficCars??0} voitures · ${hud.trafficPeople??0} piétons simulés`:"Circulation désactivée"}</div>}
