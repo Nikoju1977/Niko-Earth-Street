@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: 'edcc2164e74eda1cda75fb77d5641beed1c6ca75'
+          ref: 'a0613e804f379cb0b682418285853473c067ce51'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -143,7 +143,10 @@ jobs:
               await second.bringToFront();
               await p2.getByRole('log').getByText(/Bonjour du test multijoueur/).waitFor({timeout:90000});
               await p2.getByRole('button',{name:'Masquer',exact:true}).click();
-              await p2.getByText('Test Alice · à pied',{exact:true}).waitFor({state:'hidden',timeout:15000});
+              await p2.getByText('Test Alice · à pied',{exact:true}).waitFor({state:'hidden',timeout:30000});
+              await second.waitForTimeout(5000);
+              assert.equal(await p2.getByText('Test Alice · à pied',{exact:true}).count(),0);
+              assert.equal(await second.evaluate(()=>window.__france3d.remotes.avatars.size),0);
               assert.deepEqual(runtimeErrors,[]);
               await second.screenshot({path:process.env.RUNNER_TEMP+'/niko-connect.png'});
               console.log('Two browser sessions: room, avatar registry, chat, block verified');
@@ -183,7 +186,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=edcc2164e74eda1cda75fb77d5641beed1c6ca75")" = 'edcc2164e74eda1cda75fb77d5641beed1c6ca75'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=a0613e804f379cb0b682418285853473c067ce51")" = 'a0613e804f379cb0b682418285853473c067ce51'; then exit 0; fi
             sleep 3
           done
           exit 1
