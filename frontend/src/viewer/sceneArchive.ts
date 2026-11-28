@@ -38,6 +38,24 @@ export function nearestSector(sectors:SectorInfo[],lat:number,lon:number,radius=
  for(const s of sectors){if(s.anchor.accuracy===undefined)continue;const dy=(s.anchor.lat-lat)*111195,dx=(((s.anchor.lon-lon+540)%360)-180)*111195*Math.cos((lat+s.anchor.lat)*Math.PI/360),d=Math.hypot(dx,dy);if(d<distance){distance=d;best=s;}}
  return best?{sector:best,distance}:null;
 }
+/** Neighbor display is deliberately conservative: uncertain or touching footprints are not co-rendered. */
+export function selectNearbySectors(sectors:SectorInfo[],lat:number,lon:number,radius=120){
+ const available=sectors.flatMap(s=>{const nearest=nearestSector([s],lat,lon,radius);return nearest?[nearest]:[];}).sort((a,b)=>a.distance-b.distance||b.sector.saved-a.sector.saved||a.sector.id.localeCompare(b.sector.id));
+ const chosen:SectorInfo[]=[];let triangles=0,bytes=0,photos=0;
+ const footprint=(s:SectorInfo)=>{
+  const b=s.bounds,a=s.anchor;if(!b||a.accuracy===undefined||![b.minX,b.maxX,b.minZ,b.maxZ,a.accuracy].every(Number.isFinite)||b.minX>b.maxX||b.minZ>b.maxZ)return null;
+  const x=(((a.lon-lon+540)%360)-180)*111195*Math.cos(lat*Math.PI/180),z=(lat-a.lat)*111195,pad=a.accuracy+1;
+  return {minX:x+b.minX-pad,maxX:x+b.maxX+pad,minZ:z+b.minZ-pad,maxZ:z+b.maxZ+pad};
+ };
+ for(const {sector:s} of available){
+  if(chosen.length>=2)break;
+  const n=s.photos??24;if(triangles+s.triangles>120000||bytes+s.bytes>96*1024*1024||photos+n>24)continue;
+  const box=footprint(s);
+  if(chosen.some(other=>{const b=footprint(other);return !box||!b||!(box.maxX<b.minX||b.maxX<box.minX||box.maxZ<b.minZ||b.maxZ<box.minZ);}))continue;
+  chosen.push(s);triangles+=s.triangles;bytes+=s.bytes;photos+=n;
+ }
+ return chosen;
+}
 async function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,2);r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE);if(!db.objectStoreNames.contains(CATALOG))db.createObjectStore(CATALOG);};r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();resolve(r.result);};r.onerror=()=>reject(r.error??Error("Stockage indisponible"));r.onblocked=()=>reject(Error("Stockage bloqué par un autre onglet"));});}
 async function transaction<T>(mode:IDBTransactionMode,run:(s:IDBObjectStore)=>IDBRequest<T>,store=STORE):Promise<T>{
  const db=await openDb();try{return await new Promise<T>((resolve,reject)=>{const tx=db.transaction(store,mode),r=run(tx.objectStore(store));tx.oncomplete=()=>resolve(r.result);tx.onerror=()=>reject(tx.error??Error("Stockage impossible"));tx.onabort=()=>reject(tx.error??Error("Stockage annulé"));});}finally{db.close();}
