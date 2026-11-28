@@ -1,0 +1,39 @@
+name: Reality Engine - iOS compile and web regression
+on:
+  push:
+    branches: [reality-engine-source]
+    paths:
+      - 'native/ios/**'
+      - 'frontend/src/components/hud/NativeScanPanel.tsx'
+      - 'frontend/src/viewer/nativeScan.ts'
+      - 'photoreal/test-native-scan.mts'
+      - '.github/workflows/reality-engine-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --experimental-strip-types --test photoreal/test-native-scan.mts
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: brew install xcodegen
+      - run: xcodegen generate
+        working-directory: native/ios
+      - run: xcodebuild -project NikoReality.xcodeproj -scheme NikoReality -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        working-directory: native/ios
