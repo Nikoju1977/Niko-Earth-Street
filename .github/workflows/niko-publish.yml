@@ -1,4 +1,4 @@
-name: Publish NIKO Street and Interiors
+name: Publish NIKO Private Home
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '155d245da9e36b7cc00682cbfcb1fea7869f6236'
+          ref: '44efe79b94d955946cff6308d65dd63ed63e259a'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -39,6 +39,42 @@ jobs:
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
           cat /tmp/api.json
           grep -Ei '^access-control-allow-origin: *(\*|https://nikoju1977.github.io)' /tmp/headers
+      - name: Verify live private home authorization
+        run: |
+          python - <<'PY'
+          import json, urllib.request, urllib.error
+          base="https://niko-connect.vercel.app/api"
+          def call(path, body=None, token=None, status=200):
+              headers={"Origin":"https://nikoju1977.github.io","Content-Type":"application/json"}
+              if token: headers["Authorization"]="Bearer "+token
+              req=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),headers=headers)
+              try:
+                  with urllib.request.urlopen(req,timeout=25) as r:
+                      assert r.status==status
+                      assert r.headers.get("access-control-allow-origin")=="https://nikoju1977.github.io"
+                      return json.load(r)
+              except urllib.error.HTTPError as e:
+                  assert e.code==status, f"{path}: HTTP {e.code}"
+          assert call("/home/status")["version"]=="home-1"
+          room=home=None
+          try:
+              room=call("/join",{"nick":"Private QA","room":None})
+              model={"width":5,"depth":6,"height":2.7,"points":[[0,0,0],[1,1,1]]}
+              home=call("/home/create",model,room["token"])
+              owner,guest=home["ownerCode"],home["guestCode"]
+              assert call("/home/open",{},guest)["model"]==model
+              call("/home/update",model,guest,403)
+              new=call("/home/rotate",{},owner)["guestCode"]
+              call("/home/open",{},guest,401)
+              assert call("/home/open",{},new)["model"]==model
+              call("/home/delete",{},owner)
+              call("/home/open",{},new,401)
+              home=None
+              print("Public private-home create, open, deny modification, revoke and delete passed")
+          finally:
+              if home: call("/home/delete",{},home["ownerCode"])
+              if room: call("/close",{},room["token"])
+          PY
       - name: Compile
         working-directory: frontend
         env:
@@ -119,6 +155,14 @@ jobs:
             await page.getByRole('button',{name:'Fermer le panneau'}).click();
             await page.setViewportSize({width:640,height:480});
             console.log('Quick dock, mobile viewport, interior raycast and exit verified',cloud.points.length);
+            await page.getByRole('button',{name:'Propriété privée',exact:true}).click();
+            const homePanel=page.getByTestId('niko-home');
+            await homePanel.getByRole('button',{name:'Aperçu de la reconstruction'}).click();
+            await page.getByTestId('interior-notice').getByText(/Reconstruction privée/).waitFor({timeout:20000,state:'attached'});
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            await page.getByRole('button',{name:'Sortir du bâtiment',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+            console.log('Measured private-room preview and exit verified');
 
             // Two independent browser contexts, actual public server, synthetic users.
             await page.setViewportSize({width:640,height:480});
@@ -132,14 +176,6 @@ jobs:
             const p1=page.getByTestId('niko-connect');
             let created=false;
             try {
-              await page.getByRole('button',{name:'Amis',exact:true}).click();
-              await p1.getByLabel('Pseudo',{exact:true}).fill('Test Alice');
-              await p1.getByRole('checkbox').check();
-              await p1.getByRole('button',{name:'Créer un salon'}).click();
-              await p1.getByLabel('Code du salon').waitFor({timeout:20000});
-              created=true;
-              const room=await p1.getByLabel('Code du salon').inputValue();
-              assert.equal(room.length,32);
               await second.goto('http://127.0.0.1:8080/Niko-Earth-Street/',{waitUntil:'domcontentloaded'});
               const start=second.getByRole('button',{name:'Explorer la zone pilote'});
               await start.waitFor({state:'visible',timeout:60000});
@@ -147,13 +183,22 @@ jobs:
               await second.waitForFunction(()=>!!window.__france3d?.renderer?.info?.render?.frame,null,{timeout:90000});
               await second.evaluate(()=>window.__france3d.setGraphicsMode('smooth'));
               console.log('Second independent WebGL browser started');
+              await page.bringToFront();
+              await page.getByRole('button',{name:'Amis',exact:true}).click();
+              await p1.getByLabel('Pseudo',{exact:true}).fill('Test Alice');
+              await p1.getByRole('checkbox').check();
+              await p1.getByRole('button',{name:'Créer un salon'}).click();
+              await p1.getByLabel('Code du salon').waitFor({timeout:60000});
+              created=true;
+              const room=await p1.getByLabel('Code du salon').inputValue();
+              assert.equal(room.length,32);
               const p2=second.getByTestId('niko-connect');
               await second.getByRole('button',{name:'Amis',exact:true}).click();
               await p2.getByLabel('Pseudo',{exact:true}).fill('Test Bob');
               await p2.getByRole('checkbox').check();
               await p2.getByLabel('Code d’invitation').fill(room);
               await p2.getByRole('button',{name:'Rejoindre',exact:true}).click();
-              await p2.getByLabel('Code du salon').waitFor({timeout:20000});
+              await p2.getByLabel('Code du salon').waitFor({timeout:60000});
               // Two foreground simulated clients even if a headless browser throttles background tabs.
               await page.bringToFront();
               await p1.getByText('Test Bob · à pied',{exact:true}).waitFor({timeout:90000});
@@ -209,7 +254,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=155d245da9e36b7cc00682cbfcb1fea7869f6236")" = '155d245da9e36b7cc00682cbfcb1fea7869f6236'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=44efe79b94d955946cff6308d65dd63ed63e259a")" = '44efe79b94d955946cff6308d65dd63ed63e259a'; then exit 0; fi
             sleep 3
           done
           exit 1
