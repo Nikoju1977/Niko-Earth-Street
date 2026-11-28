@@ -1,0 +1,2 @@
+# Pilot roof and terrain contact
+BD TOPO source altitudes ground min/max, roof min/max are retained. Where internally coherent, roof rise = roof max minus roof min; the ridge position and roof typology remain estimates, and only supported rectangular footprints can be pitched. Foundation extends to the lowest sampled existing DEM vertex without moving the top. No claim of actual LiDAR raster mesh or submeter accuracy. Live source and deployment tests report the observed roof attribute count.

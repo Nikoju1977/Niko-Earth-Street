@@ -4,8 +4,8 @@ export function roofSpec(tags={},p=[],h=7){
  const raw=String(tags['roof:shape']||'').toLowerCase();
  const type=String(tags.building||'');
  const shape=raw==='gabled'||raw==='hipped'||raw==='pyramidal'?raw:!raw&&['house','detached','semidetached_house','residential'].includes(type)&&p.length===4&&h<=12?'gabled':'flat';
- const rh=parseFloat(tags['roof:height']);
- return {shape,rise:shape==='flat'?0:Math.min(h*.45,Number.isFinite(rh)&&rh>0?rh:Math.max(.7,h*.24)),estimated:!raw&&shape!=='flat'};
+ const rh=parseFloat(tags['roof:height']),sourced=tags.source==='IGN BD TOPO'&&Number.isFinite(rh)&&rh>=0&&rh<=Math.min(15,h*.7);const resolved=sourced&&rh<.25?'flat':sourced&&rh>=.25&&!raw&&p.length===4?'gabled':shape;
+ return {shape:resolved,rise:resolved==='flat'?0:Math.min(h*(sourced?.7:.45),Number.isFinite(rh)&&rh>0?rh:Math.max(.7,h*.24)),estimated:!raw&&resolved!=='flat',riseSource:sourced?'IGN BD TOPO':'estimé'};
 }
 export function quadRoof(p,spec,h){
  if(!spec||spec.shape==='flat'||p.length!==4||!Number.isFinite(spec.rise)||spec.rise<=0)return null;
@@ -18,7 +18,7 @@ export function quadRoof(p,spec,h){
  for(let i=0;i<4;i++){const a=p[i],b=p[(i+1)%4],c=p[(i+2)%4];if(Math.abs((b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1]))>lengths[i]*lengths[(i+1)%4]*.35)return null;}
  const q=lengths[0]>=lengths[1]?p:[p[1],p[2],p[3],p[0]];
  const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],a=mid(q[0],q[3]),b=mid(q[1],q[2]),c=mid(a,b);
- const rise=Math.min(h*.45,spec.rise);
+ const rise=Math.min(h*(spec.riseSource==='IGN BD TOPO'?.7:.45),spec.rise);
  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
  const inset=spec.shape==='hipped'?Math.min(.4,Math.min(...lengths)/Math.max(...lengths)/2):0;
  const r0=spec.shape==='pyramidal'?c:mix(a,b,inset),r1=spec.shape==='pyramidal'?c:mix(b,a,inset);
