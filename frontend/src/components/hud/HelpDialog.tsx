@@ -5,7 +5,11 @@ const ROWS: [string, string][] = [
   ["Souris (clic dans la vue)", "Regarder autour — Échap pour libérer"],
   ["Glisser", "Regarder sans verrouiller la souris"],
   ["Maj", "Courir / accélérer le vol"],
-  ["V", "Basculer à pied ↔ survol"],
+  ["V", "À pied → voiture → survol"],
+  ["Voiture : W/Z ou ↑, S ou ↓", "Accélérer / marche arrière"],
+  ["Voiture : A/Q ou ←, D ou →", "Diriger"],
+  ["Voiture : Espace", "Freiner"],
+  ["Mobile : joystick", "Déplacement ou accélération / direction"],
   ["Espace / E", "Monter (survol)"],
   ["C / Ctrl", "Descendre (survol)"],
 ];

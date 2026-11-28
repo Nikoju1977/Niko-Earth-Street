@@ -10,7 +10,7 @@ import type { Engine } from "@/viewer/Engine";
  * La commune est calculée à chaque rendu (le HUD redessine plusieurs fois par seconde) :
  * pas d'intervalle à gérer, donc rien qui puisse rester silencieusement inerte. */
 export default function TownSign({ engine, mode }: { engine: React.RefObject<Engine | null>; mode: string }) {
-  const here = mode === "walk" ? (engine.current?.placeAt(420) ?? null) : null;
+  const here = mode !== "fly" ? (engine.current?.placeAt(420) ?? null) : null;
   const [town, setTown] = useState<string | null>(null);
   const last = useRef<string>("");
 

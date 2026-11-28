@@ -144,7 +144,7 @@ export default function Explorer() {
   };
   const onMode = (m: Mode) => {
     engine.current?.setMode(m);
-    setModeState(m);
+    setModeState(engine.current?.getMode()??m);
   };
   const onTime = (t: TimeOfDay) => {
     engine.current?.setTimeOfDay(t);
@@ -296,6 +296,8 @@ export default function Explorer() {
         </div>}
       </>}
 
+      {!splash && mode==="car" && hud && <div className="world-speedometer" data-testid="car-speedometer" aria-label="Vitesse voiture"><strong>{Math.round(hud.speedKmh)}</strong><span>KM/H · CONDUITE</span></div>}
+      {!splash && mode==="fly" && hud && <div className="world-speedometer" data-testid="flight-instruments"><strong>{Math.round(hud.altitude)}</strong><span>M AGL · {Math.round(hud.speedKmh)} KM/H</span></div>}
       {!splash && !immersive && (routeMode || route) && <aside className="aaa-route" aria-live="polite" data-testid="world-route">
         <strong>{route?.label ?? "Itinéraire routier"}</strong>
         <p>{!route ? "Rechercher une destination pour calculer un trajet, sans téléportation." : route.error ?? (route.distance === undefined ? "Calcul en cours…" : `${(route.distance / 1000).toFixed(1)} km · ${Math.round((route.duration ?? 0) / 60)} min estimées`)}</p>

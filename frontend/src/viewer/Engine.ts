@@ -1,6 +1,7 @@
 // Three.js engine: daylight scene, first-person walk + fly controls, streaming world.
 import * as THREE from "three";
 import { stick, damping, renderBudget, type GraphicsMode } from "./motion";
+import { driveCar } from "./car";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
@@ -12,7 +13,7 @@ import { fallbackWeather, fetchLiveWeather, type LiveWeather } from "./weather";
 import { WeatherFx } from "./weatherFx";
 import { OverlayLayer, type GeoJSONInput, type PinHandle, type PinOptions, type TrackHandle, type TrackOptions } from "./overlays";
 
-export type Mode = "walk" | "fly";
+export type Mode = "walk" | "car" | "fly";
 export type TimeOfDay = "live" | "morning" | "noon" | "golden" | "dusk" | "night";
 export type TeleportPhase = "leaving" | "loading" | "arriving" | "done";
 
@@ -60,6 +61,7 @@ export interface EngineCallbacks {
 }
 
 const EYE = 1.75;
+const CAR_EYE = 1.35;
 type SkyPreset = { elev: number; az: number; sun: string; sunI: number; sky: string; gnd: string; hemiI: number; top: string; horizon: string; exposure: number; lantern: number };
 const TIMES: Record<Exclude<TimeOfDay, "live">, SkyPreset> = {
   morning: { elev: 22, az: 110, sun: "#fff0d8", sunI: 2.7, sky: "#c4dcf2", gnd: "#8a8466", hemiI: 1.9, top: "#5a92d4", horizon: "#d6e4ee", exposure: 1.0, lantern: 0.25 },
@@ -113,6 +115,8 @@ export class Engine {
   private pitch = 0;
   private vel = new THREE.Vector3();
   private mode: Mode = "walk";
+  private carSpeed=0;
+  private carSteer=0;
   private targetY = EYE; // desired height above ground (fly)
   private agl = EYE; // camera height above the real terrain
   private ground = 0; // smoothed terrain elevation under the camera
@@ -297,7 +301,7 @@ export class Engine {
   setViewFov(v:number){ if(Number.isFinite(v)){this.viewFov=THREE.MathUtils.clamp(v,50,90);this.camera.fov=this.viewFov;this.camera.updateProjectionMatrix();} }
   setHeadBob(v:boolean){this.bobEnabled=v;}
   setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget(); }
-  private resetInput(){this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);}
+  private resetInput(){this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;}
 
   setVirtualKey(code: string, down: boolean) {
     if (down) this.keys.add(code);
@@ -306,7 +310,7 @@ export class Engine {
 
   /** Étiquettes des villes et villages projetées à l'écran en mode survol. */
   sceneLabels(): { key: string; name: string; kind: string; x: number; y: number; major: boolean }[] {
-    if (this.mode === "walk") return [];
+    if (this.mode !== "fly") return [];
     const p = this.camera.position;
     const wanted = this.tiles.placesNear(p.x, p.z, 6000).slice(0, 8);
     const out: { key: string; name: string; kind: string; x: number; y: number; major: boolean }[] = [];
@@ -355,7 +359,13 @@ export class Engine {
         const s = this.tiles.spawnNear(p.x, p.z, 0);
         if (s) p.set(s.x, p.y, s.z);
       }
-      this.targetY = EYE;
+      if(mode==="car"&&this.carBlocked(p.x,p.z,this.yaw)){
+        const startX=p.x,startZ=p.z;
+        let found=false;
+        for(const radius of [3,6,12,24]){for(let i=0;i<8;i++){const a=i*Math.PI/4,x=startX+Math.cos(a)*radius,z=startZ+Math.sin(a)*radius;if(!this.carBlocked(x,z,this.yaw)){p.x=x;p.z=z;found=true;break;}}if(found)break;}
+        if(!found){this.mode="walk";this.cb.onError("Pas de place dégagée pour la voiture. Déplacez-vous sur une route.");}
+      }
+      this.targetY = this.mode==="car"?CAR_EYE:EYE;
       this.pitch = 0;
     }
     this.publish(true);
@@ -517,7 +527,7 @@ export class Engine {
       if (d > 2) this.yaw = Math.atan2(-dx, -dz);
       this.pitch = this.mode === "fly" ? -0.35 : inside ? Math.min(0.2, Math.atan2(10, Math.max(d, 1))) : 0;
       this.cb.onTeleport("arriving", label);
-      const finalY = this.mode === "fly" ? 60 : EYE;
+      const finalY = this.mode === "fly" ? 60 : this.mode==="car"?CAR_EYE:EYE;
       this.targetY = finalY;
       await this.tweenY(finalY, instant ? 1600 : 1300);
     } finally {
@@ -553,7 +563,7 @@ export class Engine {
     const kd = (e: KeyboardEvent) => {
       if (isTyping(e)) return;
       if (e.code === "KeyV" && !e.repeat) {
-        this.setMode(this.mode === "walk" ? "fly" : "walk");
+        this.setMode(this.mode === "walk" ? "car" : this.mode === "car" ? "fly" : "walk");
         return;
       }
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
@@ -564,7 +574,7 @@ export class Engine {
     const hidden = () => {if(document.hidden)this.resetInput();};
     const look = (dx: number, dy: number,scale=1) => {
       const gain=.0022*this.lookSensitivity*scale;
-      this.yaw -= THREE.MathUtils.clamp(dx,-240,240)*gain;
+      if(this.mode!=="car")this.yaw -= THREE.MathUtils.clamp(dx,-240,240)*gain;
       this.pitch = THREE.MathUtils.clamp(this.pitch - THREE.MathUtils.clamp(dy,-240,240)*gain, -1.45, 1.45);
     };
     const mm = (e: MouseEvent) => {
@@ -641,6 +651,15 @@ export class Engine {
     );
   }
 
+  private carBlocked(x:number,z:number,yaw:number){
+    const sy=Math.sin(yaw),cy=Math.cos(yaw);
+    // Conservative rectangular vehicle footprint, sample front, rear and side edges.
+    for(const longitudinal of [-1.9,0,1.9])for(const lateral of [-.85,0,.85]){
+      const a=x-sy*longitudinal+cy*lateral,b=z-cy*longitudinal-sy*lateral;
+      if(this.tiles.heightAt(a,b)===null||this.blocked(a,b))return true;
+    }
+    return false;
+  }
   private step(dt: number) {
     const k = this.keys;
     const p = this.camera.position;
@@ -658,7 +677,7 @@ export class Engine {
     const target = wish.multiplyScalar(speed);
     if (this.mode === "fly") target.y = up * speed * 0.7;
     const a = damping(dt,this.mode==="walk"?(wish.lengthSq()<.001?15:10):6);
-    this.vel.lerp(target, a);
+    if(this.mode!=="car")this.vel.lerp(target, a);
 
     if (this.anim) {
       const t = Math.min(1, (performance.now() - this.anim.t0) / this.anim.dur);
@@ -671,10 +690,17 @@ export class Engine {
       }
     }
     const gt = this.tiles.heightAt(p.x, p.z);
-    if (gt !== null) this.ground = Math.abs(gt - this.ground) > 50 ? gt : THREE.MathUtils.lerp(this.ground, gt, 1 - Math.exp(-dt * (this.mode === "walk" ? 12 : 3)));
+    if (gt !== null) this.ground = Math.abs(gt - this.ground) > 50 ? gt : THREE.MathUtils.lerp(this.ground, gt, 1 - Math.exp(-dt * (this.mode !== "fly" ? 12 : 3)));
     p.y = this.ground + this.agl;
     if (this.busy) return;
 
+    if(this.mode==="car"){
+      const s=driveCar({x:p.x,z:p.z,yaw:this.yaw,speed:this.carSpeed,steer:this.carSteer},{throttle:fwd,steer:side,brake:k.has("Space"),boost:sprint},dt,(x,z,yaw)=>this.carBlocked(x,z,yaw));
+      p.x=s.x;p.z=s.z;this.yaw=s.yaw;this.carSpeed=s.speed;this.carSteer=s.steer;
+      this.vel.set(-Math.sin(s.yaw)*s.speed,0,-Math.cos(s.yaw)*s.speed);
+      this.agl=THREE.MathUtils.lerp(this.agl,CAR_EYE,damping(dt,5));
+      p.y=this.ground+this.agl;return;
+    }
     const nx = p.x + this.vel.x * dt, nz = p.z + this.vel.z * dt;
     if (this.mode === "walk") {
       const stuck = this.blocked(p.x, p.z); // spawned inside a building: let the player walk out

@@ -32,6 +32,7 @@ export default function ControlsBar(props: {
         >
           <Footprints className="size-3.5" /> À pied
         </button>
+        <button type="button" data-testid="btn-toggle-car-mode" aria-pressed={props.mode==="car"} onClick={()=>props.onMode("car")} className={cn(seg,props.mode==="car"?"bg-signal text-[#042F2E]":"text-slate-300 hover:bg-slate-800/70")}>Voiture</button>
         <button
           data-testid="btn-toggle-fly-mode"
           aria-pressed={props.mode === "fly"}

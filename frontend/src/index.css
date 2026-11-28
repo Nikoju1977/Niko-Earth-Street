@@ -250,3 +250,5 @@
 .raus-world[data-immersive=true] .world-options{display:none!important}
 @media (pointer:coarse){.raus-world [data-testid=world-header]{pointer-events:none}.raus-world [data-testid=world-header]>div{pointer-events:auto}.raus-world .world-options{max-width:min(360px,calc(100vw - 24px))}.raus-world [data-testid=world-minimap]{bottom:74px}.raus-world [data-testid=gps-info-box]{display:none}}
 @media (max-height:480px){.raus-world .world-stick{width:104px}.raus-world .world-options[open]{max-height:44dvh}}
+
+.raus-world .world-speedometer{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);pointer-events:none;z-index:23;padding:8px 18px;min-width:112px;text-align:center;border-radius:12px;border:1px solid #ffffff3d;background:#0c1218da;color:#f7f3eb;font-variant-numeric:tabular-nums}.world-speedometer strong{display:block;font-size:30px;font-weight:650;line-height:1}.world-speedometer span{font-size:10px;letter-spacing:.08em;color:#f3ad8b}@media(max-width:480px){.raus-world .world-speedometer{bottom:14px;padding:5px 8px;min-width:80px}.world-speedometer strong{font-size:23px}.world-speedometer span{font-size:8px}}

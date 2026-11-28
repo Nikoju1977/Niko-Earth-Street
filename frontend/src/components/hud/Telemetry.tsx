@@ -40,7 +40,7 @@ export default function Telemetry({ hud }: { hud: HudState | null }) {
       data-testid="hud-telemetry"
     >
       <p className="font-mono text-[10px] tracking-[0.15em] text-signal uppercase">
-        {h?.mode === "fly" ? "Survol" : "Vous êtes"}
+        {h?.mode === "fly" ? "Survol" : h?.mode==="car"?"Conduite":"Vous êtes"}
       </p>
       <h2
         className="mt-1 truncate font-heading text-2xl font-semibold tracking-[-0.03em] text-slate-50"

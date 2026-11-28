@@ -15,6 +15,6 @@ export default function TouchPad({onKey,onAnalog,mode}:{onKey:(c:string,d:boolea
   <div className="world-stick" aria-label="Joystick déplacement" data-testid="analog-stick" onPointerDown={e=>{e.preventDefault();if(pointer.current!==null)return;pointer.current=e.pointerId;try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}move(e);}} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onPointerLeave={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))release(e);}}>
    <span className="world-stick-ring"/><span className="world-stick-knob" style={{left:`${50+knob.x*34}%`,top:`${50+knob.y*34}%`}}/>
   </div>
-  <div className="world-touch-keys">{key("ShiftLeft","Accélérer","sprint","BOOST")}{mode==="fly"&&<>{key("Space","Monter","up",<ChevronsUp className="size-5"/>)}{key("KeyC","Descendre","down",<ChevronsDown className="size-5"/>)}</>}</div>
+  <div className="world-touch-keys">{key("ShiftLeft","Accélérer","sprint","BOOST")}{mode==="car"&&key("Space","Freiner","brake","FREIN")}{mode==="fly"&&<>{key("Space","Monter","up",<ChevronsUp className="size-5"/>)}{key("KeyC","Descendre","down",<ChevronsDown className="size-5"/>)}</>}</div>
  </div>;
 }
