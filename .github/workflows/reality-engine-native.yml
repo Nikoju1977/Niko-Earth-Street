@@ -4,9 +4,9 @@ on:
     branches: [reality-engine-source]
     paths:
       - 'native/ios/**'
-      - 'frontend/src/components/hud/NativeScanPanel.tsx'
-      - 'frontend/src/viewer/nativeScan.ts'
+      - 'frontend/src/**'
       - 'photoreal/test-native-scan.mts'
+      - 'photoreal/test-avatar.mts'
       - '.github/workflows/reality-engine-native.yml'
   pull_request:
     branches: [reality-engine-validation]
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --experimental-strip-types --test photoreal/test-native-scan.mts
+      - run: node --experimental-strip-types --test photoreal/test-native-scan.mts photoreal/test-avatar.mts
       - run: npm ci
         working-directory: frontend
       - run: npm run build
