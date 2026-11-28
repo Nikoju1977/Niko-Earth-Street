@@ -1,0 +1,23 @@
+/* RAUS / original open-world design language. No GTA brand or assets. */
+.raus-world { --raus-panel:rgba(12,18,24,.94); --raus-edge:rgba(226,223,214,.23); --raus-mint:#f3ad8b; --raus-ink:#f7f3eb; --raus-gold:#ffc49c; --raus-sea:#94d9d1; }
+.raus-world[data-testid="france-3d-explorer-container"] { color:var(--raus-ink); }
+.raus-world [data-testid="world-header"] > div:first-child > div:first-child { padding:9px 12px; border:1px solid var(--raus-edge); background:var(--raus-panel); border-radius:9px; }
+.raus-world [data-testid="world-header"] [data-testid="hud-current-place"] { color:#eee0cf; font-size:12px; }
+.raus-world [data-testid="address-search"] button[type="submit"] { background:var(--raus-gold);color:#251711; }
+.raus-world [data-testid="world-header"] button[aria-pressed="true"] { background:var(--raus-gold);color:#251711; }
+.raus-world .world-focus { border-radius:8px; letter-spacing:.04em; }
+.raus-world .world-status { border-radius:8px; border-left:3px solid var(--raus-gold); }
+.raus-world .world-status strong { font-family:var(--font-heading),sans-serif; font-size:24px; }
+.raus-world [data-testid="world-minimap"] { border:2px solid #e6e3d8; box-shadow:0 6px 24px #0009; }
+.raus-world .aaa-actions { display:flex; flex-wrap:wrap; align-items:center; gap:5px; background:var(--raus-panel); border:1px solid var(--raus-edge); padding:4px; border-radius:8px; max-width:100%; }
+.raus-world .aaa-actions button, .raus-world .aaa-actions select { min-height:40px; background:#141e25; color:var(--raus-ink); border:1px solid #ffffff20; border-radius:5px; padding:6px 9px; font-size:12px; }
+.raus-world .aaa-actions select { max-width:140px; }
+.raus-world .aaa-route { position:absolute; z-index:23; left:max(14px,env(safe-area-inset-left)); top:154px; width:min(340px,calc(100vw - 28px)); pointer-events:auto; background:var(--raus-panel); border:1px solid var(--raus-edge); border-left:3px solid var(--raus-sea); border-radius:8px; padding:12px; color:var(--raus-ink); box-shadow:0 6px 20px #0006; }
+.raus-world .aaa-route strong { display:block; font-size:15px; overflow-wrap:anywhere; }
+.raus-world .aaa-route p { font-size:12px; margin:4px 0; color:#d5dfdf; }
+.raus-world .aaa-route button { min-height:44px; margin-top:4px; padding:6px 12px; border:1px solid var(--raus-edge); border-radius:6px; }
+.raus-world[data-immersive="true"] .aaa-route { display:none; }
+.raus-world [data-testid="splash-screen"] [data-testid="address-search"] { max-width:460px;margin:auto; }
+.raus-world [data-testid="splash-screen"] .world-tagline { font-family:var(--font-heading),sans-serif;font-weight:650;font-size:clamp(24px,5vw,46px);letter-spacing:-.045em;line-height:1.05;color:#fff4e8;margin:14px 0 0; }
+@media (max-width:1023px),(pointer:coarse) { .raus-world .aaa-actions button,.raus-world .aaa-actions select { min-height:44px; } .raus-world .aaa-route { top:auto;bottom:calc(132px + env(safe-area-inset-bottom)); width:min(230px,calc(100vw - 130px));padding:8px; } }
+@media (max-height:480px) { .raus-world .aaa-route { top:auto;bottom:118px;left:auto;right:12px;max-width:230px; } .raus-world .aaa-route p { margin:2px 0; } .raus-world .aaa-actions button,.raus-world .aaa-actions select { min-height:36px; } }
