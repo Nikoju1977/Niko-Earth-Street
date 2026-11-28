@@ -1,5 +1,5 @@
 import {quadRoof} from './architecture.mjs';
-export function planTiles(origin,x,z,yaw,vx,vz,radius,baseWanted){const base=baseWanted(origin,x,z,yaw,radius),future=baseWanted(origin,x+vx*3,z+vz*3,yaw,radius),seen=new Set(base.map(t=>t.key));return base.map(t=>({...t,prefetch:false})).concat(future.filter(t=>!seen.has(t.key)).slice(0,8).map(t=>({...t,p:t.p+radius+2,prefetch:true})));}
+export function planTiles(origin,x,z,yaw,vx,vz,radius,baseWanted){const base=baseWanted(origin,x,z,yaw,radius),future=baseWanted(origin,x+vx*Math.min(6,120/Math.max(.1,Math.hypot(vx,vz))),z+vz*Math.min(6,120/Math.max(.1,Math.hypot(vx,vz))),yaw,radius),seen=new Set(base.map(t=>t.key));return base.map(t=>({...t,prefetch:false})).concat(future.filter(t=>!seen.has(t.key)).slice(0,8).map(t=>({...t,p:t.p+radius+2,prefetch:true})));}
 
 export function triangulate(poly){
  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);

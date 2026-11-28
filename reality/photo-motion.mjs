@@ -1,2 +1,5 @@
 export function stepPosition(lat,lon,heading,forward,side,speed,dt){const d=Math.min(.1,Math.max(0,dt))*speed,rad=heading*Math.PI/180,n=forward*Math.cos(rad)-side*Math.sin(rad),e=forward*Math.sin(rad)+side*Math.cos(rad);return {lat:lat+n*d/111195,lon:lon+e*d/(111195*Math.max(.08,Math.cos(lat*Math.PI/180)))};}
 export function groundAllowed(current,next,distance){return Number.isFinite(current)&&Number.isFinite(next)&&Math.abs(next-current)<=Math.max(.5,distance*.7);}
+
+export function drivePhoto(speed,heading,throttle,steer,brake,dt){dt=Math.max(0,Math.min(.1,dt));const target=brake?0:Math.max(-1,Math.min(1,throttle))*(throttle<0?4:14),rate=brake?12:Math.abs(target)<Math.abs(speed)?4:5,next=speed+Math.max(-rate*dt,Math.min(rate*dt,target-speed));const turn=Math.max(-1,Math.min(1,steer))*Math.min(1,Math.abs(next)/2)*Math.sign(next)*55*dt;return {speed:next,heading:heading+turn};}
+export function cameraOffset(lat,lon,heading,follow){return follow?stepPosition(lat,lon,heading,-1,0,50,.1):{lat,lon};}
