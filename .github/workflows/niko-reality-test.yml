@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '85ba326cf8be2ad2f6156cdc0f278bcc036160a7'
+          ref: '20e772263d286347f9e4c3889374bbfec8ba681c'
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -32,7 +32,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Validate local mesh geometry
-        run: node --experimental-strip-types --test photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts
+        run: node --experimental-strip-types --test photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts
       - name: Compile
         working-directory: frontend
         env:

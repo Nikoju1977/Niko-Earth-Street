@@ -1,4 +1,4 @@
-name: Publish NIKO Reality Native Bridge
+name: Publish NIKO Reality Spatial
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '85ba326cf8be2ad2f6156cdc0f278bcc036160a7'
+          ref: '20e772263d286347f9e4c3889374bbfec8ba681c'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -262,6 +262,45 @@ jobs:
             await page.getByRole('button',{name:'À pied',exact:true}).click();
             await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
             console.log('Native scanner OBJ import and real local mesh preview verified with synthetic fixture');
+            // End-to-end test of the scanner lifecycle using explicit synthetic XR depth; no hardware claim.
+            const xrContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+            try{
+              await xrContext.addInitScript(()=>{
+                const I=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+                const pose=new Float32Array(I);pose[13]=1.5;
+                const inverse=new Float32Array(I);inverse[13]=-1.5;
+                const projection=new Float32Array(I);projection[0]=1.5;projection[5]=1.5;
+                const view={projectionMatrix:projection,transform:{matrix:pose,inverse:{matrix:inverse}}};
+                class FakeSession extends EventTarget{
+                  ended=false;
+                  async requestReferenceSpace(){return new EventTarget();}
+                  updateRenderState(){}
+                  requestAnimationFrame(fn){return window.requestAnimationFrame(t=>{if(!this.ended)fn(t,{getViewerPose:()=>({views:[view]}),getDepthInformation:()=>({getDepthInMeters:()=>2})});});}
+                  async end(){if(!this.ended){this.ended=true;this.dispatchEvent(new Event('end'));}}
+                }
+                Object.defineProperty(navigator,'xr',{configurable:true,value:{isSessionSupported:async()=>true,requestSession:async()=>new FakeSession()}});
+                Object.defineProperty(window,'XRWebGLLayer',{configurable:true,value:class{framebuffer=null;constructor(s,gl){this.gl=gl;}getViewport(){return{x:0,y:0,width:this.gl.drawingBufferWidth,height:this.gl.drawingBufferHeight};}}});
+                Object.defineProperty(WebGLRenderingContext.prototype,'makeXRCompatible',{configurable:true,value:async function(){}});
+              });
+              const xrPage=await xrContext.newPage();xrPage.setDefaultTimeout(90000);
+              xrPage.on('pageerror',e=>runtimeErrors.push(e.message));
+              await xrPage.goto('http://127.0.0.1:8080/Niko-Earth-Street/',{waitUntil:'domcontentloaded'});
+              await xrPage.getByRole('button',{name:'Explorer la zone pilote'}).click();
+              await xrPage.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
+              await xrPage.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+              const scanner=xrPage.getByTestId('niko-reality-direct');
+              await scanner.getByText('J’autorise la session AR de profondeur.',{exact:false}).click();
+              await scanner.getByRole('button',{name:'Ouvrir la caméra AR · scanner en direct',exact:true}).click();
+              await xrPage.waitForFunction(()=>{const s=document.querySelector('[data-testid=depth-status]')?.textContent??'';const m=s.match(/(\d+) triangles confirmés/);return m&&Number(m[1])>=20;},null,{timeout:20000});
+              await scanner.getByRole('button',{name:'Terminer · ouvrir mon décor',exact:true}).click();
+              await xrPage.waitForFunction(()=>window.__france3d?.depthRoom===true&&window.__france3d.interior?.reconstructed?.geometry?.index?.count>=60,null,{timeout:45000});
+              assert.equal(await xrPage.evaluate(()=>window.__france3d.scanPaused),false);
+              assert.equal(await xrPage.evaluate(()=>window.__france3d.interior.surfaces.length),0);
+              await xrPage.getByTestId('interior-notice').getByRole('button',{name:'Sortir',exact:true}).click();
+              await xrPage.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+              console.log('Synthetic XR depth end-to-end: scan, mesh generation, automatic preview, exit and resume verified');
+            }finally{await xrContext.close();}
+
 
 
 
@@ -359,7 +398,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=85ba326cf8be2ad2f6156cdc0f278bcc036160a7")" = '85ba326cf8be2ad2f6156cdc0f278bcc036160a7'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=20e772263d286347f9e4c3889374bbfec8ba681c")" = '20e772263d286347f9e4c3889374bbfec8ba681c'; then exit 0; fi
             sleep 3
           done
           exit 1
