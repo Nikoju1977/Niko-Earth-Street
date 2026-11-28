@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { stick, damping, renderBudget, type GraphicsMode } from "./motion";
 import { driveCar, initialDrive } from "./car";
+import { verticalFlight, approach, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
@@ -32,6 +33,9 @@ export interface HudState {
   engineRpm?:number;
   gear?:number;
   tractionSlip?:number;
+  carFlight?:FlightPhase;
+  carFlightHeight?:number;
+  carVerticalSpeed?:number;
   lat: number;
   lon: number;
   heading: number;
@@ -126,6 +130,7 @@ export class Engine {
   private chaseTarget=new THREE.Vector3();
   private chaseDesired=new THREE.Vector3();
   private drivetrain={...initialDrive};
+  private flight:FlightState|null=null;
   private carSpeed=0;
   private carSteer=0;
   private targetY = EYE; // desired height above ground (fly)
@@ -314,12 +319,34 @@ export class Engine {
   setWalkSpeed(v:number){ if(Number.isFinite(v))this.walkSpeed=THREE.MathUtils.clamp(v,1,3.2); }
   setViewFov(v:number){ if(Number.isFinite(v)){this.viewFov=THREE.MathUtils.clamp(v,50,90);this.camera.fov=this.viewFov;this.camera.updateProjectionMatrix();} }
   setHeadBob(v:boolean){this.bobEnabled=v;}
+  toggleCarFlight(){
+    if(this.mode!=="car"||this.busy)return;
+    if(this.flight){
+      if(this.flight.phase==="landing")this.flight={...this.flight,phase:"hover"};
+      else if(this.flight.phase==="jump")this.flight={...this.flight,phase:"takeoff"};
+      else {if(!this.canLandHere()){this.cb.onError("Atterrissage refusé : choisissez une zone dégagée.");return;}this.flight={...this.flight,phase:"landing"};}
+    }else{
+      const p=this.camera.position,g=this.tiles.heightAt(p.x,p.z);if(g===null){this.cb.onError("Relief non chargé.");return;}
+      this.flight={phase:"takeoff",y:Math.max(g,this.ground),vy:0,speed:this.carSpeed};
+    }
+    this.publish(true);
+  }
+  jumpCar(){if(this.mode!=="car"||this.busy||this.flight)return;const p=this.camera.position,g=this.tiles.heightAt(p.x,p.z);if(g===null)return;this.flight={phase:"jump",y:Math.max(g,this.ground),vy:6,speed:this.carSpeed};this.publish(true);}
+  private canLandHere(){const p=this.camera.position;return this.canLandAt(p.x,p.z);}
+  private canLandAt(x:number,z:number){
+    if(this.carBlocked(x,z,this.yaw))return false;
+    const center=this.tiles.heightAt(x,z);if(center===null)return false;
+    for(const [a,b] of [[2.4,0],[-2.4,0],[0,2.4],[0,-2.4]]){const h=this.tiles.heightAt(x+a,z+b);if(h===null||Math.abs(h-center)>.65)return false;}
+    return true;
+  }
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
   setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget(); }
   private resetInput(){this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
 
   setVirtualKey(code: string, down: boolean) {
+    if(down&&!this.keys.has(code)&&code==="KeyF"){this.keys.add(code);this.toggleCarFlight();return;}
+    if(down&&!this.keys.has(code)&&code==="KeyJ"){this.keys.add(code);this.jumpCar();return;}
     if (down) this.keys.add(code);
     else this.keys.delete(code);
   }
@@ -363,6 +390,7 @@ export class Engine {
 
   setMode(mode: Mode) {
     if (mode === this.mode) return;
+    if(this.flight){this.cb.onError("Atterrissez avant de changer de mode.");return;}
     this.mode = mode;
     this.chaseReady=false;
     this.resetInput();
@@ -502,6 +530,7 @@ export class Engine {
   async teleport(lat: number, lon: number, label: string, instant = false) {
     if (this.busy) return;
     this.busy = true;
+    this.flight=null;
     this.chaseReady=false;
     this.resetInput();
     const p = this.camera.position;
@@ -580,6 +609,8 @@ export class Engine {
     };
     const kd = (e: KeyboardEvent) => {
       if (isTyping(e)) return;
+      if(e.code==="KeyF"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.toggleCarFlight();return;}
+      if(e.code==="KeyJ"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.jumpCar();return;}
       if (e.code === "KeyV" && !e.repeat) {
         this.setMode(this.mode === "walk" ? "car" : this.mode === "car" ? "fly" : "walk");
         return;
@@ -713,6 +744,28 @@ export class Engine {
     p.y = this.ground + this.agl;
     if (this.busy) return;
 
+    if(this.mode==="car"&&this.flight){
+      let f=this.flight;
+      const terrain=this.tiles.heightAt(p.x,p.z);
+      if(terrain===null){this.vel.set(0,0,0);p.y=f.y+CAR_EYE;return;}
+      const jumping=f.phase==="jump";
+      const speedTarget=f.phase==="hover"?fwd*(sprint?80:34):f.phase==="jump"?f.speed:0;
+      const speed=approach(f.speed,speedTarget,dt*(f.phase==="landing"?14:10));
+      const yaw=this.yaw-(jumping?0:side)*dt*1.35;
+      const nx=p.x-Math.sin(yaw)*speed*dt,nz=p.z-Math.cos(yaw)*speed*dt;
+      const nextGround=this.tiles.heightAt(nx,nz);
+      // Footprints lack roof heights: low flight conservatively stops at building/trees.
+      const clear=nextGround!==null&&f.y>=nextGround-.05&&(!this.carBlocked(nx,nz,yaw)||(!jumping&&f.y-nextGround>45));
+      if(clear){p.x=nx;p.z=nz;this.yaw=yaw;}else if(!jumping)this.yaw=yaw;
+      f={...f,speed:clear?speed:0};
+      const g=clear&&nextGround!==null?nextGround:terrain;
+      const vertical=(k.has("KeyE")||k.has("Space")?1:0)-(k.has("KeyC")||k.has("ControlLeft")?1:0);
+      const next=verticalFlight(f,g,dt,vertical,this.canLandHere());
+      if(next===null){this.flight=null;this.carSpeed=jumping?f.speed:0;this.carSteer=0;this.drivetrain={...initialDrive};this.agl=CAR_EYE;this.ground=g;p.y=g+CAR_EYE;this.vel.set(-Math.sin(this.yaw)*this.carSpeed,0,-Math.cos(this.yaw)*this.carSpeed);this.publish(true);return;}
+      this.flight=next;this.carSpeed=next.speed;this.carSteer=0;this.agl=next.y+CAR_EYE-this.ground;p.y=next.y+CAR_EYE;
+      this.vel.set(clear?-Math.sin(this.yaw)*next.speed:0,next.vy,clear?-Math.cos(this.yaw)*next.speed:0);
+      return;
+    }
     if(this.mode==="car"){
       const s=driveCar({x:p.x,z:p.z,yaw:this.yaw,speed:this.carSpeed,steer:this.carSteer,...this.drivetrain},{throttle:fwd,steer:side,brake:k.has("Space"),boost:sprint},dt,(x,z,yaw)=>this.carBlocked(x,z,yaw));
       p.x=s.x;p.z=s.z;this.yaw=s.yaw;this.carSpeed=s.speed;this.carSteer=s.steer;this.drivetrain={rpm:s.rpm,gear:s.gear,shift:s.shift,slip:s.slip};
@@ -785,7 +838,7 @@ export class Engine {
     const now = performance.now();
     if (now - this.lastStream > 200) {
       this.lastStream = now;
-      this.tiles.update(p, this.vel, this.agl, this.yaw, this.mode === "fly");
+      this.tiles.update(p, this.vel, this.agl, this.yaw, (this.mode === "fly"||!!this.flight));
       const st=this.tiles.tileAt(p.x,p.z);this.survey.update(st.tx,st.ty,this.tiles.origin);
       this.streetMesh.update(this.tiles.origin,p.x,p.z);
       if (this.timeMode === "live") {
@@ -829,16 +882,17 @@ export class Engine {
     const driving=this.mode==="car"&&!this.busy;
     this.muscleCar.group.visible=driving;
     if(driving){
-      this.muscleCar.update(p.x,this.ground,p.z,this.yaw,this.carSpeed,this.carSteer,dt,this.keys.has("Space")||this.analog.y<-.1,this.nightStrength>.1);
+      const carY=this.flight?.y??this.ground;
+      this.muscleCar.update(p.x,carY,p.z,this.yaw,this.carSpeed,this.carSteer,dt,this.keys.has("Space")||this.analog.y<-.1,this.nightStrength>.1,!!this.flight&&this.flight.phase!=="jump");
       if(this.chaseView){
         const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw);
-        let distance=6.2;
+        let distance=this.flight?8:6.2;
         // Pull the chase camera in if the sampled path crosses a building.
-        for(let d=1;d<=6.2;d+=.5){if(this.tiles.buildingAt(p.x+sy*d,p.z+cy*d)){distance=Math.max(1.2,d-.6);break;}}
-        this.chaseDesired.set(p.x+sy*distance,this.ground+3.1,p.z+cy*distance);
+        for(let d=1;d<=6.2;d+=.5){if(!this.flight&&this.tiles.buildingAt(p.x+sy*d,p.z+cy*d)){distance=Math.max(1.2,d-.6);break;}}
+        this.chaseDesired.set(p.x+sy*distance,carY+(this.flight?4.1:3.1),p.z+cy*distance);
         if(!this.chaseReady){this.chaseCamera.position.copy(this.chaseDesired);this.chaseReady=true;}
         else this.chaseCamera.position.lerp(this.chaseDesired,damping(dt,9));
-        this.chaseTarget.set(p.x-sy*4,this.ground+1.0,p.z-cy*4);
+        this.chaseTarget.set(p.x-sy*4,carY+1.0,p.z-cy*4);
         this.chaseCamera.lookAt(this.chaseTarget);
         this.renderer.render(this.scene,this.chaseCamera);
       }else{
@@ -880,6 +934,7 @@ export class Engine {
       heading: deg,
       speedKmh,
       engineRpm:this.drivetrain.rpm,gear:this.drivetrain.gear,tractionSlip:this.drivetrain.slip,
+      carFlight:this.flight?.phase,carFlightHeight:this.flight?Math.max(0,this.flight.y-(this.tiles.heightAt(p.x,p.z)??this.ground)):0,carVerticalSpeed:this.flight?.vy??0,
       altitude: this.agl,
       elevation: this.ground,
       mode: this.mode,

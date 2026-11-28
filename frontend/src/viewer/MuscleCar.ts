@@ -3,6 +3,7 @@ import * as THREE from "three";
 export class MuscleCar {
  readonly group=new THREE.Group();
  private wheels:THREE.Group[]=[];
+ private hoverGlow=new THREE.Group();
  private front:THREE.Group[]=[];
  private rims:THREE.Group[]=[];
  private brakeMat=new THREE.MeshStandardMaterial({color:0x9b1310,emissive:0xff2110,emissiveIntensity:.3,roughness:.25});
@@ -81,11 +82,15 @@ export class MuscleCar {
    for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const sp=box(.022,.31,.032,chrome,side,0,0,spin);sp.rotation.x=a;}
    const hub=mesh(new THREE.CylinderGeometry(.060,.060,.28,16),chrome,0,0,0,spin);hub.rotation.z=Math.PI/2;
   }
+  // Fictional lift glow, hidden under the original body when grounded.
+  const lift=new THREE.MeshBasicMaterial({color:0x80e8ff,transparent:true,opacity:.35,depthWrite:false,blending:THREE.AdditiveBlending});
+  for(const z of [-1.25,1.25])for(const x of [-.56,.56]){const cone=mesh(new THREE.ConeGeometry(.20,.75,12,1,true),lift,x,-.15,z,this.hoverGlow);cone.rotation.z=Math.PI;cone.castShadow=false;cone.receiveShadow=false;}
+  g.add(this.hoverGlow);this.hoverGlow.visible=false;
   // Small integrated dashboard visible in bonnet view; no trademark assets.
   this.group.visible=false;
  }
- update(x:number,y:number,z:number,yaw:number,speed:number,steer:number,dt:number,braking:boolean,night:boolean){
-  this.group.position.set(x,y,z);this.group.rotation.y=yaw;
+ update(x:number,y:number,z:number,yaw:number,speed:number,steer:number,dt:number,braking:boolean,night:boolean,airborne=false){
+  this.group.position.set(x,y,z);this.group.rotation.y=yaw;this.hoverGlow.visible=airborne;
   for(const w of this.front)w.rotation.y=-steer*.48;
   for(const w of this.rims)w.rotation.x-=speed*dt/.34;
   this.brakeMat.emissiveIntensity=braking?3:.35;
