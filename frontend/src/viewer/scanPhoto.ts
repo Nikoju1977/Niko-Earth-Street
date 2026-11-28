@@ -89,9 +89,10 @@ export function facePhotoProjection(a:Point,b:Point,c:Point,frame:PhotoFrame,pro
 }
 /** Bounded live triangle audit. Never infer completeness from a point-only percentage. */
 const coverageCache=new WeakMap<Float32Array,{indices:Uint16Array;limit:number;masks:WeakMap<PhotoFrame,Uint8Array>}>();
-export function liveFaceCoverage(positions:Float32Array,indices:Uint16Array,frames:PhotoFrame[],limit=1500){
+export function liveFaceCoverage(positions:Float32Array,indices:Uint16Array,frames:PhotoFrame[],limit=1500,stable=false){
  const total=indices.length/3,step=Math.max(1,Math.ceil(total/Math.max(1,limit))),missing:number[]=[];let checked=0,covered=0;
  const point=(i:number):Point=>[positions[i*3],positions[i*3+1],positions[i*3+2]];
+ if(!stable){for(let i=0;i<total;i+=step){const j=i*3,a=point(indices[j]),b=point(indices[j+1]),c=point(indices[j+2]);checked++;if(frames.some(f=>facePhotoProjection(a,b,c,f)))covered++;else missing.push(indices[j],indices[j+1],indices[j+2]);}return {checked,covered,coverage:checked?covered/checked:0,missing:new Uint16Array(missing)};}
  let cache=coverageCache.get(positions);
  if(!cache||cache.indices!==indices||cache.limit!==limit){cache={indices,limit,masks:new WeakMap()};coverageCache.set(positions,cache);}
  const masks=frames.map(f=>{let mask=f.immutable?cache!.masks.get(f):undefined;if(mask)return mask;mask=new Uint8Array(Math.ceil(total/step));let k=0;
