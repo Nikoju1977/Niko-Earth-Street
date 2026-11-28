@@ -1,0 +1,22 @@
+// Real depth samples in camera-plane metres, fused into a bounded local voxel cloud.
+export type Point=[number,number,number];
+export function depthPoint(u:number,v:number,depth:number,projection:ArrayLike<number>,transform:ArrayLike<number>):Point|null{
+ if(!Number.isFinite(depth)||depth<.25||depth>8||projection.length!==16||transform.length!==16||!projection[0]||!projection[5])return null;
+ const x=(2*u-1+projection[8])*depth/projection[0],y=(1-2*v+projection[9])*depth/projection[5],z=-depth;
+ const p:Point=[transform[0]*x+transform[4]*y+transform[8]*z+transform[12],transform[1]*x+transform[5]*y+transform[9]*z+transform[13],transform[2]*x+transform[6]*y+transform[10]*z+transform[14]];
+ return p.every(Number.isFinite)&&p.every(q=>Math.abs(q)<=20)?p:null;
+}
+export class DepthCloud{
+ private cells=new Map<string,{sum:Point;n:number}>();
+ constructor(private spacing=.04,private limit=30000){}
+ add(p:Point){if(!p.every(Number.isFinite)||p.some(x=>Math.abs(x)>20))return;const key=p.map(v=>Math.floor(v/this.spacing)).join(":");const a=this.cells.get(key);if(a){if(a.n<32){for(let i=0;i<3;i++)a.sum[i]+=p[i];a.n++;}}else if(this.cells.size<this.limit)this.cells.set(key,{sum:[...p],n:1});}
+ get size(){return this.cells.size;}
+ points(minObservations=2):Point[]{return [...this.cells.values()].filter(v=>v.n>=minObservations).map(v=>v.sum.map(x=>Math.round(x/v.n*1000)/1000) as Point);}
+}
+export function normalizeCloud(points:Point[],limit=1500){
+ const p=points.filter(v=>v.every(Number.isFinite)&&v[1]>=-.2&&v[1]<=6);if(p.length<50)return null;
+ const xs=p.map(v=>v[0]),zs=p.map(v=>v[2]);const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs),cx=(minX+maxX)/2,cz=(minZ+maxZ)/2;
+ const width=Math.max(2,Math.ceil((maxX-minX+.3)*100)/100),depth=Math.max(2,Math.ceil((maxZ-minZ+.3)*100)/100),height=Math.max(2.2,Math.ceil(Math.max(...p.map(v=>v[1]))*100)/100);
+ if(width>30||depth>30||height>6)return null;
+ const step=Math.max(1,Math.ceil(p.length/limit));return {width,depth,height,points:p.filter((_,i)=>i%step===0).map(([x,y,z])=>[Math.round((x-cx)*1000)/1000,y,Math.round((z-cz)*1000)/1000])};
+}

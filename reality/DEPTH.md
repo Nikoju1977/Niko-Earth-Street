@@ -1,0 +1,2 @@
+# Direct depth experiment
+WebXR immersive-ar session requires local-floor, CPU depth sensing and DOM overlay. Samples depth camera-plane metres using projection and tracked pose, 4 cm bounded voxel fusion, repeated observations, 45s maximum. Local-only point cloud, normalized into room preview and export. No claims of native LiDAR support, photorealistic surfaces, global GPS fusion or verified device precision. Unsupported devices retain photo workflow. Real physical phone test required.
