@@ -139,7 +139,7 @@ final class LidarController: UIViewController {
         status.text = "Déplacez-vous lentement autour du décor."
         save.setTitle("Importer le maillage", for: .normal)
         save.isEnabled = false
-        save.addTarget(self, action: #selector(export), for: .touchUpInside)
+        save.addTarget(self, action: #selector(exportMeasuredMesh), for: .touchUpInside)
         let cancel = UIButton(type: .system)
         cancel.setTitle("Annuler", for: .normal)
         cancel.addTarget(self, action: #selector(closeScan), for: .touchUpInside)
@@ -179,7 +179,7 @@ final class LidarController: UIViewController {
         }
     }
     @objc private func closeScan() { complete(nil) }
-    @objc private func export() {
+    @objc private func exportMeasuredMesh() {
         guard let frame = ar.session.currentFrame, case .normal = frame.camera.trackingState else { return }
         do {
             let data = try MeshPLY.encode(frame.anchors.compactMap { $0 as? ARMeshAnchor })
