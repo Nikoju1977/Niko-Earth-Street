@@ -49,6 +49,8 @@ export interface HudState {
   depthRoom?:boolean;
   worldScan?:boolean;
   worldScanVisible?:boolean;
+  worldScanGeoreferenced?:boolean;
+  worldScanAccuracy?:number;
   engineRpm?:number;
   gear?:number;
   tractionSlip?:number;
@@ -122,7 +124,7 @@ export class Engine {
   private photoRoom=false;
   private depthRoom=false;
   private lastMeasured:{model:HomeModel;mesh:LocalMesh|undefined;spawn:[number,number,number];look:{yaw:number;pitch:number};appearance?:LocalAppearance}|null=null;
-  private worldScan:{lat:number;lon:number;yaw:number;offsetX:number;offsetZ:number;object:THREE.Group;key:string}|null=null;
+  private worldScan:{lat:number;lon:number;yaw:number;offsetX:number;offsetZ:number;object:THREE.Group;key:string;floorOffset?:number;accuracy?:number}|null=null;
   private photoFix:Fix|null=null;
   private geoFootprint:{fix:Fix;calibration:Calibration;width:number;depth:number;height:number}|null=null;
   private geoOutline:THREE.LineLoop|null=null;
@@ -379,8 +381,14 @@ export class Engine {
   openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
   openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
   // Explicit private overlay at the current virtual player's position; no GPS claim and no upload.
-  placeMeasuredAroundPlayer(){const r=this.lastMeasured;if(!r||this.busy||this.mode!=="walk")return false;const p=this.camera.position,o=this.tiles.origin,ground=this.tiles.heightAt(p.x,p.z);if(ground===null||!Number.isFinite(ground))return false;
-   this.clearWorldScan();const ll=worldToLonLat(o,p.x,p.z),yaw=(this.outsideLook?.yaw??this.yaw)-r.look.yaw,cs=Math.cos(yaw),sn=Math.sin(yaw);
+  placeMeasuredGeoreferenced(fix:Fix,cal:Calibration){
+   const r=this.lastMeasured;
+   if(!r||!validFix(fix)||Math.abs(fix.lat)>85||fix.accuracy>5||Date.now()-fix.time>60000||fix.time-Date.now()>5000||!validCalibration(cal,r.model.width,r.model.depth,r.model.height))return false;
+   return this.placeMeasuredAroundPlayer({fix,cal});
+  }
+  clearGeoreferencedScan(){if(this.worldScan?.accuracy!==undefined)this.clearWorldScan();}
+  placeMeasuredAroundPlayer(anchor?:{fix:Fix;cal:Calibration}){const r=this.lastMeasured;if(!r||this.busy||this.mode!=="walk")return false;const p=this.camera.position,o=this.tiles.origin,ground=this.tiles.heightAt(p.x,p.z);if(!anchor&&(ground===null||!Number.isFinite(ground)))return false;
+   this.clearWorldScan();const ll=anchor?anchor.fix:worldToLonLat(o,p.x,p.z),yaw=anchor?-anchor.cal.heading*Math.PI/180:(this.outsideLook?.yaw??this.yaw)-r.look.yaw,cs=Math.cos(yaw),sn=Math.sin(yaw);
    const object=new THREE.Group();object.name="private-measured-world-overlay";object.rotation.y=yaw;
    // Reuse measured geometry; this does not replace public map tiles or infer invisible surfaces.
    if(r.mesh){const m=r.mesh,g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(m.vertices.flat(),3));g.setIndex(m.faces.flat());g.computeVertexNormals();
@@ -390,11 +398,12 @@ export class Engine {
     else material=new THREE.MeshStandardMaterial({color:0xc2d8d0,side:THREE.DoubleSide,roughness:.9});
     object.add(new THREE.Mesh(g,material));
    }else{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(r.model.points.flat(),3));object.add(new THREE.Points(g,new THREE.PointsMaterial({color:0x70e2c7,size:.045}))); }
-   const offsetX=-(cs*r.spawn[0]+sn*r.spawn[2]),offsetZ=-(-sn*r.spawn[0]+cs*r.spawn[2]);
-   this.scene.add(object);this.worldScan={lat:ll.lat,lon:ll.lon,yaw,offsetX,offsetZ,object,key:""};this.leaveInterior();this.updateWorldScan();this.publish(true);return true;}
+   const phoneX=anchor?anchor.cal.phoneX:r.spawn[0],phoneZ=anchor?anchor.cal.phoneZ:r.spawn[2];
+   const offsetX=-(cs*phoneX+sn*phoneZ),offsetZ=-(-sn*phoneX+cs*phoneZ);
+   this.scene.add(object);this.worldScan={lat:ll.lat,lon:ll.lon,yaw,offsetX,offsetZ,object,key:"",floorOffset:anchor?.cal.floorOffset,accuracy:anchor?.fix.accuracy};this.leaveInterior();this.updateWorldScan();this.publish(true);return true;}
   clearWorldScan(){const s=this.worldScan;if(!s)return;this.scene.remove(s.object);s.object.traverse(child=>{if(child instanceof THREE.Mesh||child instanceof THREE.Points){child.geometry.dispose();for(const m of (Array.isArray(child.material)?child.material:[child.material])){const t=(m as THREE.MeshBasicMaterial).map;t?.dispose();m.dispose();}}});this.worldScan=null;this.publish(true);}
   eraseMeasuredScan(){this.clearWorldScan();this.lastMeasured=null;if(this.depthRoom)this.leaveInterior();}
-  private updateWorldScan(){const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=this.tiles.heightAt(anchor.x,anchor.z);if(y===null||!Number.isFinite(y)){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y,anchor.z+s.offsetZ);s.object.visible=true;}
+  private updateWorldScan(){const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=this.tiles.heightAt(anchor.x,anchor.z);if(y===null||!Number.isFinite(y)){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y+(s.floorOffset??0),anchor.z+s.offsetZ);s.object.visible=true;}
   getPhotoFix(){return this.photoFix?{...this.photoFix}:null;}
   setPrivateFootprint(fix:Fix,calibration:Calibration,model:HomeModel){if(!validFix(fix)||Math.abs(fix.lat)>85||fix.accuracy>5||!validHome(model)||!validCalibration(calibration,model.width,model.depth,model.height))return false;this.clearPrivateFootprint();this.geoFootprint={fix:{...fix},calibration:{...calibration},width:model.width,depth:model.depth,height:model.height};this.updatePrivateFootprint();return true;}
   clearPrivateFootprint(){if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();this.geoOutline=null;}this.geoFootprint=null;this.geoOutlineKey="";}
@@ -1090,7 +1099,7 @@ export class Engine {
     const speedKmh = Math.hypot(this.vel.x, this.vel.z) * 3.6;
     const deg = ((-THREE.MathUtils.radToDeg(this.yaw) % 360) + 360) % 360;
     this.cb.onHud({
-      indoors:!!this.interior,privateHome:this.privateHome,photoRoom:this.photoRoom,depthRoom:this.depthRoom,worldScan:!!this.worldScan,worldScanVisible:!!this.worldScan?.object.visible,
+      indoors:!!this.interior,privateHome:this.privateHome,photoRoom:this.photoRoom,depthRoom:this.depthRoom,worldScan:!!this.worldScan,worldScanVisible:!!this.worldScan?.object.visible,worldScanGeoreferenced:this.worldScan?.accuracy!==undefined,worldScanAccuracy:this.worldScan?.accuracy,
       lat: ll.lat,
       lon: ll.lon,
       heading: deg,
