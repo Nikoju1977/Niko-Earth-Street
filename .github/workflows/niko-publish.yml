@@ -1,4 +1,4 @@
-name: Publish NIKO Connect
+name: Publish NIKO Radar
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '0b9797e1d8e97fc69dfb371da80f21d4fbd5c98a'
+          ref: 'edcc2164e74eda1cda75fb77d5641beed1c6ca75'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -80,6 +80,23 @@ jobs:
             assert.deepEqual(shaderErrors,[]);assert.deepEqual(runtimeErrors,[]);
             await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-cinema.png'});
             console.log('WebGL cinematic render verified',JSON.stringify(state));
+            const radar=page.getByTestId('niko-radar');
+            await page.context().grantPermissions(['geolocation']);
+            await page.context().setGeolocation({latitude:47.55,longitude:-1.4,accuracy:8});
+            await radar.locator('summary').click();
+            assert(await radar.getByRole('button',{name:'Activer la mesure GPS'}).isDisabled());
+            assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
+            await radar.getByRole('checkbox').check();
+            await radar.getByRole('button',{name:'Activer la mesure GPS'}).click();
+            await page.waitForFunction(()=>document.querySelector('[data-testid=radar-cells]')?.textContent==='1',null,{timeout:30000});
+            const data=await page.evaluate(()=>JSON.parse(localStorage.getItem('niko-radar-local-v1')));
+            assert.equal(data.cells.length,1);assert(!('last' in data));assert(!('lat' in data));
+            await radar.getByRole('button',{name:'Arrêter la mesure'}).click();
+            await radar.getByRole('button',{name:'Effacer mes mesures'}).click();
+            assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
+            await radar.locator('summary').click();
+            console.log('Local GPS consent, storage and deletion verified');
+
             // Two independent browser contexts, actual public server, synthetic users.
             await page.setViewportSize({width:640,height:480});
             await page.evaluate(()=>window.__france3d.setGraphicsMode('smooth'));
@@ -166,7 +183,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=0b9797e1d8e97fc69dfb371da80f21d4fbd5c98a")" = '0b9797e1d8e97fc69dfb371da80f21d4fbd5c98a'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=edcc2164e74eda1cda75fb77d5641beed1c6ca75")" = 'edcc2164e74eda1cda75fb77d5641beed1c6ca75'; then exit 0; fi
             sleep 3
           done
           exit 1
