@@ -1,65 +1,92 @@
-name: Publish NIKO Earth Street
+name: Publish NIKO native V31
 on:
   push:
     branches: [main]
     paths: ['.github/workflows/niko-publish.yml']
   workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
   group: raus-pages
   cancel-in-progress: false
+
 jobs:
   build:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
     steps:
-      - name: Checkout reviewed application version
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: 'f3b66f8864c9e211f825720e83b2c26ac75edc71'
+          ref: 'c513e8b87b8468daa498cd2d957cfc87d7d17771'
           persist-credentials: false
-      - name: Read Pages configuration
-        uses: actions/configure-pages@v5
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install
-        working-directory: frontend
-        run: npm ci
-      - name: Audio and map unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts
-      - name: Verify public API CORS
+          node-version: '22'
+      - name: Unit and capture checks
         run: |
-          curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
-          cat /tmp/api.json
-          grep -Ei '^access-control-allow-origin: *(\*|https://nikoju1977.github.io)' /tmp/headers
-      - name: Compile
-        working-directory: frontend
+          npm test
+          node --check native/main.mjs
+          node --check native/radio.mjs
+          node --check native/radio-worker.mjs
+          python3 tests/capture_test.py
+      - name: Assemble public static site
+        run: |
+          python3 tools/build_pages.py "$RUNNER_TEMP/raus-site/Niko-Earth-Street"
+      - name: Record published source
+        run: git rev-parse HEAD > "$RUNNER_TEMP/raus-site/Niko-Earth-Street/version.txt"
+      - name: Retrieve official cadastral inventory
+        run: python3 tools/fetch_village.py "$RUNNER_TEMP/raus-site/Niko-Earth-Street/data"
+      - name: Install browser test dependencies
+        run: npm install --no-save --package-lock=false playwright@1.56.1 three@0.169.0 @mkkellogg/gaussian-splats-3d@0.4.7 pngjs@7.0.0
+      - name: Install Chromium and dependencies with retry
+        run: |
+          for attempt in 1 2 3; do
+            if npx playwright install --with-deps chromium; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+      - name: Test exact publishable site under project subpath
         env:
-          VITE_PUBLIC_BASE: /Niko-Earth-Street/
-          VITE_API_BASE: https://raus-photoreal-v6.vercel.app/api
+          TEST_BASE_URL: http://127.0.0.1:8080/Niko-Earth-Street
         run: |
-          npm run build
-          touch dist/.nojekyll
-          git rev-parse HEAD > dist/version.txt
-      - uses: actions/upload-pages-artifact@v3
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/raus-site" > /tmp/raus-http.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS "$TEST_BASE_URL/index.html" >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/browser-v7.mjs
+          node tests/splat-browser.mjs
+          node tests/pano-browser.mjs
+          node tests/village-browser.mjs
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
         with:
-          path: frontend/dist
+          path: ${{ runner.temp }}/raus-site/Niko-Earth-Street
+
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy GitHub Pages
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Publish tested artifact
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Check published version
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/index.html" | grep -F 'NIKO GEO FUSION V31'
+          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/native/main.mjs" | grep -F 'createRadio'
+          test "$(curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "${SITE_URL%/}/version.txt")" = 'c513e8b87b8468daa498cd2d957cfc87d7d17771'
