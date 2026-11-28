@@ -15,6 +15,8 @@ export class DepthSurface{
  private maxFaces:number;
  constructor(spacing=.04,maxVertices=30000,maxFaces=60000){if(!Number.isFinite(spacing)||spacing<=0||!Number.isInteger(maxVertices)||maxVertices<3||maxVertices>30000||!Number.isInteger(maxFaces)||maxFaces<1||maxFaces>60000)throw Error("Invalid surface bounds");this.spacing=spacing;this.maxVertices=maxVertices;this.maxFaces=maxFaces;}
  get size(){return this.faces.length;}
+ // Raw local-floor coordinates; never recenter during an immersive scan.
+ liveGeometry(){return {positions:new Float32Array(this.cells.flatMap(c=>c.p)),indices:new Uint16Array(this.faces.filter(f=>f.every(i=>this.cells[i].n>=2)&&Math.max(dist(this.cells[f[0]].p,this.cells[f[1]].p),dist(this.cells[f[1]].p,this.cells[f[2]].p),dist(this.cells[f[2]].p,this.cells[f[0]].p))<=.35).flat())};}
  addGrid(grid:(Point|null)[],width:number,height:number){
   if(!Number.isInteger(width)||!Number.isInteger(height)||width<2||height<2||width>128||height>128||grid.length!==width*height)return;
   // Only link immediate neighbours from the same tracked depth image.
