@@ -141,7 +141,21 @@ export class TileManager {
     const ll=globalToLonLat(tx+.5,ty+.5);
     if(!inPilot(ll.lat,ll.lon)){this.photoJob?.ctrl.abort();for(const old of [...this.photoMaps.keys()])this.restorePhoto(old);return;}
     const limit=this.photoMobile?5:9;
-    for(const e of [...this.photoMaps.keys()])if(ring(e)>1)this.restorePhoto(e);
+    for(const [e,p] of [...this.photoMaps.entries()]){
+      if(ring(e)>1){this.restorePhoto(e);continue;}
+      // Retain a single full-size texture. Reuse its contents rather than re-download.
+      if(ring(e)>0&&p.requested>1024){
+        p.requested=1024;
+        if(p.size>1024){
+          const canvas=document.createElement("canvas");canvas.width=canvas.height=1024;
+          const g=canvas.getContext("2d");
+          if(!g){this.restorePhoto(e);continue;}
+          g.drawImage(p.photo.image as HTMLCanvasElement,0,0,1024,1024);
+          p.photo.dispose();p.photo.image=canvas;p.photo.needsUpdate=true;p.size=1024;
+          for(const road of p.roadMeshes)road.visible=true;
+        }
+      }
+    }
     if(this.photoJob){if(ring(this.photoJob.entry)>1||this.photoJob.entry.group!==this.photoJob.group)this.photoJob.ctrl.abort();return;}
     // One network job at a time; centre first, then immediate neighbours.
     const candidates=[...this.tiles.values()].filter(e=>{
