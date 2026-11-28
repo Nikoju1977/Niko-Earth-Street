@@ -1,11 +1,16 @@
+import type {VerticalAnchor} from "./realityGeoref";
 import {packArchive,unpackArchive,packedBytes} from "./sceneCodec.ts";
 export type SceneMaterial={color:number;vertexColors:boolean;photo:Blob|null;basic:boolean};
 export type ScenePart={position:Float32Array;index:Uint32Array|null;uv:Float32Array|null;color:Float32Array|null;groups:{start:number;count:number;materialIndex:number}[];materials:SceneMaterial[]};
-export type SceneArchive={version:1;saved:number;anchor:{lat:number;lon:number;yaw:number;offsetX:number;offsetZ:number;floorOffset?:number;accuracy?:number};parts:ScenePart[]};
+export type SceneArchive={version:1;saved:number;anchor:{lat:number;lon:number;yaw:number;offsetX:number;offsetZ:number;floorOffset?:number;accuracy?:number}&VerticalAnchor;parts:ScenePart[]};
 export function validateArchive(raw:unknown):SceneArchive{
  const a=raw as SceneArchive;
  if(!a||a.version!==1||!Number.isFinite(a.saved)||!a.anchor||!Array.isArray(a.parts)||!a.parts.length||a.parts.length>64)throw Error("Archive de décor invalide");
  const g=a.anchor;if(![g.lat,g.lon,g.yaw,g.offsetX,g.offsetZ].every(Number.isFinite)||Math.abs(g.lat)>85||Math.abs(g.lon)>180||Math.abs(g.yaw)>Math.PI*4||Math.hypot(g.offsetX,g.offsetZ)>100||(g.floorOffset!==undefined&&(!Number.isFinite(g.floorOffset)||Math.abs(g.floorOffset)>30))||(g.accuracy!==undefined&&(!Number.isFinite(g.accuracy)||g.accuracy<0||g.accuracy>5)))throw Error("Ancrage invalide");
+ if(g.groundEllipsoid!==undefined&&(!Number.isFinite(g.groundEllipsoid)||Math.abs(g.groundEllipsoid)>12000))throw Error("Altitude ellipsoïdale invalide");
+ if(g.verticalAccuracy!==undefined&&(!Number.isFinite(g.verticalAccuracy)||g.verticalAccuracy<0))throw Error("Incertitude verticale invalide");
+ if(g.datumOffset!==undefined&&(!Number.isFinite(g.datumOffset)||Math.abs(g.datumOffset)>200))throw Error("Référentiel vertical invalide");
+ if(g.mapGroundAltitude!==undefined&&(!Number.isFinite(g.mapGroundAltitude)||g.groundEllipsoid===undefined||g.datumOffset===undefined||g.verticalAccuracy===undefined||g.verticalAccuracy>5||Math.abs(g.mapGroundAltitude-(g.groundEllipsoid-g.datumOffset))>.001))throw Error("Altitude cartographique incohérente");
  let triangles=0,bytes=0,photos=0;
  for(const p of a.parts){
   if(!p||!(p.position instanceof Float32Array)||p.position.length%3||p.position.length<9||p.position.length>1080000||!p.position.every(v=>Number.isFinite(v)&&Math.abs(v)<=150))throw Error("Sommets invalides");

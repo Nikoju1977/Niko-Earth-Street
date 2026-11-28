@@ -20,7 +20,7 @@ import {SectorStreamer} from "./SectorStreamer";
 import type {Pose,V3} from "./meshStitch";
 import {validAppearance,type LocalAppearance} from "./photoMesh";
 import {validFix,validPhotos,type Fix,type Photos} from "./realityFix";
-import {footprint,validCalibration,horizontalDistance,type Calibration} from "./realityGeoref";
+import {footprint,validCalibration,horizontalDistance,verticalAnchor,verticalPlacement,type VerticalAnchor,type Calibration} from "./realityGeoref";
 import type { RemotePlayer } from "./connect";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
@@ -131,7 +131,7 @@ export class Engine {
   private depthRoom=false;
   private lastMeasured:{model:HomeModel;mesh:LocalMesh|undefined;spawn:[number,number,number];look:{yaw:number;pitch:number};appearance?:LocalAppearance}|null=null;
   private stitchRevision=0;
-  private worldScan:{lat:number;lon:number;yaw:number;offsetX:number;offsetZ:number;object:THREE.Group;key:string;floorOffset?:number;accuracy?:number}|null=null;
+  private worldScan:{lat:number;lon:number;yaw:number;offsetX:number;offsetZ:number;object:THREE.Group;key:string;floorOffset?:number;accuracy?:number}&VerticalAnchor|null=null;
   private photoFix:Fix|null=null;
   private geoFootprint:{fix:Fix;calibration:Calibration;width:number;depth:number;height:number}|null=null;
   private geoOutline:THREE.LineLoop|null=null;
@@ -389,13 +389,13 @@ export class Engine {
   openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
   openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
   // Explicit private overlay at the current virtual player's position; no GPS claim and no upload.
-  placeMeasuredGeoreferenced(fix:Fix,cal:Calibration){
+  placeMeasuredGeoreferenced(fix:Fix,cal:Calibration,datumOffset?:number){
    const r=this.lastMeasured;
    if(!r||!validFix(fix)||Math.abs(fix.lat)>85||fix.accuracy>5||Date.now()-fix.time>60000||fix.time-Date.now()>5000||!validCalibration(cal,r.model.width,r.model.depth,r.model.height))return false;
-   return this.placeMeasuredAroundPlayer({fix,cal});
+   return this.placeMeasuredAroundPlayer({fix,cal,vertical:verticalAnchor(fix,cal,datumOffset)});
   }
   clearGeoreferencedScan(){if(this.worldScan?.accuracy!==undefined)this.clearWorldScan();}
-  placeMeasuredAroundPlayer(anchor?:{fix:Fix;cal:Calibration}){const r=this.lastMeasured;if(!r||this.busy||this.mode!=="walk")return false;const p=this.camera.position,o=this.tiles.origin,ground=this.tiles.heightAt(p.x,p.z);if(!anchor&&(ground===null||!Number.isFinite(ground)))return false;
+  placeMeasuredAroundPlayer(anchor?:{fix:Fix;cal:Calibration;vertical?:VerticalAnchor}){const r=this.lastMeasured;if(!r||this.busy||this.mode!=="walk")return false;const p=this.camera.position,o=this.tiles.origin,ground=this.tiles.heightAt(p.x,p.z);if(!anchor&&(ground===null||!Number.isFinite(ground)))return false;
    this.clearWorldScan();const ll=anchor?anchor.fix:worldToLonLat(o,p.x,p.z),yaw=anchor?-anchor.cal.heading*Math.PI/180:(this.outsideLook?.yaw??this.yaw)-r.look.yaw,cs=Math.cos(yaw),sn=Math.sin(yaw);
    const object=new THREE.Group();object.name="private-measured-world-overlay";object.rotation.y=yaw;
    // Reuse measured geometry; this does not replace public map tiles or infer invisible surfaces.
@@ -408,14 +408,14 @@ export class Engine {
    }else{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(r.model.points.flat(),3));object.add(new THREE.Points(g,new THREE.PointsMaterial({color:0x70e2c7,size:.045}))); }
    const phoneX=anchor?anchor.cal.phoneX:r.spawn[0],phoneZ=anchor?anchor.cal.phoneZ:r.spawn[2];
    const offsetX=-(cs*phoneX+sn*phoneZ),offsetZ=-(-sn*phoneX+cs*phoneZ);
-   this.scene.add(object);this.worldScan={lat:ll.lat,lon:ll.lon,yaw,offsetX,offsetZ,object,key:"",floorOffset:anchor?.cal.floorOffset,accuracy:anchor?.fix.accuracy};this.leaveInterior();this.updateWorldScan();this.publish(true);return true;}
+   this.scene.add(object);this.worldScan={lat:ll.lat,lon:ll.lon,yaw,offsetX,offsetZ,object,key:"",floorOffset:anchor?.cal.floorOffset,accuracy:anchor?.fix.accuracy,...anchor?.vertical};this.leaveInterior();this.updateWorldScan();this.publish(true);return true;}
   async enableSectorStreaming(){if(this.disposed)throw Error('Moteur fermé');await this.sectorStreamer.enable();}
   disableSectorStreaming(){this.sectorStreamer.disable();}
   sectorStreamingEnabled(){return this.sectorStreamer.active;}
   async snapshotMeasuredWorld(){
    const s=this.worldScan;if(!s)throw Error("Assemblez ou placez d’abord un décor mesuré.");
    const revision=this.stitchRevision;
-   const archive=await archiveGroup(s.object,{lat:s.lat,lon:s.lon,yaw:s.yaw,offsetX:s.offsetX,offsetZ:s.offsetZ,floorOffset:s.floorOffset,accuracy:s.accuracy});
+   const archive=await archiveGroup(s.object,{lat:s.lat,lon:s.lon,yaw:s.yaw,offsetX:s.offsetX,offsetZ:s.offsetZ,floorOffset:s.floorOffset,accuracy:s.accuracy,groundEllipsoid:s.groundEllipsoid,verticalAccuracy:s.verticalAccuracy,mapGroundAltitude:s.mapGroundAltitude,datumOffset:s.datumOffset});
    if(revision!==this.stitchRevision)throw Error("Le décor a changé pendant la sauvegarde : recommencez.");
    return archive;
   }
@@ -445,7 +445,7 @@ export class Engine {
   }
   clearWorldScan(){const s=this.worldScan;if(!s)return;this.stitchRevision++;this.scene.remove(s.object);s.object.traverse(child=>{if(child instanceof THREE.Mesh||child instanceof THREE.Points){child.geometry.dispose();for(const m of (Array.isArray(child.material)?child.material:[child.material])){const t=(m as THREE.MeshBasicMaterial).map;t?.dispose();m.dispose();}}});this.worldScan=null;this.publish(true);}
   eraseMeasuredScan(){this.clearWorldScan();this.lastMeasured=null;if(this.depthRoom)this.leaveInterior();}
-  private updateWorldScan(){const origin=this.tiles.origin,player=worldToLonLat(origin,this.camera.position.x,this.camera.position.z);this.sectorStreamer.update({lat:player.lat,lon:player.lon,mobile:this.coarse,fps:this.fps,active:!!this.worldScan||!!this.interior||this.busy||this.mode==='fly',position:a=>{const p=lonLatToWorld(origin,a.lat,a.lon),y=this.tiles.heightAt(p.x,p.z);return y===null||!Number.isFinite(y)?null:new THREE.Vector3(p.x+a.offsetX,y+(a.floorOffset??0),p.z+a.offsetZ);}});const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=this.tiles.heightAt(anchor.x,anchor.z);if(y===null||!Number.isFinite(y)){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y+(s.floorOffset??0),anchor.z+s.offsetZ);s.object.visible=true;}
+  private updateWorldScan(){const origin=this.tiles.origin,player=worldToLonLat(origin,this.camera.position.x,this.camera.position.z);this.sectorStreamer.update({lat:player.lat,lon:player.lon,mobile:this.coarse,fps:this.fps,active:!!this.worldScan||!!this.interior||this.busy||this.mode==='fly',position:a=>{const p=lonLatToWorld(origin,a.lat,a.lon),y=verticalPlacement(a,this.tiles.heightAt(p.x,p.z));return y===null?null:new THREE.Vector3(p.x+a.offsetX,y,p.z+a.offsetZ);}});const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=verticalPlacement(s,this.tiles.heightAt(anchor.x,anchor.z));if(y===null){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y,anchor.z+s.offsetZ);s.object.visible=true;}
   getPhotoFix(){return this.photoFix?{...this.photoFix}:null;}
   setPrivateFootprint(fix:Fix,calibration:Calibration,model:HomeModel){if(!validFix(fix)||Math.abs(fix.lat)>85||fix.accuracy>5||!validHome(model)||!validCalibration(calibration,model.width,model.depth,model.height))return false;this.clearPrivateFootprint();this.geoFootprint={fix:{...fix},calibration:{...calibration},width:model.width,depth:model.depth,height:model.height};this.updatePrivateFootprint();return true;}
   clearPrivateFootprint(){if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();this.geoOutline=null;}this.geoFootprint=null;this.geoOutlineKey="";}
