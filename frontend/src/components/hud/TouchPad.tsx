@@ -6,11 +6,12 @@ export default function TouchPad({ onKey, mode }: { onKey: (code: string, down: 
   const btn = (code: string, Icon: typeof ArrowUp, id: string) => (
     <button
       data-testid={`touch-${id}`}
-      onPointerDown={(e) => { e.preventDefault(); onKey(code, true); }}
+      onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); onKey(code, true); }}
       onPointerUp={() => onKey(code, false)}
-      onPointerLeave={() => onKey(code, false)}
+      onLostPointerCapture={() => onKey(code, false)}
       onPointerCancel={() => onKey(code, false)}
-      className="flex size-12 items-center justify-center rounded-xl border border-slate-700/60 bg-slate-900/80 text-slate-200 backdrop-blur-md active:bg-cyan-500/30"
+      aria-label={({forward:"Avancer",back:"Reculer",left:"Aller à gauche",right:"Aller à droite",up:"Monter",down:"Descendre"} as Record<string,string>)[id]}
+      className="flex touch-none size-12 items-center justify-center rounded-xl border border-slate-700/60 bg-slate-900/80 text-slate-200 backdrop-blur-md active:bg-cyan-500/30"
     >
       <Icon className="size-5" />
     </button>

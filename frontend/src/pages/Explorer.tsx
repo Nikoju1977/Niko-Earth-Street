@@ -128,7 +128,7 @@ export default function Explorer() {
           data-testid="gps-info-box"
           className={cn(
             "pointer-events-none absolute bottom-4 z-20 max-w-[270px] rounded-xl border px-3 py-2 shadow-xl backdrop-blur-md transition-colors",
-            plan ? "left-[188px]" : "left-4",
+            plan ? "left-[188px] [@media(pointer:coarse)]:left-4 [@media(pointer:coarse)]:bottom-[182px]" : "left-4",
             hud.isNight
               ? "border-cyan-400/30 bg-slate-950/80 text-slate-100"
               : "border-white/60 bg-white/85 text-slate-900",
@@ -185,13 +185,14 @@ export default function Explorer() {
             <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer" className="hover:text-slate-200 hover:underline">© OpenMapTiles</a>
             {" · données "}
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="hover:text-slate-200 hover:underline">© OpenStreetMap</a>
+            {mode === "walk" && plan && <> · Photos © IGN BD ORTHO · <a href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">EOX IT Services GmbH, données Copernicus 2016 modifiées (CC BY 4.0)</a></>}
             {" · relief Mapzen/AWS · météo "}
             <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" className="hover:text-slate-200 hover:underline">Open-Meteo.com</a>
           </p>
         </div>
         </header>
 
-        <div className="absolute bottom-4 left-4 flex flex-col gap-3">
+        <div className="absolute bottom-4 left-4 flex flex-col gap-3 [@media(pointer:coarse)]:left-auto [@media(pointer:coarse)]:right-2 [@media(pointer:coarse)]:z-30 [@media(pointer:coarse)]:bottom-[max(.5rem,env(safe-area-inset-bottom))]">
           <TouchPad mode={mode} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} />
           {panneaux.position && (
             <div className="pointer-events-auto">

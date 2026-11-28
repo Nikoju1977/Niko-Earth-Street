@@ -1,3 +1,4 @@
+import { useWalkingImagery } from "./useWalkingImagery";
 import { useEffect, useRef, useState } from "react";
 
 /** Mini-plan GPS circulaire (160×160), orienté selon le cap, boussole N, thème auto jour/nuit.
@@ -38,6 +39,8 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
   const ref = useRef<HTMLCanvasElement | null>(null);
   // px par mètre : piéton ~0.65 (~250 m de diamètre) ; survol ~0.008 (~20 km de diamètre, dézoomable à ~80 km)
   const [zoom, setZoom] = useState(large ? 0.008 : 0.65);
+  const [photo, setPhoto] = useState(true);
+  const drawPhoto = useWalkingImagery(hud?.lat ?? 0, hud?.lon ?? 0, zoom, Boolean(hud && !large && photo));
   const walkTiles = useRef(new Map<string, Tuile>());
   const flyTiles = useRef(new Map<string, Tuile>());
   const enCours = useRef(new Set<string>());
@@ -106,7 +109,7 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
 
     const p = tuileDe(hud.lat, hud.lon, z);
     const mPerUnit = large ? M_PER_UNIT_FLY : M_PER_UNIT_WALK;
-    const px = zoom * mPerUnit; // pixels par unité de tuile
+    const px = zoom * mPerUnit * (large ? 1 : Math.cos(hud.lat * Math.PI / 180)); // pixels par unité de tuile
     const versEcran = (tx: number, ty: number, ux: number, uy: number): [number, number] => [
       cx + ((tx - p.x) * EXTENT + ux - p.dx) * px,
       cy + ((ty - p.y) * EXTENT + uy - p.dy) * px,
@@ -146,6 +149,7 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
       }
     }
 
+    drawPhoto(g, cx, cy);
     const trace = (tx: number, ty: number, pts: number[]) => {
       if (pts.length < 4) return;
       g.beginPath();
@@ -327,6 +331,7 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
   }, [large]);
 
   return (
+    <>
     <canvas
       ref={ref}
       className="absolute inset-0 size-full"
@@ -334,5 +339,11 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
       data-theme={night ? "night" : "day"}
       style={{ imageRendering: "auto" }}
     />
+    {!large && <div className="absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center rounded-xl bg-slate-950/90 text-xs text-white">
+      <button className="size-8 touch-manipulation" aria-label="Dézoomer" onClick={() => setZoom(v => Math.max(0.15, v / 1.6))}>−</button>
+      <button className="h-8 touch-manipulation" aria-label="Afficher le fond photo" aria-pressed={photo} onClick={() => setPhoto(v => !v)}>{photo ? "Photo" : "Plan"}</button>
+      <button className="size-8 touch-manipulation" aria-label="Zoomer" onClick={() => setZoom(v => Math.min(3.5, v * 1.6))}>+</button>
+    </div>}
+    </>
   );
 }
