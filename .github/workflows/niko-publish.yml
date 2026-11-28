@@ -1,4 +1,4 @@
-name: Publish NIKO Reality V5
+name: Publish NIKO Reality — Adaptive World
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '36ab74118abee40181b3d2e041ff111bea571f03'
+          ref: '5d54cde453a065e34f16a12e0cfea1e78f8f1680'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -125,6 +125,11 @@ jobs:
             await page.waitForTimeout(500);
             await page.evaluate(()=>window.__france3d.clearImportedAvatar());
             console.log('Animated reference GLB parsed and attached to live world');
+            await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
+            // Exercise persistent measured-world round trip using only synthetic triangles.
+            const archive=await page.evaluate(async()=>{const e=window.__france3d;const ok=e.openDepthRoom({width:5,depth:6,height:2.7,points:[]},{vertices:[[-1,0,-1],[1,0,-1],[0,2,-1]],faces:[[0,1,2]]},[0,1.65,0]);if(!ok)throw Error('Synthetic mesh open failed');if(!e.placeMeasuredAroundPlayer())throw Error('Synthetic mesh placement failed');const a=await e.snapshotMeasuredWorld();e.clearWorldScan();await e.restoreMeasuredWorld(a);const result={triangles:a.parts[0].index.length/3,restored:!!e.worldScan};e.eraseMeasuredScan();return result;});
+            assert.equal(archive.triangles,1);assert(archive.restored);
+            console.log('Measured world archive and restoration verified');
             const radar=page.getByTestId('niko-radar');
             await page.context().grantPermissions(['geolocation']);
             await page.context().setGeolocation({latitude:47.55,longitude:-1.4,accuracy:8});
@@ -356,6 +361,9 @@ jobs:
               await second.waitForFunction(()=>!!window.__france3d?.renderer?.info?.render?.frame,null,{timeout:90000});
               await second.evaluate(()=>window.__france3d.setGraphicsMode('smooth'));
               console.log('Second independent WebGL browser started');
+              // Keep both real network clients responsive during protocol checks on software WebGL CI.
+              await page.evaluate(()=>window.__france3d.setScanPaused(true));
+              await second.evaluate(()=>window.__france3d.setScanPaused(true));
               await page.bringToFront();
               await page.getByRole('button',{name:'Amis',exact:true}).click();
               await p1.getByLabel('Pseudo',{exact:true}).fill('Test Alice');
@@ -389,10 +397,13 @@ jobs:
               assert.equal(await p2.getByText('Test Alice · à pied',{exact:true}).count(),0);
               assert.equal(await second.evaluate(()=>window.__france3d.remotes.avatars.size),0);
               assert.deepEqual(runtimeErrors,[]);
+              await second.evaluate(()=>window.__france3d.setScanPaused(false));
+              await second.waitForTimeout(500);
               await second.screenshot({path:process.env.RUNNER_TEMP+'/niko-connect.png'});
               console.log('Two browser sessions: room, avatar registry, chat, block verified');
             } finally {
               if(created){await page.bringToFront();await p1.getByRole('button',{name:'Fermer le salon'}).click().catch(()=>{});await page.waitForTimeout(1000);}
+              await page.evaluate(()=>window.__france3d.setScanPaused(false)).catch(()=>{});
               await browser2.close();
             }
 
@@ -427,7 +438,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=36ab74118abee40181b3d2e041ff111bea571f03")" = '36ab74118abee40181b3d2e041ff111bea571f03'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=5d54cde453a065e34f16a12e0cfea1e78f8f1680")" = '5d54cde453a065e34f16a12e0cfea1e78f8f1680'; then exit 0; fi
             sleep 3
           done
           exit 1
