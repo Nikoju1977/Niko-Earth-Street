@@ -1,4 +1,4 @@
-name: Publish NIKO Reality — RGB Photographic World
+name: Publish NIKO Reality — RGB Coverage 85
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '37f2fb4d93538304f4db8f7b36ef917e056e02f4'
+          ref: '32698744b81a71ae9594d777a2de479d16ab3d3b'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -466,7 +466,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=37f2fb4d93538304f4db8f7b36ef917e056e02f4")" = '37f2fb4d93538304f4db8f7b36ef917e056e02f4'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=32698744b81a71ae9594d777a2de479d16ab3d3b")" = '32698744b81a71ae9594d777a2de479d16ab3d3b'; then exit 0; fi
             sleep 3
           done
           exit 1
