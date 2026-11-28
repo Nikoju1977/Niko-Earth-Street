@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RiggedAvatar } from "./RiggedAvatar";
 import { defaultAvatar, normalizeAvatar, smoothGait, type AvatarProfile } from "./avatarProfile";
 // Original procedural adult avatar, metres. Forward is -Z.
 export class Walker {
@@ -16,6 +17,10 @@ export class Walker {
  private shortHair=new THREE.Group();
  private longHair=new THREE.Group();
  private heading=0;
+ private rig:RiggedAvatar|null=null;
+ private profile=defaultAvatar;
+ private revision=0;
+ private disposed=false;
  constructor(){
   const leather=new THREE.MeshPhysicalMaterial({color:0x151518,roughness:.43,metalness:.06,clearcoat:.32,clearcoatRoughness:.44});
   const seams=new THREE.MeshStandardMaterial({color:0x29292c,roughness:.65});
@@ -106,7 +111,9 @@ export class Walker {
   this.setProfile(defaultAvatar);
   this.group.visible=false;
  }
- setProfile(value:AvatarProfile){const p=normalizeAvatar(value);for(const k of ['skin','jacket','trousers','boots','hair'] as const)this.palette[k].color.set(p[k]);const s=p.height/1.75;this.group.scale.set(s*p.build,s,s*p.build);this.shortHair.visible=p.hairstyle==='short';this.longHair.visible=p.hairstyle==='long';}
+ setProfile(value:AvatarProfile){const p=normalizeAvatar(value);this.profile=p;for(const k of ['skin','jacket','trousers','boots','hair'] as const)this.palette[k].color.set(p[k]);const s=p.height/1.75;this.group.scale.set(s*p.build,s,s*p.build);this.shortHair.visible=p.hairstyle==='short';this.longHair.visible=p.hairstyle==='long';this.rig?.setSize(1.75,1);}
+ async importRig(bytes:ArrayBuffer,mobile:boolean){const id=++this.revision;const next=await RiggedAvatar.load(bytes,mobile);if(this.disposed||id!==this.revision){next.dispose();return false;}this.rig?.dispose();this.rig=next;this.group.add(next.group);this.pelvis.visible=false;this.setProfile(this.profile);return true;}
+ clearRig(){this.revision++;this.rig?.dispose();this.rig=null;this.pelvis.visible=true;}
  update(x:number,y:number,z:number,cameraYaw:number,vx:number,vz:number,dt:number){
   dt=Number.isFinite(dt)?Math.max(0,Math.min(dt,.1)):0;
   const speed=Math.hypot(vx,vz),moving=speed>.06;
@@ -118,6 +125,7 @@ export class Walker {
   this.idle=(this.idle+dt*1.7)%(Math.PI*2);
   const pose=(old:number,target:number)=>old+(target-old)*(1-Math.exp(-dt*18));
   this.group.position.set(x,y,z);this.group.rotation.y=this.heading;
+  if(this.rig){this.rig.update(this.motion.speed,dt);return;}
   this.pelvis.position.y=pose(this.pelvis.position.y,.91-.023*gait*(1-Math.cos(phase*2))+.003*Math.sin(this.idle)*(1-gait));
   this.pelvis.rotation.z=Math.sin(phase)*.026*gait;
   this.chest.rotation.x=pose(this.chest.rotation.x,run*.12);this.chest.rotation.y=pose(this.chest.rotation.y,Math.sin(phase)*.085*gait);
@@ -133,6 +141,7 @@ export class Walker {
   }
  }
  dispose(){
+  this.disposed=true;this.clearRig();
   const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>();
   this.group.traverse(o=>{if(o instanceof THREE.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])ms.add(m);}});
   gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());
