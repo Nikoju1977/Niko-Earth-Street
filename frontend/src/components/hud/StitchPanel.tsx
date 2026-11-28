@@ -9,7 +9,7 @@ export default function StitchPanel({engine,onPreview}:{engine:{current:Engine|n
   if(!Array.isArray(raw))throw Error("Liste de correspondances requise");
   const {pose,error}=alignLandmarks(raw as {scan:V3;world:V3}[]);
   const r=engine.current.appendMeasuredScan(pose);
-  setStatus(r.added+" triangles ajoutés · "+r.removed+" faces redondantes découpées ou supprimées · "+r.total+" triangles au total · résidu repères "+(error*100).toFixed(1)+" cm");
+  setStatus(r.added+" triangles ajoutés · "+r.removed+" faces redondantes découpées ou supprimées · "+r.total+" triangles au total · résidu repères "+(error*100).toFixed(1)+" cm · "+(r.registration.refined?"Affinage géométrique : "+r.registration.matches+" points, résidu "+((r.registration.error??0)*100).toFixed(1)+" cm":"Affinage non concluant : repères conservés"));
   setPairs("");onPreview();
  }catch(e){setStatus(e instanceof Error?e.message:"Assemblage impossible");}}
  return <section className="reality-section" data-testid="mesh-stitch"><h3>Assembler le véritable décor</h3><p>Placez le premier maillage dans le monde, puis ouvrez le scan suivant. Identifiez au moins trois points physiques communs non alignés, dans les deux référentiels métriques.</p>
