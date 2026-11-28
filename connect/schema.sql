@@ -3,3 +3,9 @@ CREATE TABLE IF NOT EXISTS members (id text PRIMARY KEY, room text NOT NULL REFE
 CREATE INDEX IF NOT EXISTS members_room_seen ON members(room,last_seen);
 CREATE TABLE IF NOT EXISTS messages (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, room text NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, sender text NOT NULL, nick text NOT NULL, body text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS messages_room_id ON messages(room,id DESC);
+CREATE TABLE IF NOT EXISTS private_homes (
+ id text PRIMARY KEY, owner_hash text NOT NULL UNIQUE, guest_hash text NOT NULL UNIQUE,
+ model jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+ expires_at timestamptz NOT NULL DEFAULT now()+interval '30 days',
+ guest_expires_at timestamptz NOT NULL DEFAULT now()+interval '24 hours'
+);

@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict
 import psycopg
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 app=FastAPI(title="NIKO Connect",docs_url=None,redoc_url=None,openapi_url=None)
 app.add_middleware(CORSMiddleware,allow_origins=["https://nikoju1977.github.io","http://127.0.0.1:8080"],allow_methods=["GET","POST"],allow_headers=["Content-Type","Authorization"],allow_credentials=False)
@@ -18,7 +19,7 @@ async def bounds(request:Request,call_next):
         origin=request.headers.get("origin")
         if origin and origin not in ("https://nikoju1977.github.io","http://127.0.0.1:8080"):
             return JSONResponse({"detail":"Origin denied"},403)
-        if not request.headers.get("content-length","").isdigit() or int(request.headers["content-length"])>4096:
+        if not request.headers.get("content-length","").isdigit() or int(request.headers["content-length"])>(65536 if request.url.path in ("/api/home/create","/api/home/update") else 4096):
             return JSONResponse({"detail":"Request too large"},413)
     response=await call_next(request)
     response.headers["Cache-Control"]="no-store"
@@ -147,4 +148,77 @@ def close(authorization:str|None=Header(default=None)):
         m=auth(c,authorization,True)
         if not m["owner"]: raise HTTPException(403,"Hôte uniquement")
         c.execute("DELETE FROM rooms WHERE id=%s",(m["room"],))
+    return {"ok":True}
+
+# Private, owner-managed virtual interiors. No address, GPS, public listing, or raw photographs.
+class HomeModel(Strict):
+    width:float=Field(ge=2,le=30,allow_inf_nan=False)
+    depth:float=Field(ge=2,le=30,allow_inf_nan=False)
+    height:float=Field(ge=2.2,le=6,allow_inf_nan=False)
+    points:list[tuple[float,float,float]]=Field(default_factory=list,max_length=1500)
+
+def checked_home(j:HomeModel):
+    import math
+    for x,y,z in j.points:
+        if not all(math.isfinite(v) for v in (x,y,z)) or abs(x)>j.width/2+.5 or abs(z)>j.depth/2+.5 or y<-.2 or y>j.height+.5:
+            raise HTTPException(422,"Nuage hors des dimensions déclarées")
+    return {"width":j.width,"depth":j.depth,"height":j.height,"points":[[round(v,3) for v in p] for p in j.points]}
+
+def home_key(authorization):
+    if not authorization or not re.fullmatch(r"Bearer [A-Za-z0-9_-]{43}",authorization):
+        raise HTTPException(401,"Code invalide ou expiré")
+    return digest(authorization[7:])
+
+def home_owner(c,key,lock=False):
+    row=c.execute("SELECT id,model FROM private_homes WHERE owner_hash=%s AND expires_at>now()"+(" FOR UPDATE" if lock else ""),(key,)).fetchone()
+    if not row: raise HTTPException(403,"Accès administrateur requis")
+    return row
+
+@app.get("/api/home/status")
+def home_status():
+    with db() as c: c.execute("SELECT 1 FROM private_homes LIMIT 1")
+    return {"ok":True,"version":"home-1"}
+
+@app.post("/api/home/create")
+def home_create(j:HomeModel,authorization:str|None=Header(default=None)):
+    model=checked_home(j);owner=secrets.token_urlsafe(32);guest=secrets.token_urlsafe(32)
+    with db() as c:
+        # A current social session is required for creation; no account or physical address inferred.
+        auth(c,authorization,True)
+        c.execute("SELECT pg_advisory_xact_lock(879153)")
+        c.execute("DELETE FROM private_homes WHERE expires_at<=now()")
+        if c.execute("SELECT count(*) AS n FROM private_homes").fetchone()["n"]>=100: raise HTTPException(429,"Capacité privée atteinte")
+        c.execute("INSERT INTO private_homes(id,owner_hash,guest_hash,model) VALUES(%s,%s,%s,%s)",(secrets.token_hex(16),digest(owner),digest(guest),Jsonb(model)))
+    return {"ownerCode":owner,"guestCode":guest,"model":model}
+
+@app.post("/api/home/open")
+def home_open(authorization:str|None=Header(default=None)):
+    key=home_key(authorization)
+    with db() as c:
+        row=c.execute("SELECT model,owner_hash=%s AS owner FROM private_homes WHERE expires_at>now() AND (owner_hash=%s OR (guest_hash=%s AND guest_expires_at>now()))",(key,key,key)).fetchone()
+        if not row: raise HTTPException(401,"Code invalide ou expiré")
+    return {"model":row["model"],"owner":row["owner"]}
+
+@app.post("/api/home/update")
+def home_update(j:HomeModel,authorization:str|None=Header(default=None)):
+    key=home_key(authorization);model=checked_home(j)
+    with db() as c:
+        row=home_owner(c,key,True)
+        c.execute("UPDATE private_homes SET model=%s,expires_at=now()+interval '30 days' WHERE id=%s",(Jsonb(model),row["id"]))
+    return {"ok":True}
+
+@app.post("/api/home/rotate")
+def home_rotate(authorization:str|None=Header(default=None)):
+    key=home_key(authorization);guest=secrets.token_urlsafe(32)
+    with db() as c:
+        row=home_owner(c,key,True)
+        c.execute("UPDATE private_homes SET guest_hash=%s,guest_expires_at=now()+interval '24 hours' WHERE id=%s",(digest(guest),row["id"]))
+    return {"guestCode":guest}
+
+@app.post("/api/home/delete")
+def home_delete(authorization:str|None=Header(default=None)):
+    key=home_key(authorization)
+    with db() as c:
+        row=home_owner(c,key,True)
+        c.execute("DELETE FROM private_homes WHERE id=%s",(row["id"],))
     return {"ok":True}

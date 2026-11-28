@@ -1,0 +1,33 @@
+import {useEffect,useRef,useState} from "react";
+import type {Engine} from "@/viewer/Engine";
+import {validHome,type HomeModel} from "@/viewer/homeModel";
+import {connectRequest} from "@/viewer/connect";
+const initial:HomeModel={width:5,depth:6,height:2.7,points:[]};
+export default function HomePanel({engine,session}:{engine:{current:Engine|null};session:string|null}){
+ const [plan,setPlan]=useState<HomeModel>(initial),[code,setCode]=useState(""),[owner,setOwner]=useState<string|null>(null),[guest,setGuest]=useState<string|null>(null),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[status,setStatus]=useState("");
+ const current=useRef<string|null>(null);
+ const run=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);try{await fn();}catch(e){setStatus(e instanceof Error?e.message:"Erreur");}finally{setBusy(false);}};
+ async function loadFile(f:File){if(f.size>2*1024*1024){setStatus("Fichier limité à 2 Mio");return;}try{const raw=JSON.parse(await f.text());if(raw.source==="synthetic-interior-raycast")throw Error("Le scan fictif ne constitue pas un relevé réel");if(raw.unit!=="m"||!Array.isArray(raw.points)||raw.points.length>50000)throw Error("JSON attendu : unit=m et points XYZ");const stride=Math.max(1,Math.ceil(raw.points.length/1500)),points=raw.points.filter((_:unknown,i:number)=>i%stride===0).map((p:number[])=>p.map(v=>Math.round(v*1000)/1000));const next={...plan,points};if(!validHome(next))throw Error("Points invalides ou hors dimensions : centrez X/Z, hauteur Y depuis le sol.");setPlan(next);setStatus(points.length+" points importés (échantillonnage)");}catch(e){setStatus(e instanceof Error?e.message:"Fichier invalide");}}
+ // A guest code is revalidated periodically while the private scene is open.
+ useEffect(()=>{let alive=true;const timer=window.setInterval(()=>{const token=current.current;if(!token)return;void connectRequest<{model:HomeModel;owner:boolean}>("/home/open",{},token).catch(()=>{if(alive&&current.current===token){current.current=null;engine.current?.leaveInterior();setStatus("Accès expiré ou indisponible");}});},30000);return()=>{alive=false;window.clearInterval(timer);};},[engine]);
+ const visit=(m:HomeModel,token:string|null)=>{if(!engine.current?.openPrivateHome(m))throw Error("Passez en mode piéton et attendez la fin du chargement");current.current=token;};
+ return <details className="niko-home" data-testid="niko-home"><summary>Propriété privée</summary><div className="niko-connect-panel">
+ <small>Espace numérique privé, sans adresse publiée. Seul un relevé autorisé doit être utilisé. Ce service ne vérifie pas les titres de propriété.</small>
+ <label>Code d’entrée ou d’administration<input type="password" autoComplete="off" value={code} onChange={e=>setCode(e.target.value)} maxLength={43}/></label>
+ <button disabled={busy||code.trim().length!==43} onClick={()=>void run(async()=>{const token=code.trim(),r=await connectRequest<{model:HomeModel;owner:boolean}>("/home/open",{},token);setPlan(r.model);setOwner(r.owner?token:null);setGuest(null);visit(r.model,token);setCode("");setStatus(r.owner?"Accès administrateur":"Visite privée autorisée");})}>Entrer avec le code</button>
+ <hr/><strong>Reconstruction par mesures</strong>
+ {(["width","depth","height"] as const).map(k=><label key={k}>{k==="width"?"Largeur":k==="depth"?"Profondeur":"Hauteur"} (m)<input type="number" step=".1" min={k==="height"?2.2:2} max={k==="height"?6:30} value={plan[k]} onChange={e=>setPlan(p=>({...p,[k]:Number(e.target.value)}))}/></label>)}
+ <label>Importer un relevé XYZ en JSON (mètres)<input type="file" accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f)void loadFile(f);e.target.value="";}}/></label><small>{plan.points.length} points · pièce rectangulaire navigable ; le nuage n'est pas un maillage de collision.</small><button onClick={()=>setPlan(p=>({...p,points:[]}))}>Retirer le nuage</button>
+ <button disabled={!validHome(plan)} onClick={()=>void run(async()=>{visit(plan,null);setStatus("Aperçu local · non publié");})}>Aperçu de la reconstruction</button>
+ <label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> J’ai l’autorisation de partager ce relevé privé avec mes invités.</label>
+ {!owner?<button disabled={busy||!session||!consent||!validHome(plan)} onClick={()=>void run(async()=>{if(!session)return;const r=await connectRequest<{ownerCode:string;guestCode:string;model:HomeModel}>("/home/create",plan,session);setOwner(r.ownerCode);setGuest(r.guestCode);setStatus("Espace créé. Sauvegardez le code administrateur hors de l’application.");})}>Créer mon espace privé</button>:<>
+ <label>Code administrateur (secret, à conserver)<input readOnly type="password" value={owner} onFocus={e=>e.target.select()}/></label><button onClick={()=>void navigator.clipboard.writeText(owner).then(()=>setStatus("Code administrateur copié")).catch(()=>setStatus("Copie indisponible"))}>Copier le code administrateur</button>
+ <button disabled={busy||!consent||!validHome(plan)} onClick={()=>void run(async()=>{await connectRequest("/home/update",plan,owner);setStatus("Reconstruction enregistrée");})}>Enregistrer les modifications</button>
+ <button disabled={busy} onClick={()=>void run(async()=>{const r=await connectRequest<{guestCode:string}>("/home/rotate",{},owner);setGuest(r.guestCode);setStatus("Ancien code invité révoqué");})}>Renouveler le code invité</button>
+ {guest&&<><label>Code invité (24 h)<input readOnly value={guest} onFocus={e=>e.target.select()}/></label><button onClick={()=>void navigator.clipboard.writeText(guest).then(()=>setStatus("Code invité copié")).catch(()=>setStatus("Copie indisponible"))}>Copier l’invitation</button></>}
+ <button disabled={busy} onClick={()=>void run(async()=>{if(!window.confirm("Supprimer définitivement cet espace privé ?"))return;await connectRequest("/home/delete",{},owner);current.current=null;engine.current?.leaveInterior();setOwner(null);setGuest(null);setStatus("Espace supprimé");})}>Supprimer mon espace</button></>}
+ {!session&&!owner&&<small>Pour créer un espace, ouvrez d’abord un salon Amis. Un code invité suffit pour visiter.</small>}
+ <button onClick={()=>{current.current=null;engine.current?.leaveInterior();setOwner(null);setGuest(null);setCode("");setStatus("Accès fermé");}}>Fermer l’accès privé</button>
+ <small role="status">{status}</small><small>Conservation 30 jours après création ou dernière modification, nettoyage des expirations lors des créations suivantes. Pas de chiffrement de bout en bout ; les invités peuvent conserver une copie du modèle reçu. Aucun relevé publié sur la carte publique.</small>
+ </div></details>;
+}

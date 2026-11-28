@@ -1,11 +1,12 @@
 import {useEffect,useRef,useState} from "react";
 import type {Engine,HudState} from "@/viewer/Engine";
 import {connectRequest,type RoomSession,type RemotePlayer,type RoomMessage} from "@/viewer/connect";
-export default function ConnectPanel({engine,hud,onPlayers}:{engine:{current:Engine|null};hud:HudState|null;onPlayers?:(players:RemotePlayer[])=>void}){
+export default function ConnectPanel({engine,hud,onPlayers,onSession}:{engine:{current:Engine|null};hud:HudState|null;onPlayers?:(players:RemotePlayer[])=>void;onSession?:(token:string|null)=>void}){
  const [nick,setNick]=useState(""),[invite,setInvite]=useState(""),[consent,setConsent]=useState(false),[session,setSession]=useState<RoomSession|null>(null),[people,setPeople]=useState<RemotePlayer[]>([]),[messages,setMessages]=useState<RoomMessage[]>([]),[draft,setDraft]=useState(""),[status,setStatus]=useState(""),[busy,setBusy]=useState(false);
  const latest=useRef(hud);latest.current=hud;const current=useRef<RoomSession|null>(null);const active=useRef(true);
  useEffect(()=>{active.current=true;return()=>{active.current=false;const s=current.current;current.current=null;engine.current?.setRemotePlayers([]);if(s)void connectRequest("/leave",{},s.token).catch(()=>{});};},[engine]);
  useEffect(()=>{onPlayers?.(people);},[people,onPlayers]);
+ useEffect(()=>{onSession?.(session?.token??null);return()=>onSession?.(null);},[session,onSession]);
  const blocked=useRef(new Set<string>());
  const stop=()=>{blocked.current.clear();current.current=null;setSession(null);setPeople([]);setMessages([]);engine.current?.setRemotePlayers([]);};
  async function join(create:boolean){

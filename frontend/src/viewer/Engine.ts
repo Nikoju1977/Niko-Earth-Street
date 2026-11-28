@@ -10,6 +10,7 @@ import { ContactPatch } from "./ContactPatch";
 import { Traffic } from "./Traffic";
 import { RemoteAvatars } from "./RemoteAvatars";
 import { Interior } from "./Interior";
+import {validHome,type HomeModel} from "./homeModel";
 import type { RemotePlayer } from "./connect";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
@@ -38,6 +39,7 @@ export interface MoveEvent {
 
 export interface HudState {
   indoors?:boolean;
+  privateHome?:boolean;
   engineRpm?:number;
   gear?:number;
   tractionSlip?:number;
@@ -105,6 +107,7 @@ export class Engine {
   private traffic:Traffic;
   private remotes:RemoteAvatars;
   private interior:Interior|null=null;
+  private privateHome=false;
   private outsideLook:{yaw:number;pitch:number}|null=null;
   private cloudCover=.32;
   private sunSprite: THREE.Sprite;
@@ -344,8 +347,9 @@ export class Engine {
     if(!near){this.cb.onError("Approchez-vous à moins de 12 m d’un bâtiment chargé.");return false;}
     this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior();this.publish(true);return true;
   }
-  leaveInterior(){if(!this.interior)return;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.publish(true);}
-  scanInterior(){return this.interior?.scan()??null;}
+  openPrivateHome(model:HomeModel){if(!validHome(model)||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model);this.privateHome=true;this.publish(true);return true;}
+  leaveInterior(){if(!this.interior)return;this.privateHome=false;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.publish(true);}
+  scanInterior(){return this.privateHome?null:this.interior?.scan()??null;}
   setRemotePlayers(players:RemotePlayer[]){this.remotes.set(players);}
   setTraffic(enabled:boolean){this.traffic.setEnabled(enabled);this.publish(true);}
   setStreetMesh(enabled:boolean) { this.streetMesh.setEnabled(enabled); this.publish(true); }
@@ -1004,7 +1008,7 @@ export class Engine {
     const speedKmh = Math.hypot(this.vel.x, this.vel.z) * 3.6;
     const deg = ((-THREE.MathUtils.radToDeg(this.yaw) % 360) + 360) % 360;
     this.cb.onHud({
-      indoors:!!this.interior,
+      indoors:!!this.interior,privateHome:this.privateHome,
       lat: ll.lat,
       lon: ll.lon,
       heading: deg,

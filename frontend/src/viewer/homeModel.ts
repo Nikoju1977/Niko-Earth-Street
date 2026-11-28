@@ -1,0 +1,2 @@
+export type HomeModel={width:number;depth:number;height:number;points:number[][]};
+export function validHome(m:HomeModel){return Number.isFinite(m.width)&&m.width>=2&&m.width<=30&&Number.isFinite(m.depth)&&m.depth>=2&&m.depth<=30&&Number.isFinite(m.height)&&m.height>=2.2&&m.height<=6&&Array.isArray(m.points)&&m.points.length<=1500&&m.points.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)&&Math.abs(p[0])<=m.width/2+.5&&p[1]>=-.2&&p[1]<=m.height+.5&&Math.abs(p[2])<=m.depth/2+.5);}

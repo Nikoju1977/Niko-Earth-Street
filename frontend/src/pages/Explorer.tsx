@@ -16,6 +16,7 @@ import TouchPad from "@/components/hud/TouchPad";
 import RadioPanel from "@/components/hud/RadioPanel";
 import ConnectPanel from "@/components/hud/ConnectPanel";
 import RadarPanel from "@/components/hud/RadarPanel";
+import HomePanel from "@/components/hud/HomePanel";
 import type {RemotePlayer} from "@/viewer/connect";
 import SceneLabels from "@/components/hud/SceneLabels";
 import TownSign from "@/components/hud/TownSign";
@@ -38,6 +39,7 @@ export default function Explorer() {
   const [photo, setPhoto] = useState(true);
   const [traffic,setTraffic]=useState(false);
   const [roomPlayers,setRoomPlayers]=useState<RemotePlayer[]>([]);
+  const [socialToken,setSocialToken]=useState<string|null>(null);
   const [quickPanel,setQuickPanel]=useState("");
   const root=useRef<HTMLDivElement>(null);
   const [graphics,setGraphics]=useState<GraphicsMode>("auto");
@@ -158,7 +160,7 @@ export default function Explorer() {
     engine.current?.setMode(m);
     setModeState(engine.current?.getMode()??m);
   };
-  const panelSelectors:Record<string,string>={social:".niko-connect",radar:".niko-radar",radio:".world-radio",settings:".world-options",destination:".niko-destination"};
+  const panelSelectors:Record<string,string>={social:".niko-connect",radar:".niko-radar",radio:".world-radio",settings:".world-options",destination:".niko-destination",home:".niko-home"};
   const togglePanel=(name:string)=>{const all=Object.values(panelSelectors);const target=root.current?.querySelector<HTMLDetailsElement>(panelSelectors[name]);const next=!!target&&!target.open;for(const selector of all){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}if(target&&next){target.open=true;setQuickPanel(name);if(document.pointerLockElement)document.exitPointerLock();}else setQuickPanel("");};
   const closePanels=()=>{for(const selector of Object.values(panelSelectors)){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}setQuickPanel("");};
   useEffect(()=>{const el=root.current;if(!el)return;const changed=(event:Event)=>{const node=event.target;if(!(node instanceof HTMLDetailsElement))return;const entry=Object.entries(panelSelectors).find(([,selector])=>node.matches(selector));if(!entry)return;if(node.open){for(const [name,selector] of Object.entries(panelSelectors)){if(name===entry[0])continue;const other=el.querySelector<HTMLDetailsElement>(selector);if(other)other.open=false;}setQuickPanel(entry[0]);}else setQuickPanel(v=>v===entry[0]?"":v);};el.addEventListener("toggle",changed,true);const escape=(e:KeyboardEvent)=>{if(e.key==="Escape")closePanels();};window.addEventListener("keydown",escape);return()=>{el.removeEventListener("toggle",changed,true);window.removeEventListener("keydown",escape);};},[]);
@@ -307,6 +309,7 @@ export default function Explorer() {
           <button type="button" aria-label="À pied" aria-pressed={mode==="walk"} onClick={()=>{closePanels();onMode("walk");}}><Footprints/><span>À pied</span></button>
           <button type="button" aria-label="Voiture" aria-pressed={mode==="car"} onClick={()=>{closePanels();onMode("car");}}><Car/><span>Voiture</span></button>
           <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?"Sortir":"Maison"}</span></button>
+          <button type="button" aria-label="Propriété privée" aria-expanded={quickPanel==="home"} onClick={()=>togglePanel("home")}><House/><span>Privé</span></button>
           <i aria-hidden="true"/>
           <button type="button" aria-label="Amis" aria-expanded={quickPanel==="social"} onClick={()=>togglePanel("social")}><Users/><span>Amis{roomPlayers.length?` (${roomPlayers.length})`:""}</span></button>
           <button type="button" aria-label="Radar" aria-expanded={quickPanel==="radar"} onClick={()=>togglePanel("radar")}><Radar/><span>Radar</span></button>
@@ -328,8 +331,9 @@ export default function Explorer() {
 
       {!splash && <RadioPanel hud={hud} immersive={immersive}/>}
       {!splash && <RadarPanel hud={hud} players={roomPlayers} engine={engine}/>}
-      {!splash && hud?.indoors && <div className="niko-interior-notice" data-testid="interior-notice">Intérieur fictif · non relevé <button type="button" onClick={()=>togglePanel("radar")}>Scanner</button><button type="button" onClick={()=>engine.current?.leaveInterior()}>Sortir</button></div>}
-      {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers}/>}
+      {!splash && hud?.indoors && <div className="niko-interior-notice" data-testid="interior-notice">{hud.privateHome?"Reconstruction privée · mesures déclarées":"Intérieur fictif · non relevé"} {!hud.privateHome&&<button type="button" onClick={()=>togglePanel("radar")}>Scanner</button>}<button type="button" onClick={()=>engine.current?.leaveInterior()}>Sortir</button></div>}
+      {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers} onSession={setSocialToken}/>}
+      {!splash && <HomePanel engine={engine} session={socialToken}/>}
       {!splash && mode==="walk" && !immersive && <button type="button" className="world-walk-camera" data-testid="walk-view-toggle" aria-pressed={walkThird} onClick={()=>{const v=!walkThird;setWalkThird(v);engine.current?.setWalkView(v);}}>{walkThird?"Vue subjective":"Vue personnage"}</button>}
       {!splash && mode==="car" && !immersive && <div className="world-car-options"><button type="button" data-testid="car-flight-toggle" onClick={()=>engine.current?.toggleCarFlight()}>{hud?.carFlight==="landing"?"Annuler descente":hud?.carFlight==="jump"?"Décoller":hud?.carFlight?"Atterrir":"Décoller"}</button>{!hud?.carFlight&&<button type="button" onClick={()=>engine.current?.jumpCar()}>Saut</button>}<button type="button" onClick={()=>{const v=!chase;setChase(v);engine.current?.setCarView(v);}}>{chase?"Vue capot":"Vue poursuite"}</button><details className="niko-car-extra"><summary>Plus</summary><label>Carrosserie <input aria-label="Couleur carrosserie" type="color" value={carColor} onChange={ev=>{setCarColor(ev.target.value);engine.current?.setCarColor(ev.target.value);}}/></label></details></div>}
       {!splash && mode==="car" && hud && <div className="world-speedometer" data-testid="car-speedometer" aria-label="Vitesse voiture"><strong>{Math.round(hud.speedKmh)}</strong><span>KM/H · {hud.carFlight?"VOL":"V8 7.0"}</span>{hud.carFlight&&<span className="world-flight-readout">{Math.round(hud.carFlightHeight??0)} M · {hud.carFlight==="landing"?"DESCENTE":hud.carFlight==="takeoff"?"DÉCOLLAGE":hud.carFlight==="jump"?"SAUT":"HOVER"}</span>}<div className="world-rpm"><i style={{width:Math.min(100,(hud.engineRpm??850)/6500*100)+"%"}}/></div><span>{hud.gear===-1?"R":hud.gear??1} · {Math.round(hud.engineRpm??850)} TR/MIN{(hud.tractionSlip??0)>.2?" · TCS":""}</span></div>}

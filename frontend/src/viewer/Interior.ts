@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import {WALLS,FURNITURE,walkStep} from "./interiorPlan";
+import type {HomeModel} from "./homeModel";
 export class Interior {
  readonly scene=new THREE.Scene();
  readonly camera=new THREE.PerspectiveCamera(70,1,.04,45);
@@ -10,11 +11,19 @@ export class Interior {
  private pos=new THREE.Vector3(-1.3,1.65,4.2);
  private speed=0;
  private cloud:THREE.Points|null=null;
- constructor(){
+ private model:HomeModel|null;
+ constructor(model:HomeModel|null=null){
+  this.model=model;
   this.scene.background=new THREE.Color(0x302a26);
   const material=(color:number,roughness=.85)=>{const m=new THREE.MeshStandardMaterial({color,roughness});this.mats.push(m);return m;};
   const plaster=material(0xd0c3ad),floor=material(0x87664a),wood=material(0x664c39),fabric=material(0x555d5b),white=material(0xe5ddd2),metal=material(0x343d42,.3),glass=material(0x738b94,.25);
   const box=(x:number,y:number,z:number,w:number,h:number,l:number,mat:THREE.Material,scan=true)=>{const m=new THREE.Mesh(this.geometry,mat);m.position.set(x,y,z);m.scale.set(w,h,l);this.scene.add(m);if(scan)this.surfaces.push(m);return m;};
+  if(model){
+   const {width:w,depth:d,height:h}=model;this.pos.set(0,1.65,d/2-.65);box(0,-.08,0,w+.2,.16,d+.2,floor);box(0,h+.07,0,w+.2,.14,d+.2,white);
+   for(const side of [-1,1]){box(side*(w/2+.08),h/2,0,.16,h,d+.2,plaster);box(0,h/2,side*(d/2+.08),w+.2,h,.16,plaster);}
+   if(model.points.length){const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(model.points.flat(),3));const mat=new THREE.PointsMaterial({color:0x70e2c7,size:.035,sizeAttenuation:true});this.cloud=new THREE.Points(geo,mat);this.scene.add(this.cloud);}
+   this.scene.add(new THREE.HemisphereLight(0xffeed9,0x6a5845,2.1));const l=new THREE.PointLight(0xffe6c1,12,Math.max(w,d)*1.5,2);l.position.set(0,h-.2,0);this.scene.add(l);this.camera.position.copy(this.pos);this.scene.updateMatrixWorld(true);return;
+  }
   box(0,-.08,0,8.4,.16,10.4,floor);box(0,2.77,0,8.4,.14,10.4,white);
   for(const w of WALLS){box(w.x,1.35,w.z,w.w,2.7,w.d,plaster);box(w.x,.06,w.z,w.w+.035,.12,w.d+.035,wood);}
   for(let i=0;i<20;i++)box(0,.003,-4.75+i*.5,8,.007,.008,wood,false);
@@ -32,7 +41,7 @@ export class Interior {
   this.camera.position.copy(this.pos);this.scene.updateMatrixWorld(true);
  }
  update(dt:number,yaw:number,pitch:number,fwd:number,side:number,sprint:boolean,aspect:number){
-  const max=sprint?2.3:1.4,sy=Math.sin(yaw),cy=Math.cos(yaw),dx=-sy*fwd+cy*side,dz=-cy*fwd-sy*side,scale=max*Math.min(.05,Math.max(0,dt))/Math.max(1,Math.hypot(dx,dz));const p=walkStep(this.pos.x,this.pos.z,dx*scale,dz*scale);this.speed=Math.hypot(p.x-this.pos.x,p.z-this.pos.z)/Math.max(dt,.001);this.pos.set(p.x,1.65,p.z);this.camera.position.copy(this.pos);this.camera.rotation.set(pitch,yaw,0);if(this.camera.aspect!==aspect){this.camera.aspect=aspect;this.camera.updateProjectionMatrix();}return this.speed;
+  const max=sprint?2.3:1.4,sy=Math.sin(yaw),cy=Math.cos(yaw),dx=-sy*fwd+cy*side,dz=-cy*fwd-sy*side,scale=max*Math.min(.05,Math.max(0,dt))/Math.max(1,Math.hypot(dx,dz));const p=this.model?{x:THREE.MathUtils.clamp(this.pos.x+dx*scale,-this.model.width/2+.28,this.model.width/2-.28),z:THREE.MathUtils.clamp(this.pos.z+dz*scale,-this.model.depth/2+.28,this.model.depth/2-.28)}:walkStep(this.pos.x,this.pos.z,dx*scale,dz*scale);this.speed=Math.hypot(p.x-this.pos.x,p.z-this.pos.z)/Math.max(dt,.001);this.pos.set(p.x,1.65,p.z);this.camera.position.copy(this.pos);this.camera.rotation.set(pitch,yaw,0);if(this.camera.aspect!==aspect){this.camera.aspect=aspect;this.camera.updateProjectionMatrix();}return this.speed;
  }
  scan(){
   // Bounded 360-degree ray scan of the simulated meshes only, in room-local metres.

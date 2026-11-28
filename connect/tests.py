@@ -41,4 +41,34 @@ class ConnectTest(unittest.TestCase):
         post(a,"close",{},sa)
         post(b,"sync",p,sb,401)
         post(other,"close",{},sc)
+    def test_private_home_authorization(self):
+        with psycopg.connect(os.environ["DATABASE_URL"]) as c:
+            c.execute(Path("schema.sql").read_text())
+        a,b=TestClient(app),TestClient(app)
+        def post(client,path,body,token=None,code=200):
+            r=client.post("/api/"+path,json=body,headers={"Authorization":"Bearer "+token} if token else {})
+            self.assertEqual(r.status_code,code,r.text)
+            return r.json()
+        room=post(a,"join",{"nick":"Owner","room":None})
+        model={"width":5,"depth":6,"height":2.7,"points":[[0,0,0],[1,1,1]]}
+        post(a,"home/create",model,None,401)
+        home=post(a,"home/create",model,room["token"])
+        owner,guest=home["ownerCode"],home["guestCode"]
+        self.assertNotEqual(owner,guest)
+        self.assertTrue(post(a,"home/open",{},owner)["owner"])
+        self.assertEqual(post(b,"home/open",{},guest),{"model":model,"owner":False})
+        post(b,"home/open",{},"x"*43,401)
+        post(b,"home/update",model,guest,403)
+        post(b,"home/rotate",{},guest,403)
+        post(b,"home/delete",{},guest,403)
+        post(a,"home/update",{**model,"points":[[100,0,0]]},owner,422)
+        model["width"]=7
+        post(a,"home/update",model,owner)
+        self.assertEqual(post(b,"home/open",{},guest)["model"]["width"],7)
+        new=post(a,"home/rotate",{},owner)["guestCode"]
+        post(b,"home/open",{},guest,401)
+        self.assertEqual(post(b,"home/open",{},new)["model"],model)
+        post(a,"home/delete",{},owner)
+        post(b,"home/open",{},new,401)
+        post(a,"close",{},room["token"])
 if __name__=="__main__":unittest.main()
