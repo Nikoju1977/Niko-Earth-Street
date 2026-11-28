@@ -2,13 +2,15 @@ import {useEffect,useRef,useState} from "react";
 import type {Engine} from "@/viewer/Engine";
 import type {Fix} from "@/viewer/realityFix";
 import {initialCalibration,type Calibration} from "@/viewer/realityGeoref";
+import {solveRtt} from "@/viewer/wifiRtt";
 import {readRadioMap,readSignals,estimateWifi,fusePosition,type RadioAnchor,type RadioMap} from "@/viewer/gpsWifi";
 type Result=ReturnType<typeof fusePosition>;
 export default function GpsWifiPanel({engine,gps,allowed,onPreview}:{engine:{current:Engine|null};gps:Fix|null;allowed:boolean;onPreview:()=>void}){
  const [consent,setConsent]=useState(false),[anchors,setAnchors]=useState<RadioAnchor[]>([]),[signals,setSignals]=useState(""),[result,setResult]=useState<Result|null>(null),[status,setStatus]=useState("GPS seul tant que le Wi-Fi n’est pas calibré."),[cal,setCal]=useState<Calibration>({...initialCalibration}),[confirmed,setConfirmed]=useState(false);
+ const [rtt,setRtt]=useState<unknown>(null);
  const [reference,setReference]=useState({lat:"",lon:"",accuracy:""});
  const generation=useRef(0);
- useEffect(()=>{if(!allowed){generation.current++;setConsent(false);setAnchors([]);setSignals("");setReference({lat:"",lon:"",accuracy:""});setResult(null);setConfirmed(false);engine.current?.clearGeoreferencedScan();}},[allowed,engine]);
+ useEffect(()=>{if(!allowed){generation.current++;setConsent(false);setRtt(null);setRtt(null);setAnchors([]);setSignals("");setReference({lat:"",lon:"",accuracy:""});setResult(null);setConfirmed(false);engine.current?.clearGeoreferencedScan();}},[allowed,engine]);
  function invalidate(){setResult(null);engine.current?.clearGeoreferencedScan();}
  function currentSignals(){return readSignals(JSON.parse(signals));}
  function addReference(){try{
@@ -29,6 +31,7 @@ export default function GpsWifiPanel({engine,gps,allowed,onPreview}:{engine:{cur
   if(!allowed||!gps)throw Error("Mesurez d’abord la position GPS à l’emplacement exact du téléphone.");
   let wifi=null;
   if(consent&&signals.trim()&&anchors.length>=4){const map:RadioMap=readRadioMap({version:"niko-wifi-fingerprint-v1",anchors});wifi=estimateWifi(map,currentSignals());}
+  if(consent&&rtt){const candidate=solveRtt(rtt);if(!wifi||candidate.accuracy<wifi.accuracy)wifi={...candidate,accuracy:Math.max(4,candidate.accuracy)};}
   const out=fusePosition(gps,wifi);setResult(out);setStatus(out.reason);return out;
  }catch(e){setResult(null);setStatus(e instanceof Error?e.message:"Recalage impossible");return null;}}
  function apply(){const out=calculate();if(!out||!confirmed)return;
@@ -43,7 +46,7 @@ export default function GpsWifiPanel({engine,gps,allowed,onPreview}:{engine:{cur
  <details><summary>Créer ou importer les références Wi-Fi ({anchors.length})</summary><div className="reality-dims">{(["lat","lon","accuracy"] as const).map(k=><label key={k}>{k==="lat"?"Latitude":k==="lon"?"Longitude":"Incertitude (m)"}<input type="number" step="any" value={reference[k]} onChange={e=>setReference(v=>({...v,[k]:e.target.value}))}/></label>)}</div>
  <button type="button" disabled={!gps||gps.accuracy>20} onClick={()=>{if(gps)setReference({lat:String(gps.lat),lon:String(gps.lon),accuracy:String(Math.max(1,gps.accuracy))});}}>Utiliser la mesure GPS comme référence</button><button type="button" onClick={addReference}>Ajouter le point Wi-Fi connu</button>
  <label>Importer une carte radio JSON<input type="file" accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f)void importMap(f);e.target.value="";}}/></label>
- <button type="button" disabled={anchors.length<4} onClick={exportMap}>Exporter les références locales</button><button type="button" onClick={()=>{generation.current++;setAnchors([]);setSignals("");invalidate();}}>Effacer les références</button></details></>}
+ <label>Importer les distances RTT du collecteur Android<input type="file" accept=".json,application/json" onChange={async e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;const id=++generation.current;try{if(f.size>64*1024)throw Error("Fichier RTT trop grand");const raw=JSON.parse(await f.text());if(id!==generation.current)return;const pos=solveRtt(raw);setRtt(raw);invalidate();setStatus("RTT : "+pos.matches+" bornes · incertitude indicative "+pos.accuracy.toFixed(1)+" m");}catch(err){if(id===generation.current)setStatus(err instanceof Error?err.message:"RTT invalide");}}}/></label><button type="button" onClick={()=>{generation.current++;setRtt(null);invalidate();}}>Effacer les distances RTT</button><button type="button" disabled={anchors.length<4} onClick={exportMap}>Exporter les références locales</button><button type="button" onClick={()=>{generation.current++;setAnchors([]);setSignals("");invalidate();}}>Effacer les références</button></details></>}
  <button type="button" disabled={!allowed||!gps} onClick={()=>calculate()}>Calculer le recalage</button>
  {result&&<div data-testid="gps-wifi-result"><strong>{result.source}</strong><p>{result.fix.lat.toFixed(7)}°, {result.fix.lon.toFixed(7)}° · incertitude indicative {result.fix.accuracy.toFixed(1)} m</p><small>Le Wi-Fi ne fournit ni cap ni altitude. L’altitude GPS n’est pas améliorée par le Wi-Fi.</small></div>}
  <h4>Orientation du maillage mesuré</h4><small>Utilisez les axes du maillage importé : X à droite, Z vers l’arrière, Y vers le haut. Saisissez les coordonnées locales du téléphone au moment du relevé GPS et le cap vrai de la face avant.</small>
