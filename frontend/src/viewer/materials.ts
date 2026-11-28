@@ -39,7 +39,8 @@ export interface Materials {
 
 export function createMaterials(aniso: number): Materials {
   // Facade: one cell = 3.6m x 3.3m with a framed window; tinted per building by vertex colour.
-  const facade = canvas(256, 256, (g) => {
+  const facade = canvas(512, 512, (g) => {
+    g.scale(2, 2);
     g.fillStyle = "#ffffff";
     g.fillRect(0, 0, 256, 256);
     noise(g, 256, 256, 0.05, 2500);
@@ -58,6 +59,21 @@ export function createMaterials(aniso: number): Materials {
     g.fillRect(74, 112, 108, 5);
     g.fillStyle = "rgba(0,0,0,0.18)";
     g.fillRect(62, 202, 132, 7); // sill shadow
+    // Fine details in logical UV coordinates; unchanged building scale.
+    g.fillStyle = "rgba(255,255,255,.25)";
+    g.fillRect(76, 62, 104, 1.5);
+    g.fillRect(76, 62, 1.5, 130);
+    g.fillStyle = "rgba(15,24,32,.16)";
+    g.fillRect(181, 60, 2, 135);
+    g.fillRect(74, 194, 109, 2);
+    g.fillStyle = "rgba(220,237,251,.10)";
+    g.beginPath(); g.moveTo(76,64); g.lineTo(120,64); g.lineTo(76,111); g.closePath(); g.fill();
+    g.fillStyle = "#d8d1c5";
+    g.fillRect(60, 199, 136, 4);
+    g.fillStyle = "rgba(80,65,48,.09)";
+    for (let y = 16; y < 246; y += 16) {
+      g.fillRect(0,y,60,.5); g.fillRect(196,y,60,.5);
+    }
   });
   const plaster = canvas(128, 128, (g) => {
     g.fillStyle = "#ffffff";
@@ -111,6 +127,15 @@ export function createMaterials(aniso: number): Materials {
   const textures = [facade, plaster, grass, asphalt(true), asphalt(false), gravel, paving, rail].map((c) => tex(c, aniso));
   const [tFacade, tPlaster, tGrass, tMajor, tMinor, tGravel, tPaving, tRail] = textures;
   tGrass.colorSpace = THREE.SRGBColorSpace;
+  // Shared height texture: shallow frame relief and recessed glass, no added geometry.
+  const facadeHeight = tex(canvas(256, 256, (g) => {
+    g.fillStyle = "#888888"; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = "#aaaaaa"; g.fillRect(66, 52, 124, 150);
+    g.fillStyle = "#555555"; g.fillRect(74, 60, 108, 134);
+    g.fillStyle = "#aaaaaa"; g.fillRect(125, 60, 6, 134); g.fillRect(74, 112, 108, 5);
+    g.fillStyle = "#b0b0b0"; g.fillRect(60, 199, 136, 4);
+  }), aniso, false);
+  textures.push(facadeHeight);
   const groundTex = tGrass.clone();
   groundTex.repeat.set(9000, 9000);
   textures.push(groundTex);
@@ -119,7 +144,7 @@ export function createMaterials(aniso: number): Materials {
     new THREE.MeshStandardMaterial({ map, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
   const m: Materials = {
-    walls: new THREE.MeshStandardMaterial({ map: tFacade, vertexColors: true, roughness: 0.88 }),
+    walls: new THREE.MeshStandardMaterial({ map: tFacade, bumpMap: facadeHeight, bumpScale: 0.035, vertexColors: true, roughness: 0.82, metalness: 0 }),
     stone: new THREE.MeshStandardMaterial({ map: tPlaster, vertexColors: true, roughness: 0.9 }),
     roofs: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
     ground: new THREE.MeshStandardMaterial({ map: groundTex, color: "#97a771", roughness: 1 }),

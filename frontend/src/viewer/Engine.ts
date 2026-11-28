@@ -1,5 +1,9 @@
 // Three.js engine: daylight scene, first-person walk + fly controls, streaming world.
 import * as THREE from "three";
+import { nextQuality } from "./adaptiveQuality";
+import { SurveyLayer } from "./SurveyLayer";
+import { StreetLayer } from "./StreetLayer";
+import { WORLD_LOOKS, type WorldLook } from "./worldLook";
 import { createMaterials, type Materials } from "./materials";
 import { TileManager, type TileStatus } from "./TileManager";
 import { lonLatToWorld, makeOrigin, tileKey, worldToLonLat } from "./geo";
@@ -41,6 +45,9 @@ export interface HudState {
   locked: boolean;
   tile: string;
   weatherLabel: string | null;
+  photoSource?: string;
+  surveySource?: string;
+  streetSource?: string;
   isNight: boolean;
 }
 
@@ -67,12 +74,21 @@ export class Engine {
   private camera: THREE.PerspectiveCamera;
   private mats: Materials;
   private tiles: TileManager;
+  private survey: SurveyLayer;
+  private streetMesh: StreetLayer;
   private sun = new THREE.DirectionalLight();
   private hemi = new THREE.HemisphereLight();
   private skyDome: THREE.Mesh;
   private sunSprite: THREE.Sprite;
   private weatherFx: WeatherFx;
   private timeMode: TimeOfDay = "live";
+  private worldLook: WorldLook = "cinema";
+  private lastSky: { preset: SkyPreset; showSun: boolean } | null = null;
+
+  setWorldLook(look: WorldLook) {
+    this.worldLook = look;
+    if (this.lastSky) this.applySkyPreset(this.lastSky.preset, this.lastSky.showSun);
+  }
   private liveWeather: LiveWeather | null = null;
   private weatherZone = "";
   private baseSunI = 2.7;
@@ -104,6 +120,7 @@ export class Engine {
   private fps = 0;
   private quality = 0; // 0 = best … 4 = lightest (adaptive)
   private goodSeconds = 0;
+  private slowSeconds = 0;
   private busy = false;
   private anim: { from: number; to: number; t0: number; dur: number; resolve: () => void } | null = null;
   private drag: { x: number; y: number; moved: number } | null = null;
@@ -180,6 +197,8 @@ export class Engine {
     }
 
     this.tiles = new TileManager(this.scene, this.mats, makeOrigin(start.lat, start.lon), this.renderer.capabilities.getMaxAnisotropy());
+    this.survey = new SurveyLayer(this.scene,(key,hide)=>this.tiles.setSurveyHidden(key,hide));
+    this.streetMesh = new StreetLayer(this.scene);
     this.tiles.onError = (m) => this.cb.onError(m);
     this.overlays = new OverlayLayer(
       this.scene,
@@ -202,6 +221,8 @@ export class Engine {
     this.moveListeners.clear();
     this.overlays.dispose();
     this.weatherFx.dispose();
+    this.streetMesh.dispose();
+    this.survey.dispose();
     this.tiles.dispose();
     this.mats.dispose();
     this.renderer.dispose();
@@ -255,6 +276,12 @@ export class Engine {
       }
     }
   }
+
+  setStreetMesh(enabled:boolean) { this.streetMesh.setEnabled(enabled); this.publish(true); }
+
+  setSurvey(enabled:boolean) { this.survey.setEnabled(enabled); this.publish(true); }
+
+  setPhotoTerrain(enabled:boolean) { this.tiles.setPhotoTerrain(enabled); this.publish(true); }
 
   setVirtualKey(code: string, down: boolean) {
     if (down) this.keys.add(code);
@@ -389,6 +416,12 @@ export class Engine {
   }
 
   private applySkyPreset(c: SkyPreset, showSun = c.elev > -2) {
+    this.lastSky = { preset: c, showSun };
+    const grade = WORLD_LOOKS[this.worldLook];
+    // Grade scene light only, not the HUD or textures; preserve weather and sun direction.
+    const tint = (hex: string) => "#" + new THREE.Color(hex).lerp(new THREE.Color(grade.tint), grade.tintMix).getHexString();
+    c = { ...c, exposure: c.exposure * grade.exposure, sunI: c.sunI * grade.sun,
+      hemiI: c.hemiI * grade.ambient, sky: tint(c.sky), top: tint(c.top), horizon: tint(c.horizon) };
     const el = THREE.MathUtils.degToRad(Math.max(2, c.elev)), az = THREE.MathUtils.degToRad(c.az);
     // az measured from north, clockwise; north = -z, east = +x
     this.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
@@ -679,6 +712,8 @@ export class Engine {
     if (now - this.lastStream > 200) {
       this.lastStream = now;
       this.tiles.update(p, this.vel, this.agl, this.yaw, this.mode === "fly");
+      const st=this.tiles.tileAt(p.x,p.z);this.survey.update(st.tx,st.ty,this.tiles.origin);
+      this.streetMesh.update(this.tiles.origin,p.x,p.z);
       if (this.timeMode === "live") {
         const ll = worldToLonLat(this.tiles.origin, p.x, p.z);
         const zKey = `${ll.lat.toFixed(1)},${ll.lon.toFixed(1)}`;
@@ -721,15 +756,12 @@ export class Engine {
 
   /** Keep motion fluid on any device: trade resolution and shadows for frame rate. */
   private adaptQuality() {
-    if (this.fps < 24 && this.quality < 4) {
-      this.quality++;
-      this.goodSeconds = 0;
-    } else if (this.fps > 55 && this.quality > 0) {
-      if (++this.goodSeconds >= 4) {
-        this.quality--;
-        this.goodSeconds = 0;
-      } else return;
-    } else return;
+    const q = nextQuality({ level: this.quality, slow: this.slowSeconds, fast: this.goodSeconds },
+      this.fps, !this.busy && !document.hidden);
+    this.goodSeconds = q.fast;
+    this.slowSeconds = q.slow;
+    if (q.level === this.quality) return;
+    this.quality = q.level;
     const dpr = Math.min(window.devicePixelRatio, 1.5);
     const ratio = [dpr, Math.min(dpr, 1), Math.min(dpr, 1), 0.75, 0.5][this.quality];
     this.renderer.setPixelRatio(ratio);
@@ -762,6 +794,9 @@ export class Engine {
       fps: this.fps,
       locked: document.pointerLockElement === this.renderer.domElement,
       tile: tileKey(tx, ty),
+      photoSource: this.tiles.photoStatus(p.x,p.z),
+      surveySource: this.survey.getStatus(),
+      streetSource: this.streetMesh.getStatus(),
       weatherLabel: this.timeMode === "live" ? (this.liveWeather?.label ?? null) : null,
       isNight: this.nightStrength > 0.35,
     });

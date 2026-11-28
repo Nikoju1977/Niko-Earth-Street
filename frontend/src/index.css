@@ -146,3 +146,88 @@
     @apply font-sans;
     }
 }
+
+/* RAUS World Edition: CSS only, no extra runtime dependencies. */
+.raus-world { --raus-panel: rgba(10,19,24,.92); --raus-edge: rgba(202,224,220,.25); --raus-mint: #8af0ca; }
+.raus-world [data-testid="world-header"] { top: max(12px,env(safe-area-inset-top)); left: max(12px,env(safe-area-inset-left)); right: max(12px,env(safe-area-inset-right)); z-index: 25; }
+.raus-world [data-testid="world-header"] > div:first-child { max-width: 390px; }
+.raus-world [data-testid="address-search"] form, .raus-world [data-testid="slider-time-of-day"], .raus-world [role="group"][aria-label="Mode de déplacement"], .raus-world [data-testid="btn-controls-help"], .raus-world [data-testid="hud-telemetry"] { background:var(--raus-panel); border-color:var(--raus-edge); box-shadow:0 6px 24px #0005; backdrop-filter:none; }
+.raus-world [data-testid="address-search"] form { min-height:48px; }
+.raus-world [data-testid="address-search"] input { font-size:16px; }
+.raus-world [data-testid="search-results"] { max-height:min(45dvh,320px); }
+.raus-world [data-testid="world-header"] button[aria-pressed="true"] { background:var(--raus-mint); color:#102820; }
+.raus-world [data-testid="world-header"] button { min-height:36px; }
+.raus-world [data-testid="hud-attribution"] { background:rgba(5,12,16,.82); color:#d5e0e0; padding:5px 8px; border-radius:6px; font-size:10px; }
+.raus-world [data-testid="gps-info-box"] { background:var(--raus-panel); color:#f0f8f6; border-color:var(--raus-edge); backdrop-filter:none; }
+.raus-world [data-testid="gps-info-box"] p { color:#e4eeea; }
+.raus-world [data-testid="world-minimap"] { border:2px solid #e4eee6; box-shadow:0 4px 20px #0006; }
+.raus-world .world-focus { position:absolute; z-index:26; right:max(14px,env(safe-area-inset-right)); bottom:max(14px,env(safe-area-inset-bottom)); background:var(--raus-panel); color:#f1faf6; border:1px solid var(--raus-edge); border-radius:12px; min-height:44px; padding:10px 15px; font-weight:600; font-size:12px; }
+.raus-world .world-status { position:absolute; z-index:21; right:max(14px,env(safe-area-inset-right)); bottom:70px; color:#f1faf6; background:var(--raus-panel); border:1px solid var(--raus-edge); border-radius:12px; padding:10px 14px; display:flex; gap:16px; pointer-events:none; font-variant-numeric:tabular-nums; }
+.raus-world .world-status span { display:block; font-size:10px; color:#aabfbb; }
+.raus-world .world-status strong { font-size:19px; font-weight:600; }
+.raus-world [data-testid="touch-pad"] { touch-action:none; }
+.raus-world [data-testid^="touch-"]:not([data-testid="touch-pad"]) { touch-action:none; min-width:48px; min-height:48px; background:#0a131de0; border-color:#c5d9d65c; backdrop-filter:none; }
+.raus-world [data-testid^="touch-"][aria-pressed="true"] { background:#7ce6bd; color:#102820; }
+.raus-world button:focus-visible, .raus-world a:focus-visible { outline:2px solid #8af0ca; outline-offset:3px; }
+.raus-world[data-immersive="true"] [data-testid="world-header"] > div:first-child,
+.raus-world[data-immersive="true"] [data-testid="world-header"] > div:last-child > div,
+.raus-world[data-immersive="true"] [data-testid="gps-info-box"],
+.raus-world[data-immersive="true"] [data-testid="world-minimap"],
+.raus-world[data-immersive="true"] [data-testid="hud-crosshair"],
+.raus-world[data-immersive="true"] [data-testid="hud-telemetry"],
+.raus-world[data-immersive="true"] [data-testid="world-radar"],
+.raus-world[data-immersive="true"] [data-testid="hud-lock-hint"],
+.raus-world[data-immersive="true"] .world-status { display:none !important; }
+/* Attribution and escape from cinema mode remain available. */
+.raus-world[data-immersive="true"] [data-testid="world-header"] { pointer-events:none; align-items:flex-end; }
+.raus-world[data-immersive="true"] [data-testid="hud-attribution"] { pointer-events:auto; }
+@media (max-width: 1023px), (pointer:coarse) {
+ .raus-world [data-testid="world-header"] { gap:8px; }
+ .raus-world [data-testid="world-header"] > div:last-child { align-items:flex-start; gap:5px; }
+ .raus-world [data-testid="world-header"] > div:last-child > div { justify-content:flex-start; }
+ .raus-world [data-testid="world-header"] button { min-height:44px; }
+ .raus-world [data-testid="world-minimap"] { width:104px; height:104px; left:auto; right:max(12px,env(safe-area-inset-right)); bottom:68px; }
+ .raus-world [data-testid="world-minimap"] canvas { max-width:100%; max-height:100%; }
+ .raus-world [data-testid="gps-info-box"] { left:auto; right:12px; bottom:180px; max-width: min(45vw,220px); }
+ .raus-world .world-status { bottom: max(14px,env(safe-area-inset-bottom)); left:50%; right:auto; transform:translateX(-50%); padding:6px 10px; gap:8px; display:none; }
+ .raus-world [data-testid="hud-telemetry"] { position:absolute; bottom:125px; left:0; max-height:35dvh; overflow:auto; }
+ .raus-world [data-testid="world-radar"] { display:none; }
+ .raus-world [data-testid="world-header"] [data-testid="slider-time-of-day"] button { padding:7px; }
+}
+@media (max-height: 480px) {
+ .raus-world [data-testid="gps-info-box"] { display:none; }
+ .raus-world [data-testid="world-header"] { flex-direction:row; align-items:flex-start; }
+ .raus-world [data-testid="world-header"] > div:first-child { max-width: min(43vw,360px); }
+ .raus-world [data-testid="world-header"] > div:last-child { align-items:flex-end; }
+ .raus-world [data-testid="world-header"] > div:last-child > div { justify-content:flex-end; }
+ .raus-world [data-testid="world-header"] button { min-height:36px; }
+ .raus-world [data-testid="splash-screen"] > div:last-child { overflow:auto; align-items:flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .raus-world *, .raus-world *::before, .raus-world *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+@media (min-width:1024px) and (pointer:fine) { .raus-world [data-testid="world-radar"] { bottom:140px; } }
+
+/* RAUS / original open-world design language. No GTA brand or assets. */
+.raus-world { --raus-panel:rgba(12,18,24,.94); --raus-edge:rgba(226,223,214,.23); --raus-mint:#f3ad8b; --raus-ink:#f7f3eb; --raus-gold:#ffc49c; --raus-sea:#94d9d1; }
+.raus-world[data-testid="france-3d-explorer-container"] { color:var(--raus-ink); }
+.raus-world [data-testid="world-header"] > div:first-child > div:first-child { padding:9px 12px; border:1px solid var(--raus-edge); background:var(--raus-panel); border-radius:9px; }
+.raus-world [data-testid="world-header"] [data-testid="hud-current-place"] { color:#eee0cf; font-size:12px; }
+.raus-world [data-testid="address-search"] button[type="submit"] { background:var(--raus-gold);color:#251711; }
+.raus-world [data-testid="world-header"] button[aria-pressed="true"] { background:var(--raus-gold);color:#251711; }
+.raus-world .world-focus { border-radius:8px; letter-spacing:.04em; }
+.raus-world .world-status { border-radius:8px; border-left:3px solid var(--raus-gold); }
+.raus-world .world-status strong { font-family:var(--font-heading),sans-serif; font-size:24px; }
+.raus-world [data-testid="world-minimap"] { border:2px solid #e6e3d8; box-shadow:0 6px 24px #0009; }
+.raus-world .aaa-actions { display:flex; flex-wrap:wrap; align-items:center; gap:5px; background:var(--raus-panel); border:1px solid var(--raus-edge); padding:4px; border-radius:8px; max-width:100%; }
+.raus-world .aaa-actions button, .raus-world .aaa-actions select { min-height:40px; background:#141e25; color:var(--raus-ink); border:1px solid #ffffff20; border-radius:5px; padding:6px 9px; font-size:12px; }
+.raus-world .aaa-actions select { max-width:140px; }
+.raus-world .aaa-route { position:absolute; z-index:23; left:max(14px,env(safe-area-inset-left)); top:154px; width:min(340px,calc(100vw - 28px)); pointer-events:auto; background:var(--raus-panel); border:1px solid var(--raus-edge); border-left:3px solid var(--raus-sea); border-radius:8px; padding:12px; color:var(--raus-ink); box-shadow:0 6px 20px #0006; }
+.raus-world .aaa-route strong { display:block; font-size:15px; overflow-wrap:anywhere; }
+.raus-world .aaa-route p { font-size:12px; margin:4px 0; color:#d5dfdf; }
+.raus-world .aaa-route button { min-height:44px; margin-top:4px; padding:6px 12px; border:1px solid var(--raus-edge); border-radius:6px; }
+.raus-world[data-immersive="true"] .aaa-route { display:none; }
+.raus-world [data-testid="splash-screen"] [data-testid="address-search"] { max-width:460px;margin:auto; }
+.raus-world [data-testid="splash-screen"] .world-tagline { font-family:var(--font-heading),sans-serif;font-weight:650;font-size:clamp(24px,5vw,46px);letter-spacing:-.045em;line-height:1.05;color:#fff4e8;margin:14px 0 0; }
+@media (max-width:1023px),(pointer:coarse) { .raus-world .aaa-actions button,.raus-world .aaa-actions select { min-height:44px; } .raus-world .aaa-route { top:auto;bottom:calc(132px + env(safe-area-inset-bottom)); width:min(230px,calc(100vw - 130px));padding:8px; } }
+@media (max-height:480px) { .raus-world .aaa-route { top:auto;bottom:118px;left:auto;right:12px;max-width:230px; } .raus-world .aaa-route p { margin:2px 0; } .raus-world .aaa-actions button,.raus-world .aaa-actions select { min-height:36px; } }
+
+.raus-world[data-immersive="true"] .aaa-actions { display:none !important; }

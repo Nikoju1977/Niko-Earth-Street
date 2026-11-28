@@ -8,6 +8,8 @@ import type { Origin } from "./geo";
 import { tileKey, worldToGlobal } from "./geo";
 import { createGroundFacade, type Materials } from "./materials";
 import { sampleGrid } from "./terrain";
+import { inPilot, loadOrtho } from "./ignOrtho";
+import { globalToLonLat } from "./geo";
 
 export type TileStatus = "none" | "queued" | "anticipated" | "loading" | "ready" | "error";
 
@@ -87,6 +89,7 @@ function geometry(m: MeshArrays, withUv = true) {
   g.setAttribute("normal", new THREE.BufferAttribute(m.nor, 3));
   if (withUv) g.setAttribute("uv", new THREE.BufferAttribute(m.uv, 2));
   g.setAttribute("color", new THREE.BufferAttribute(m.col, 3));
+  if (m.index) g.setIndex(new THREE.BufferAttribute(m.index, 1));
   g.computeBoundingSphere();
   return g;
 }
@@ -99,6 +102,51 @@ export class TileManager {
   private scene: THREE.Scene;
   private mats: Materials;
   private inflight = 0;
+  private photoEnabled = false;
+  private hiddenSurveyKey: string | null = null;
+  setSurveyHidden(key:string,hide:boolean) {
+    if(hide){this.hiddenSurveyKey=key;}else if(this.hiddenSurveyKey===key){this.hiddenSurveyKey=null;}
+    const group=this.tiles.get(key)?.group;if(group)group.visible=!hide;
+  }
+  private photoJob: {entry:Entry; group:THREE.Group; ctrl:AbortController} | null = null;
+  private photoMaps = new Map<Entry,{material:THREE.MeshStandardMaterial; original:THREE.Texture|null; photo:THREE.Texture; color:THREE.Color}>();
+  private photoRetry = new Map<Entry,number>();
+  setPhotoTerrain(enabled:boolean) {
+    this.photoEnabled=enabled;
+    if(!enabled) {this.photoJob?.ctrl.abort();for(const e of [...this.photoMaps.keys()])this.restorePhoto(e);this.photoRetry.clear();}
+  }
+  photoStatus(x:number,z:number) {
+    const {tx,ty}=this.tileAt(x,z), e=this.tiles.get(tileKey(tx,ty));
+    if(!this.photoEnabled) return "Synthétique";
+    if(!inPilot(this.origin.lat,this.origin.lon) || !inPilot(globalToLonLat(tx+.5,ty+.5).lat,globalToLonLat(tx+.5,ty+.5).lon)) return "Hors zone pilote";
+    if(e && this.photoMaps.has(e)) return "Orthophoto IGN";
+    if(e && (this.photoRetry.get(e)??0)>performance.now()) return "Synthétique (IGN indisponible)";
+    return "Synthétique (chargement)";
+  }
+  private restorePhoto(e:Entry) {
+    const p=this.photoMaps.get(e); if(!p)return;
+    p.material.map=p.original;p.material.color.copy(p.color);p.material.needsUpdate=true;p.photo.dispose();
+    this.photoMaps.delete(e);
+  }
+  private updatePhoto(tx:number,ty:number) {
+    if(!this.photoEnabled)return;
+    const ll=globalToLonLat(tx+.5,ty+.5);
+    const e=this.tiles.get(tileKey(tx,ty));
+    if(!inPilot(this.origin.lat,this.origin.lon)||!inPilot(ll.lat,ll.lon)) {this.photoJob?.ctrl.abort();for(const old of [...this.photoMaps.keys()])this.restorePhoto(old);return;}
+    if(this.photoJob){if(this.photoJob.entry!==e||this.photoJob.group!==e?.group)this.photoJob.ctrl.abort();return;}
+    if(!e||!e.group||e.status!=="ready"||this.photoMaps.has(e)||(this.photoRetry.get(e)??0)>performance.now())return;
+    const mesh=e.group.getObjectByName("terrain") as THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>|undefined;
+    if(!mesh)return;
+    const job={entry:e,group:e.group,ctrl:new AbortController()};this.photoJob=job;
+    void loadOrtho(e.x,e.y,job.ctrl.signal).then(canvas=>{
+      if(job.ctrl.signal.aborted||!this.photoEnabled||e.group!==job.group)return;
+      // 4 resident phototextures max; preserve the procedural texture for instant fallback.
+      while(this.photoMaps.size>=4){const old=this.photoMaps.keys().next().value;if(!old)break;this.restorePhoto(old);}
+      const p=new THREE.CanvasTexture(canvas);p.flipY=false;p.colorSpace=THREE.SRGBColorSpace;p.anisotropy=Math.min(this.aniso,8);p.needsUpdate=true;
+      const m=mesh.material;this.photoMaps.set(e,{material:m,original:m.map,photo:p,color:m.color.clone()});m.map=p;m.color.set(0xffffff);m.needsUpdate=true;
+      this.photoRetry.delete(e);
+    }).catch(()=>{if(!job.ctrl.signal.aborted&&e.group===job.group)this.photoRetry.set(e,performance.now()+60000);}).finally(()=>{if(this.photoJob===job)this.photoJob=null;});
+  }
   private waiters = new Map<string, Array<() => void>>();
   private aniso = 8;
   private hideTrees = false;
@@ -187,6 +235,7 @@ export class TileManager {
   }
 
   reset(origin: Origin) {
+    this.hiddenSurveyKey = null;
     for (const e of this.tiles.values()) this.unload(e);
     this.tiles.clear();
     this.inflight = 0;
@@ -203,6 +252,7 @@ export class TileManager {
   update(pos: THREE.Vector3, vel: THREE.Vector3, altitude: number, yaw = 0, fly = false) {
     const now = performance.now();
     const { tx, ty } = this.tileAt(pos.x, pos.z);
+    this.updatePhoto(tx,ty);
     // Le mode survol démarre à 45 m : se fier à altitude > 160 bloquait le rayon à 1 tuile (~1,6 km).
     // En survol (ou en altitude), on porte à 4 tuiles devant (~6,5 km), 2 sur les côtés,
     // tout en gardant TOUJOURS les 9 tuiles immédiates (ring <= 1) intactes autour de soi.
@@ -456,6 +506,7 @@ export class TileManager {
       minx: (e.x - o.gx0) * o.mpt, minz: (e.y - o.gy0) * o.mpt,
       maxx: (e.x + 1 - o.gx0) * o.mpt, maxz: (e.y + 1 - o.gy0) * o.mpt,
     };
+    g.visible = this.hiddenSurveyKey !== e.key;
     e.group = g;
     e.build = b;
     this.stitchEdges(e);
@@ -510,6 +561,8 @@ export class TileManager {
   }
 
   private unload(e: Entry) {
+    if(this.photoJob?.entry===e)this.photoJob.ctrl.abort();
+    this.restorePhoto(e);this.photoRetry.delete(e);
     if (!e.group) return;
     this.scene.remove(e.group);
     e.group.traverse((o) => {

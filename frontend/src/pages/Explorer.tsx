@@ -16,6 +16,8 @@ import TownSign from "@/components/hud/TownSign";
 import { Engine, type HudState, type Mode, type TeleportPhase, type TimeOfDay } from "@/viewer";
 import type { GeoResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { WORLD_LOOKS, type WorldLook } from "@/viewer/worldLook";
+import { fetchWorldRoute } from "@/viewer/worldRoute";
 
 export default function Explorer() {
   const mount = useRef<HTMLDivElement>(null);
@@ -25,6 +27,21 @@ export default function Explorer() {
   const [mode, setModeState] = useState<Mode>("walk");
   const [time, setTime] = useState<TimeOfDay>("live");
   const [help, setHelp] = useState(false);
+  const [immersive, setImmersive] = useState(false);
+  const [look, setLook] = useState<WorldLook>("cinema");
+  const [photo, setPhoto] = useState(false);
+  const [survey,setSurvey] = useState(false);
+  const [streetMesh,setStreetMesh] = useState(false);
+  const [routeMode, setRouteMode] = useState(false);
+  const [route, setRoute] = useState<{label:string; distance?:number; duration?:number; error?:string} | null>(null);
+  const routeRequest = useRef<AbortController | null>(null);
+  const routeHandle = useRef<{remove:()=>void} | null>(null);
+  const clearRoute = useCallback(() => {
+    routeRequest.current?.abort(); routeRequest.current = null;
+    routeHandle.current?.remove(); routeHandle.current = null;
+    setRoute(null);
+  }, []);
+  useEffect(() => () => { routeRequest.current?.abort(); routeHandle.current?.remove(); }, []);
   const [panneaux, setPanneaux] = useState({ position: false, anticipation: false });
   const [plan, setPlan] = useState(true);
   const [locked, setLocked] = useState(false);
@@ -100,7 +117,24 @@ export default function Explorer() {
     }
   }, []);
 
-  const onSearch = (r: GeoResult) => goTo(r.lat, r.lon, r.label);
+  const onSearch = (r: GeoResult) => {
+    const active = engine.current;
+    if (!routeMode || !hud || !active) { clearRoute(); goTo(r.lat, r.lon, r.label); return; }
+    clearRoute();
+    const ctrl = new AbortController(); routeRequest.current = ctrl;
+    setRoute({label:r.label});
+    void fetchWorldRoute({lat:hud.lat,lon:hud.lon},r,ctrl.signal).then(result => {
+      if (ctrl.signal.aborted || routeRequest.current !== ctrl || engine.current !== active) return;
+      // Bound the overlay cost. Longer or denser routes still report their full distance.
+      const points = result.geometry.coordinates;
+      const stride = Math.max(1, Math.ceil(points.length / 3000));
+      const preview = points.filter((_, i) => i % stride === 0 || i === points.length - 1);
+      routeHandle.current = active.addTrack({type:"LineString",coordinates:preview},{color:"#94d9d1",elevationOffset:0.6});
+      setRoute({label:r.label,distance:result.distance,duration:result.duration});
+    }).catch((err:unknown) => {
+      if (!ctrl.signal.aborted && routeRequest.current === ctrl) setRoute({label:r.label,error:err instanceof Error ? err.message : "Calcul indisponible"});
+    });
+  };
   const onMode = (m: Mode) => {
     engine.current?.setMode(m);
     setModeState(m);
@@ -111,10 +145,10 @@ export default function Explorer() {
   };
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-testid="france-3d-explorer-container">
+    <div className="raus-world fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-immersive={immersive} data-testid="france-3d-explorer-container">
       <div ref={mount} className="absolute inset-0" />
       {plan && hud && (
-        <div
+        <div data-testid="world-minimap"
           className={cn(
             "pointer-events-auto absolute bottom-4 left-4 z-20 size-[160px] overflow-hidden rounded-full border-2 shadow-2xl ring-1 transition-colors",
             hud.isNight ? "border-cyan-400/40 bg-slate-950 ring-cyan-500/20" : "border-white/75 bg-slate-200 ring-black/20",
@@ -149,8 +183,8 @@ export default function Explorer() {
           </p>
         </div>
       )}
-      <SceneLabels engine={engine} />
-      <TownSign engine={engine} mode={mode} />
+      {!immersive && <SceneLabels engine={engine} />}
+      {!immersive && <TownSign engine={engine} mode={mode} />}
 
       {/* Crosshair */}
       {!splash && (
@@ -161,7 +195,7 @@ export default function Explorer() {
 
       {/* HUD */}
       <div className={cn("pointer-events-none absolute inset-0 transition-opacity duration-500", splash ? "opacity-0" : "opacity-100")}>
-        <header className="pointer-events-auto absolute top-4 right-4 left-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <header data-testid="world-header" className="pointer-events-auto absolute top-4 right-4 left-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex w-full max-w-[460px] flex-col gap-2.5">
             <div className="flex items-center gap-2.5">
               <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-signal/15 ring-1 ring-signal/40">
@@ -176,10 +210,24 @@ export default function Explorer() {
           </div>
           <div className="flex flex-col items-end gap-2">
           <ControlsBar mode={mode} onMode={onMode} time={time} onTime={onTime} weatherLabel={hud?.weatherLabel} onHelp={() => setHelp(true)} />
+          <div className="aaa-actions" aria-label="Rendu et navigation">
+            <button type="button" aria-pressed={streetMesh} onClick={()=>{const v=!streetMesh;setStreetMesh(v);engine.current?.setStreetMesh(v);}} data-testid="street-preview-toggle">{streetMesh?"Quitter aperçu":"Aperçu façades 3D"}</button>
+            {streetMesh && <span role="status" className="text-xs text-white">{hud?.streetSource ?? "Recherche"} · Superposition de contrôle</span>}
+            <button type="button" aria-pressed={survey} onClick={()=>{const v=!survey;setSurvey(v);engine.current?.setSurvey(v);}} data-testid="survey-toggle">{survey?"Quitter relevé 3D":"Relevé 3D"}</button>
+            {survey && <span role="status" className="text-xs text-white" data-testid="survey-status">{hud?.surveySource ?? "Recherche"} · Collisions RAUS indicatives</span>}
+            <button type="button" aria-pressed={photo} onClick={()=>{const v=!photo;setPhoto(v);engine.current?.setPhotoTerrain(v);}} data-testid="ign-photo-toggle">{photo?"IGN : activé":"Photos IGN (pilote)"}</button>
+            <span role="status" className="text-xs text-white" data-testid="ign-photo-source">{hud?.photoSource ?? "Synthétique"}</span>
+            <select aria-label="Profil graphique" value={look} onChange={(ev) => {const v = ev.target.value as WorldLook; setLook(v); engine.current?.setWorldLook(v);}}>
+              {Object.entries(WORLD_LOOKS).map(([id, profile]) => <option value={id} key={id}>{profile.label}</option>)}
+            </select>
+            <button type="button" aria-pressed={routeMode} disabled={!hud} onClick={() => {setRouteMode(v=>!v);clearRoute();}}>{routeMode ? "Destination GPS" : "Tracer un trajet"}</button>
+          </div>
           <p
             className="pointer-events-auto max-w-[440px] text-right font-mono text-[9px] leading-tight text-slate-400/70 [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
             data-testid="hud-attribution"
           >
+            <a href="https://www.lechasseur.art" target="_blank" rel="noopener noreferrer" className="hover:underline">RAUS · lechasseur.art</a>{" · "}
+            <a href="https://cartes.gouv.fr/" target="_blank" rel="noopener noreferrer" className="hover:underline">© IGN · BD ORTHO</a>{" · "}
             <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer" className="hover:text-slate-200 hover:underline">OpenFreeMap</a>
             {" · "}
             <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer" className="hover:text-slate-200 hover:underline">© OpenMapTiles</a>
@@ -199,7 +247,7 @@ export default function Explorer() {
             </div>
           )}
         </div>
-        <div className="pointer-events-auto absolute right-4 bottom-4 flex flex-col items-end gap-3">
+        <div data-testid="world-radar" className="pointer-events-auto absolute right-4 bottom-4 flex flex-col items-end gap-3">
           {panneaux.anticipation && (
             <div className="hidden sm:block">
               <PrefetchRadar hud={hud} />
@@ -225,6 +273,22 @@ export default function Explorer() {
         )}
       </div>
 
+      {!splash && <>
+        <button type="button" className="world-focus" data-testid="world-focus" aria-pressed={immersive}
+          onClick={() => setImmersive(v => !v)}>{immersive ? "Afficher le HUD" : "Mode cinéma"}</button>
+        {hud && <div className="world-status" aria-label="Télémétrie de déplacement">
+          <div><span>VITESSE</span><strong>{Math.round(hud.speedKmh)}</strong> km/h</div>
+          <div><span>CAP</span><strong>{Math.round(hud.heading)}°</strong></div>
+          <div><span>HAUTEUR</span><strong>{Math.round(hud.altitude)}</strong> m</div>
+        </div>}
+      </>}
+
+      {!splash && !immersive && (routeMode || route) && <aside className="aaa-route" aria-live="polite" data-testid="world-route">
+        <strong>{route?.label ?? "Itinéraire routier"}</strong>
+        <p>{!route ? "Rechercher une destination pour calculer un trajet, sans téléportation." : route.error ?? (route.distance === undefined ? "Calcul en cours…" : `${(route.distance / 1000).toFixed(1)} km · ${Math.round((route.duration ?? 0) / 60)} min estimées`)}</p>
+        <p>OSRM / OpenStreetMap · tracé indicatif, pas de guidage vocal.</p>
+        <button type="button" onClick={() => {clearRoute();setRouteMode(false);}}>Fermer</button>
+      </aside>}
       {/* Travel overlay */}
       <AnimatePresence>
         {travel && travel.phase !== "arriving" && !splash && (
@@ -307,11 +371,13 @@ export default function Explorer() {
                 <p className="mt-4 font-heading text-sm tracking-[0.2em] text-emerald-200/80 uppercase">
                   Réseau Actif d'Utilité Sociale
                 </p>
+                <p className="world-tagline">Le monde, à votre échelle.</p>
                 <p className="mt-2 text-sm text-slate-400">
                   Monde 3D en temps réel · OpenStreetMap · Relief · Météo live
                 </p>
                 <div className="mt-8 text-left">
                   <SearchBar onGo={onSearch} autoFocus />
+                  <button type="button" className="mt-3 rounded-xl border border-white/30 bg-slate-950/80 px-4 py-3 text-white" onClick={()=>goTo(47.559508,-1.401836,"La Meilleraye-de-Bretagne")}>Explorer la zone pilote</button>
                 </div>
                 <p className="mt-4 font-mono text-[11px] text-slate-500">
                   Saisissez une adresse, une ville ou un lieu partout dans le monde pour démarrer.

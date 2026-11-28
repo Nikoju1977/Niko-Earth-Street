@@ -6,6 +6,7 @@ import { sampleGrid } from "./terrain";
 import type { BuildRequest, MeshArrays, RoadMat, TileBuild, WorkerReply, WorldPlace, WorldPoi } from "./buildTypes";
 import { ROAD_MATS } from "./buildTypes";
 import { TILE_Z } from "./geo";
+import { compactMesh } from "./compactMesh";
 
 const ctx = self as unknown as Worker;
 
@@ -1182,7 +1183,10 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
 
 function transferables(b: TileBuild): Transferable[] {
   const list: ArrayBufferLike[] = [];
-  const add = (m: MeshArrays) => list.push(m.pos.buffer, m.nor.buffer, m.uv.buffer, m.col.buffer);
+  const add = (m: MeshArrays) => {
+    list.push(m.pos.buffer, m.nor.buffer, m.uv.buffer, m.col.buffer);
+    if (m.index) list.push(m.index.buffer);
+  };
   [b.walls, b.terrain, b.stationSigns, ...b.groundWalls.map((g) => g.arrays), b.plainWalls, b.roofs, ...ROAD_MATS.map((m) => b.roads[m])].forEach(add);
   list.push(b.heights.buffer, b.monuments.buffer, b.trees.buffer, b.fpCoords.buffer, b.fpStarts.buffer, b.fpBoxes.buffer, b.nameSegs.buffer, b.spawnPts.buffer);
   const out = list as unknown as Transferable[];
@@ -1197,6 +1201,13 @@ ctx.onmessage = async (e: MessageEvent<BuildRequest>) => {
   try {
     const [data, ter] = await Promise.all([getTile(req.key, req.x, req.y, req.lod ?? "detail"), getTerrain(req.key, req.x, req.y)]);
     const b = build(req, data, ter);
+    // Leave terrain unindexed: RAUS stitches its borders using original vertex order.
+    b.walls = compactMesh(b.walls);
+    b.plainWalls = compactMesh(b.plainWalls);
+    b.roofs = compactMesh(b.roofs);
+    b.stationSigns = compactMesh(b.stationSigns);
+    for (const g of b.groundWalls) g.arrays = compactMesh(g.arrays);
+    for (const m of ROAD_MATS) b.roads[m] = compactMesh(b.roads[m]);
     const reply: WorkerReply = { type: "built", build: b };
     ctx.postMessage(reply, transferables(b));
   } catch (err) {

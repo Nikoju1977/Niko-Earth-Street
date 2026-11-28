@@ -56,12 +56,12 @@ export default function SearchBar({ onGo, autoFocus = false }: { onGo: (r: GeoRe
           onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)); }
+            if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.max(0, Math.min(a + 1, results.length - 1))); }
             if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
             if (e.key === "Escape") (e.target as HTMLInputElement).blur();
           }}
           autoFocus={autoFocus}
-          placeholder="Rechercher une adresse, ville, lieu dans le monde…"
+          placeholder="Une adresse, une ville, un lieu…"
           aria-label="Rechercher une adresse dans le monde"
           className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
         />

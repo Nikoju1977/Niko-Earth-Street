@@ -4,6 +4,7 @@ export interface MeshArrays {
   nor: Float32Array;
   uv: Float32Array;
   col: Float32Array;
+  index?: Uint16Array | Uint32Array;
 }
 
 export type RoadMat = "major" | "minor" | "gravel" | "paving" | "rail";
