@@ -1,6 +1,6 @@
 // Three.js engine: daylight scene, first-person walk + fly controls, streaming world.
 import * as THREE from "three";
-import { stick, damping, renderBudget, type GraphicsMode } from "./motion";
+import { stick, damping, renderBudget, visualBudget, type GraphicsMode } from "./motion";
 import { driveCar, initialDrive } from "./car";
 import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
@@ -925,7 +925,8 @@ export class Engine {
     // Sky, sun and shadow frustum follow the camera
     this.atmosphere.mesh.position.copy(p);
     this.sunSprite.position.copy(p).addScaledVector(this.sunDir, 6000);
-    const snap = .5;
+    const shadowExtent=this.agl>35?120:this.mode==="walk"?visualBudget(this.graphicsMode,this.quality,this.coarse).shadowExtent:48;
+    const snap=2*shadowExtent/Math.max(1,this.sun.shadow.mapSize.x);
     const cx = Math.round(p.x / snap) * snap, cz = Math.round(p.z / snap) * snap;
     const reach = THREE.MathUtils.clamp(this.agl * 1.2, 0, 400);
     // Le plan de fond doit rester SOUS le point le plus bas de toutes les tuiles chargées :
@@ -933,7 +934,6 @@ export class Engine {
     // la vallée derrière soi (et cache tout ce qui est en contrebas quand on fait demi-tour).
     const floor = this.tiles.minHeight();
     this.groundPlane.position.y = (floor !== null ? Math.min(floor, this.ground) : this.ground) - 40;
-    const shadowExtent=this.agl>35?120:48;
     if(this.sun.shadow.camera.right!==shadowExtent){const sc=this.sun.shadow.camera;sc.left=-shadowExtent;sc.right=shadowExtent;sc.top=shadowExtent;sc.bottom=-shadowExtent;sc.updateProjectionMatrix();}
     const fx = cx - Math.sin(this.yaw) * Math.min(60, reach * 0.3 + (this.agl>35?40:18));
     const fz = cz - Math.cos(this.yaw) * Math.min(60, reach * 0.3 + (this.agl>35?40:18));
@@ -1074,6 +1074,7 @@ export class Engine {
     const budget=renderBudget(w,h,window.devicePixelRatio,this.graphicsMode,this.quality,this.coarse);
     this.renderer.setPixelRatio(budget.ratio);this.renderer.setSize(w,h);
     this.sun.castShadow=budget.shadow;
+    this.tiles?.setVisualBudget(this.graphicsMode,this.quality);
   }
 
   private publish(force: boolean) {
