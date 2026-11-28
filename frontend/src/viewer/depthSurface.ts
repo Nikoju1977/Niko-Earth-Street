@@ -1,4 +1,5 @@
 import type {Point} from "./depthCloud";
+import {SurfaceCoverage} from "./surfaceCoverage.ts";
 import type {HomeModel} from "./homeModel";
 import type {LocalMesh} from "./localMesh";
 type Cell={p:Point;n:number;last:number};
@@ -15,6 +16,8 @@ export class DepthSurface{
  private maxFaces:number;
  private frameId=0;
  private measuredDepth=false;
+ private coverage=new SurfaceCoverage();
+ get overlapRejected(){return this.coverage.rejected;}
  constructor(spacing=.04,maxVertices=30000,maxFaces=60000){if(!Number.isFinite(spacing)||spacing<=0||!Number.isInteger(maxVertices)||maxVertices<3||maxVertices>60000||!Number.isInteger(maxFaces)||maxFaces<1||maxFaces>120000)throw Error("Invalid surface bounds");this.spacing=spacing;this.maxVertices=maxVertices;this.maxFaces=maxFaces;}
  get size(){return this.faces.length;}
  get vertexCount(){return this.cells.length;}
@@ -35,12 +38,13 @@ export class DepthSurface{
    if(depths){const ds=[depths[i],depths[j],depths[k]];if(!ds.every(Number.isFinite)||Math.max(...ds)-Math.min(...ds)>Math.max(.09,Math.min(...ds)*.12))return;}
    const ab=b.map((v,t)=>v-a[t]),ac=c.map((v,t)=>v-a[t]);const area=Math.hypot(ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]);if(area<(depths?Math.max(.000025,this.spacing*this.spacing*.12):.0005))return;
    const f:Point=[cellId(i),cellId(j),cellId(k)];if(f.some(v=>v<0)||new Set(f).size!==3)return;
-   const key=[...f].sort((a,b)=>a-b).join(":");if(this.faceKeys.has(key))return;this.faceKeys.add(key);this.faces.push(f);
+   const key=[...f].sort((a,b)=>a-b).join(":");if(this.faceKeys.has(key))return;if(!this.coverage.accept(f.map(id=>this.cells[id].p) as [Point,Point,Point]))return;this.faceKeys.add(key);this.faces.push(f);
   };
   for(let y=0;y<height-1;y++)for(let x=0;x<width-1;x++){const a=y*width+x,b=a+1,c=a+width,d=c+1;tri(a,c,b);tri(b,c,d);}
  }
  result(camera:Point|null):ScanResult|null{
-  const kept=this.supportedFaces();
+  const finalCoverage=new SurfaceCoverage();
+  const kept=this.supportedFaces().filter(f=>finalCoverage.accept(f.map(id=>this.cells[id].p) as [Point,Point,Point]));
   if(kept.length<20)return null;const used=[...new Set(kept.flat())];const coords=used.map(i=>this.cells[i].p);
   const pos=camera&&valid(camera)?camera:null;const extent=pos?[...coords,pos]:coords;
   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity,maxY=2.2;for(const p of extent){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);maxY=Math.max(maxY,p[1]);}
