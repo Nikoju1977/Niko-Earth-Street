@@ -1,5 +1,9 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import basisJS from "three/addons/libs/basis/basis_transcoder.js?url";
+import basisWasm from "three/addons/libs/basis/basis_transcoder.wasm?url";
 import {inspectAvatarGLB} from "./avatarGLB";
 export class RiggedAvatar{
  readonly group=new THREE.Group();
@@ -11,13 +15,18 @@ export class RiggedAvatar{
  private disposed=false;
  private baseHeight:number;
  private model:THREE.Object3D;
- static async load(bytes:ArrayBuffer,mobile:boolean){
+ static async load(bytes:ArrayBuffer,mobile:boolean,renderer:THREE.WebGLRenderer){
   inspectAvatarGLB(bytes,mobile);
   const manager=new THREE.LoadingManager();
   manager.setURLModifier(url=>{if(url.startsWith("blob:")||url.startsWith("data:"))return url;throw Error("Ressource externe interdite");});
-  const gltf=await new GLTFLoader(manager).parseAsync(bytes,"");
-  try{return new RiggedAvatar(gltf.scene,gltf.animations,mobile);}
-  catch(e){release(gltf.scene);throw e;}
+  const codecs=new THREE.LoadingManager();
+  codecs.setURLModifier(url=>{if(url==="niko-basis/basis_transcoder.js")return basisJS;if(url==="niko-basis/basis_transcoder.wasm")return basisWasm;if(url.startsWith("blob:")||url.startsWith("data:"))return url;throw Error("Ressource de décodage non autorisée");});
+  const ktx=new KTX2Loader(codecs).setTranscoderPath("niko-basis/").setWorkerLimit(mobile?1:2).detectSupport(renderer);
+  try{
+   const gltf=await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx).parseAsync(bytes,"");
+   try{return new RiggedAvatar(gltf.scene,gltf.animations,mobile);}
+   catch(e){release(gltf.scene);throw e;}
+  }finally{ktx.dispose();}
  }
  private constructor(model:THREE.Object3D,clips:THREE.AnimationClip[],mobile:boolean){
   this.model=model;
