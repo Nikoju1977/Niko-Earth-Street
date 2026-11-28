@@ -14,7 +14,7 @@ import { Interior } from "./Interior";
 import {validHome,type HomeModel} from "./homeModel";
 import {validLocalMesh,type LocalMesh} from "./localMesh";
 import {appendMeasuredPatch} from "./MeasuredPatch";
-import type {Pose} from "./meshStitch";
+import type {Pose,V3} from "./meshStitch";
 import {validAppearance,type LocalAppearance} from "./photoMesh";
 import {validFix,validPhotos,type Fix,type Photos} from "./realityFix";
 import {footprint,validCalibration,horizontalDistance,type Calibration} from "./realityGeoref";
@@ -126,6 +126,7 @@ export class Engine {
   private photoRoom=false;
   private depthRoom=false;
   private lastMeasured:{model:HomeModel;mesh:LocalMesh|undefined;spawn:[number,number,number];look:{yaw:number;pitch:number};appearance?:LocalAppearance}|null=null;
+  private stitchRevision=0;
   private worldScan:{lat:number;lon:number;yaw:number;offsetX:number;offsetZ:number;object:THREE.Group;key:string;floorOffset?:number;accuracy?:number}|null=null;
   private photoFix:Fix|null=null;
   private geoFootprint:{fix:Fix;calibration:Calibration;width:number;depth:number;height:number}|null=null;
@@ -379,7 +380,7 @@ export class Engine {
     if(!near){this.cb.onError("Approchez-vous à moins de 12 m d’un bâtiment chargé.");return false;}
     this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior();this.publish(true);return true;
   }
-  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance){if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance);this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
+  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance){if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance);this.stitchRevision++;this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
   openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
   openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
   // Explicit private overlay at the current virtual player's position; no GPS claim and no upload.
@@ -403,13 +404,23 @@ export class Engine {
    const phoneX=anchor?anchor.cal.phoneX:r.spawn[0],phoneZ=anchor?anchor.cal.phoneZ:r.spawn[2];
    const offsetX=-(cs*phoneX+sn*phoneZ),offsetZ=-(-sn*phoneX+cs*phoneZ);
    this.scene.add(object);this.worldScan={lat:ll.lat,lon:ll.lon,yaw,offsetX,offsetZ,object,key:"",floorOffset:anchor?.cal.floorOffset,accuracy:anchor?.fix.accuracy};this.leaveInterior();this.updateWorldScan();this.publish(true);return true;}
-  appendMeasuredScan(pose:Pose){
+  getStitchPoints(){
+   const s=this.worldScan,r=this.lastMeasured;if(!s||!r?.mesh)return null;
+   const world:V3[]=[],scan:V3[]=[],seen=new Set<string>();
+   let total=0;for(const child of s.object.children){if(!(child instanceof THREE.Mesh))return null;total+=child.geometry.getAttribute('position').count;}
+   const step=Math.max(1,Math.ceil(total/10000));
+   for(const child of s.object.children){if(!(child instanceof THREE.Mesh))continue;const p=child.geometry.getAttribute('position');for(let i=0;i<p.count;i+=step){const q:V3=[p.getX(i),p.getY(i),p.getZ(i)];const key=q.map(v=>Math.round(v*1000)).join(':');if(!seen.has(key)){seen.add(key);world.push(q);}}}
+   const stride=Math.max(1,Math.ceil(r.mesh.vertices.length/10000));for(let i=0;i<r.mesh.vertices.length;i+=stride)scan.push([...r.mesh.vertices[i]] as V3);
+   return {world,scan,revision:this.stitchRevision};
+  }
+  appendMeasuredScan(pose:Pose,expectedRevision?:number){
+   if(expectedRevision!==undefined&&expectedRevision!==this.stitchRevision)throw Error('Le relevé a changé : rechargez les repères.');
    const s=this.worldScan,r=this.lastMeasured;
    if(!s||!r?.mesh||this.busy||this.mode!=="walk")throw Error("Placez d’abord un premier maillage, puis ouvrez le relevé suivant.");
-   const result=appendMeasuredPatch(s.object,r.mesh,r.appearance,pose);
+   const result=appendMeasuredPatch(s.object,r.mesh,r.appearance,pose);this.stitchRevision++;
    this.leaveInterior();this.updateWorldScan();this.publish(true);return result;
   }
-  clearWorldScan(){const s=this.worldScan;if(!s)return;this.scene.remove(s.object);s.object.traverse(child=>{if(child instanceof THREE.Mesh||child instanceof THREE.Points){child.geometry.dispose();for(const m of (Array.isArray(child.material)?child.material:[child.material])){const t=(m as THREE.MeshBasicMaterial).map;t?.dispose();m.dispose();}}});this.worldScan=null;this.publish(true);}
+  clearWorldScan(){const s=this.worldScan;if(!s)return;this.stitchRevision++;this.scene.remove(s.object);s.object.traverse(child=>{if(child instanceof THREE.Mesh||child instanceof THREE.Points){child.geometry.dispose();for(const m of (Array.isArray(child.material)?child.material:[child.material])){const t=(m as THREE.MeshBasicMaterial).map;t?.dispose();m.dispose();}}});this.worldScan=null;this.publish(true);}
   eraseMeasuredScan(){this.clearWorldScan();this.lastMeasured=null;if(this.depthRoom)this.leaveInterior();}
   private updateWorldScan(){const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=this.tiles.heightAt(anchor.x,anchor.z);if(y===null||!Number.isFinite(y)){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y+(s.floorOffset??0),anchor.z+s.offsetZ);s.object.visible=true;}
   getPhotoFix(){return this.photoFix?{...this.photoFix}:null;}
