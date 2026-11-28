@@ -1,0 +1,29 @@
+import {useEffect,useRef,useState} from "react";
+import ScanPointPicker from "./ScanPointPicker";
+import {alignLandmarks,type V3} from "@/viewer/meshStitch";
+import {archivePoints,type mergeArchives} from "@/viewer/sectorMerge";
+import {loadSector,saveSector,type SceneArchive,type SectorInfo} from "@/viewer/sceneArchive";
+type Pair={scan:V3;world:V3};
+export default function SectorMergePanel({sectors,allowed,onSaved}:{sectors:SectorInfo[];allowed:boolean;onSaved:(id:string)=>void}){
+ const [first,setFirst]=useState(""),[second,setSecond]=useState(""),[data,setData]=useState<{reference:SceneArchive;incoming:SceneArchive;world:V3[];scan:V3[]}|null>(null),[pairs,setPairs]=useState<Pair[]>([]),[world,setWorld]=useState<V3|null>(null),[scan,setScan]=useState<V3|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState("Les deux archives originales seront conservées."),[result,setResult]=useState<ReturnType<typeof mergeArchives>|null>(null);
+ const job=useRef<Worker|null>(null),generation=useRef(0),timeout=useRef<number|null>(null);
+ function stop(){generation.current++;job.current?.terminate();job.current=null;if(timeout.current!==null)window.clearTimeout(timeout.current);timeout.current=null;setBusy(false);}
+ function reset(){stop();setData(null);setResult(null);setPairs([]);setWorld(null);setScan(null);}
+ useEffect(()=>{if(!allowed)reset();},[allowed]);
+ useEffect(()=>()=>{generation.current++;job.current?.terminate();if(timeout.current!==null)window.clearTimeout(timeout.current);},[]);
+ async function load(){reset();if(!first||!second||first===second)return;const id=generation.current;setBusy(true);try{const reference=await loadSector(first),incoming=await loadSector(second);if(id!==generation.current)return;if(!reference||!incoming)throw Error("Archive absente");setData({reference,incoming,world:archivePoints(reference),scan:archivePoints(incoming)});setStatus("Sélectionnez les mêmes repères physiques sur les deux archives.");}catch(e){if(id===generation.current)setStatus(e instanceof Error?e.message:"Chargement impossible");}finally{if(id===generation.current)setBusy(false);}}
+ function compute(){if(!data||pairs.length<3||busy)return;try{const {pose,error}=alignLandmarks(pairs);setResult(null);setBusy(true);setStatus("Calcul local · résidu repères "+(error*100).toFixed(1)+" cm");const w=new Worker(new URL("../../viewer/sectorMerge.worker.ts",import.meta.url),{type:"module"});job.current=w;
+ w.onmessage=(e:MessageEvent<{ok:boolean;result?:ReturnType<typeof mergeArchives>;error?:string}>)=>{if(job.current!==w)return;stop();if(e.data.ok&&e.data.result){setResult(e.data.result);setStatus(e.data.result.added+" triangles ajoutés · "+e.data.result.removed+" faces redondantes découpées ou supprimées");}else setStatus(e.data.error??"Fusion impossible");};
+ w.onerror=()=>{if(job.current===w){stop();setStatus("Calcul indisponible");}};timeout.current=window.setTimeout(()=>{if(job.current===w){stop();setStatus("Calcul trop long : réduisez la zone");}},30000);
+ w.postMessage({reference:data.reference,incoming:data.incoming,pose});}catch(e){stop();setStatus(e instanceof Error?e.message:"Repères invalides");}}
+ async function save(){if(!result||!allowed||busy)return;setBusy(true);const id=generation.current;try{const meta=await saveSector(result.archive);if(id===generation.current){setStatus("Nouvelle archive fusionnée · "+meta.triangles+" triangles. Originaux conservés.");onSaved(meta.id);setResult(null);setData(null);setPairs([]);setWorld(null);setScan(null);}}catch(e){if(id===generation.current)setStatus(e instanceof Error?e.message:"Sauvegarde impossible");}finally{if(id===generation.current)setBusy(false);}}
+ const options=sectors.map(s=><option key={s.id} value={s.id}>{s.anchor.lat.toFixed(5)}, {s.anchor.lon.toFixed(5)} · {new Date(s.saved).toLocaleString()}</option>);
+ return <details><summary>Raccorder deux secteurs archivés</summary><small>Recalage rigide par repères communs, puis découpe des zones coplanaires déjà couvertes. Le premier secteur conserve son ancrage. Aucun envoi réseau.</small>
+ <label>Référence<select value={first} disabled={!allowed||busy} onChange={e=>{reset();setFirst(e.target.value);}}><option value="">Choisir</option>{options}</select></label>
+ <label>Secteur à ajouter<select value={second} disabled={!allowed||busy} onChange={e=>{reset();setSecond(e.target.value);}}><option value="">Choisir</option>{options}</select></label>
+ <button type="button" disabled={!allowed||busy||!first||!second||first===second} onClick={()=>void load()}>Charger les deux archives</button>
+ {allowed&&data&&!busy&&<><ScanPointPicker label="Secteur de référence" points={data.world} selected={pairs.map(p=>p.world)} onPick={p=>{setWorld(p);setResult(null);}}/><ScanPointPicker label="Secteur à ajouter" points={data.scan} selected={pairs.map(p=>p.scan)} onPick={p=>{setScan(p);setResult(null);}}/><button type="button" disabled={!world||!scan||pairs.length>=12} onClick={()=>{if(world&&scan){setPairs(v=>[...v,{world,scan}]);setWorld(null);setScan(null);setResult(null);}}}>Associer les repères ({pairs.length}/12)</button><button type="button" onClick={()=>{setPairs([]);setResult(null);}}>Effacer les repères</button><button type="button" disabled={pairs.length<3} onClick={compute}>Calculer la fusion</button></>}
+ {busy&&job.current&&<button type="button" onClick={()=>{stop();setStatus("Calcul annulé");}}>Annuler le calcul</button>}
+ {result&&allowed&&<><p>{result.total.toLocaleString()} triangles au total. Les textures et couleurs mesurées sont conservées.</p><button type="button" disabled={busy} onClick={()=>void save()}>Enregistrer une nouvelle archive fusionnée</button></>}
+ <p role="status">{status}</p><small>La fusion n'est pas une preuve d'exactitude géographique. Les originaux ne sont ni supprimés ni automatiquement remplacés dans le streaming.</small></details>;
+}

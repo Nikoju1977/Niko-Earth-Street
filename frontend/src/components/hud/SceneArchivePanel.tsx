@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import type {Engine} from "@/viewer/Engine";
+import SectorMergePanel from "./SectorMergePanel";
 import {listSectors,saveSector,loadSector,deleteSector,loadScene,deleteScene,type SectorInfo} from "@/viewer/sceneArchive";
 export default function SceneArchivePanel({engine,onPreview}:{engine:{current:Engine|null};onPreview:()=>void}){
  const [allowed,setAllowed]=useState(false),[busy,setBusy]=useState(false),[status,setStatus]=useState("Bibliothèque privée, stockage local."),[sectors,setSectors]=useState<SectorInfo[]>([]),[selected,setSelected]=useState(""),[stream,setStream]=useState(()=>engine.current?.sectorStreamingEnabled()??false);
@@ -38,7 +39,7 @@ export default function SceneArchivePanel({engine,onPreview}:{engine:{current:En
  <button type="button" disabled={!allowed||busy||!selected} onClick={()=>{if(window.confirm("Restaurer ce secteur et remplacer le décor en mémoire ?"))void perform("restore");}}>Restaurer mon secteur pour le compléter</button>
  <button type="button" disabled={!allowed||busy||!selected} onClick={()=>{if(window.confirm("Supprimer définitivement ce secteur ?"))void perform("delete");}}>Supprimer le secteur</button>
  <button type="button" disabled={!allowed||busy} onClick={()=>void perform("stream")}>{stream?"Désactiver":"Activer"} le chargement automatique de proximité</button>
- <details><summary>Ancienne sauvegarde</summary><button type="button" disabled={!allowed||busy} onClick={()=>void perform("migrate")}>Copier l’ancienne archive dans la bibliothèque</button><button type="button" disabled={!allowed||busy} onClick={()=>{if(window.confirm("Supprimer l’ancienne archive ?"))void perform("deleteLegacy");}}>Supprimer l’ancienne archive</button></details>
+ <SectorMergePanel sectors={sectors} allowed={allowed&&!busy} onSaved={id=>{void refresh().then(()=>{if(mounted.current)setSelected(id);}).catch(e=>{if(mounted.current)setStatus(e instanceof Error?e.message:"Actualisation impossible");});engine.current?.disableSectorStreaming();setStream(false);}}/><details><summary>Ancienne sauvegarde</summary><button type="button" disabled={!allowed||busy} onClick={()=>void perform("migrate")}>Copier l’ancienne archive dans la bibliothèque</button><button type="button" disabled={!allowed||busy} onClick={()=>{if(window.confirm("Supprimer l’ancienne archive ?"))void perform("deleteLegacy");}}>Supprimer l’ancienne archive</button></details>
  <p role="status">{busy?"Traitement local…":status}</p>
  <small>Jusqu’à deux secteurs géoréférencés proches dans un rayon de 120 m, si leurs emprises avec incertitude GPS sont disjointes. Budget total : 120 000 triangles, 24 textures, 96 Mio. Textures de prévisualisation limitées à 1024 px ; originaux conservés. Suspendu pendant l’édition. Les secteurs qui se recouvrent nécessitent un raccord mesuré avant affichage conjoint.</small></section>;
 }
