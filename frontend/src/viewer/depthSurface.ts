@@ -15,8 +15,10 @@ export class DepthSurface{
  private maxFaces:number;
  private frameId=0;
  private measuredDepth=false;
- constructor(spacing=.04,maxVertices=30000,maxFaces=60000){if(!Number.isFinite(spacing)||spacing<=0||!Number.isInteger(maxVertices)||maxVertices<3||maxVertices>30000||!Number.isInteger(maxFaces)||maxFaces<1||maxFaces>60000)throw Error("Invalid surface bounds");this.spacing=spacing;this.maxVertices=maxVertices;this.maxFaces=maxFaces;}
+ constructor(spacing=.04,maxVertices=30000,maxFaces=60000){if(!Number.isFinite(spacing)||spacing<=0||!Number.isInteger(maxVertices)||maxVertices<3||maxVertices>60000||!Number.isInteger(maxFaces)||maxFaces<1||maxFaces>120000)throw Error("Invalid surface bounds");this.spacing=spacing;this.maxVertices=maxVertices;this.maxFaces=maxFaces;}
  get size(){return this.faces.length;}
+ get vertexCount(){return this.cells.length;}
+ get saturated(){return this.cells.length>=this.maxVertices||this.faces.length>=this.maxFaces;}
  private confirmed(){return this.faces.filter(f=>f.every(i=>this.cells[i].n>=2)&&Math.max(dist(this.cells[f[0]].p,this.cells[f[1]].p),dist(this.cells[f[1]].p,this.cells[f[2]].p),dist(this.cells[f[2]].p,this.cells[f[0]].p))<=.55);}
  private supportedFaces(){const confirmed=this.confirmed();return !this.measuredDepth||confirmed.length>=this.faces.length*.8?confirmed:this.faces.filter(f=>Math.max(dist(this.cells[f[0]].p,this.cells[f[1]].p),dist(this.cells[f[1]].p,this.cells[f[2]].p),dist(this.cells[f[2]].p,this.cells[f[0]].p))<=.55);}
  // Raw local-floor coordinates; never recenter during an immersive scan.
@@ -31,7 +33,7 @@ export class DepthSurface{
   const tri=(i:number,j:number,k:number)=>{if(this.faces.length>=this.maxFaces)return;const a=grid[i],b=grid[j],c=grid[k];if(!valid(a)||!valid(b)||!valid(c))return;
    const edge=Math.max(dist(a,b),dist(b,c),dist(c,a));if(edge>(depths ? .55 : .32))return;
    if(depths){const ds=[depths[i],depths[j],depths[k]];if(!ds.every(Number.isFinite)||Math.max(...ds)-Math.min(...ds)>Math.max(.09,Math.min(...ds)*.12))return;}
-   const ab=b.map((v,t)=>v-a[t]),ac=c.map((v,t)=>v-a[t]);const area=Math.hypot(ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]);if(area<.0005)return;
+   const ab=b.map((v,t)=>v-a[t]),ac=c.map((v,t)=>v-a[t]);const area=Math.hypot(ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]);if(area<(depths?Math.max(.000025,this.spacing*this.spacing*.12):.0005))return;
    const f:Point=[cellId(i),cellId(j),cellId(k)];if(f.some(v=>v<0)||new Set(f).size!==3)return;
    const key=[...f].sort((a,b)=>a-b).join(":");if(this.faceKeys.has(key))return;this.faceKeys.add(key);this.faces.push(f);
   };
@@ -41,9 +43,9 @@ export class DepthSurface{
   const kept=this.supportedFaces();
   if(kept.length<20)return null;const used=[...new Set(kept.flat())];const coords=used.map(i=>this.cells[i].p);
   const pos=camera&&valid(camera)?camera:null;const extent=pos?[...coords,pos]:coords;
-  const minX=Math.min(...extent.map(p=>p[0])),maxX=Math.max(...extent.map(p=>p[0])),minZ=Math.min(...extent.map(p=>p[2])),maxZ=Math.max(...extent.map(p=>p[2]));
+  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity,maxY=2.2;for(const p of extent){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);maxY=Math.max(maxY,p[1]);}
   const cx=(minX+maxX)/2,cz=(minZ+maxZ)/2;
-  const width=Math.max(2,Math.ceil((maxX-minX+.6)*100)/100),depth=Math.max(2,Math.ceil((maxZ-minZ+.6)*100)/100),height=Math.max(2.2,Math.ceil(Math.max(...coords.map(p=>p[1]))*100)/100);
+  const width=Math.max(2,Math.ceil((maxX-minX+.6)*100)/100),depth=Math.max(2,Math.ceil((maxZ-minZ+.6)*100)/100),height=Math.max(2.2,Math.ceil(maxY*100)/100);
   if(width>30||depth>30||height>6)return null;
   const local=(p:Point):Point=>[Math.round((p[0]-cx)*1000)/1000,Math.round(p[1]*1000)/1000,Math.round((p[2]-cz)*1000)/1000];
   const vertices=coords.map(local),indices=new Map(used.map((id,i)=>[id,i]));

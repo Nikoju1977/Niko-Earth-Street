@@ -6,19 +6,19 @@ export class LiveDepthRenderer{
  constructor(gl:WebGLRenderingContext){
   this.gl=gl;
   const shader=(type:number,source:string)=>{const s=gl.createShader(type);if(!s)throw Error("Shader allocation");gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const error=gl.getShaderInfoLog(s);gl.deleteShader(s);throw Error(error??"Shader compile");}return s;};
-  const vs=shader(gl.VERTEX_SHADER,"attribute vec3 aPosition; uniform mat4 uProjection,uView; void main(){gl_Position=uProjection*uView*vec4(aPosition,1.0);gl_PointSize=5.0;}");
+  const vs=shader(gl.VERTEX_SHADER,"attribute vec3 aPosition; uniform mat4 uProjection,uView; void main(){gl_Position=uProjection*uView*vec4(aPosition,1.0);gl_PointSize=3.0;}");
   const fs=shader(gl.FRAGMENT_SHADER,"precision mediump float; uniform vec4 uTint; void main(){gl_FragColor=uTint;}");
   const p=gl.createProgram();if(!p)throw Error("Program allocation");gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)??"Shader link");this.program=p;this.location=gl.getAttribLocation(p,"aPosition");const proj=gl.getUniformLocation(p,"uProjection"),view=gl.getUniformLocation(p,"uView"),tint=gl.getUniformLocation(p,"uTint");if(this.location<0||!proj||!view||!tint)throw Error("Shader locations");this.projection=proj;this.view=view;this.tint=tint;
   const v=gl.createBuffer(),t=gl.createBuffer(),e=gl.createBuffer(),samples=gl.createBuffer();if(!v||!t||!e||!samples)throw Error("Buffer allocation");this.vertices=v;this.triangles=t;this.edges=e;this.samples=samples;
  }
  upload(geometry:{positions:Float32Array;indices:Uint16Array},samples:Float32Array){
-  const g=this.gl;if(geometry.positions.length>90000||geometry.indices.length>180000||geometry.indices.length%3!==0||geometry.positions.length%3!==0)throw Error("Mesh budget");
-  const ix=geometry.indices,edges=new Uint16Array(ix.length*2);for(let i=0;i<ix.length;i+=3){const j=i*2;edges.set([ix[i],ix[i+1],ix[i+1],ix[i+2],ix[i+2],ix[i]],j);}
+  const g=this.gl;if(geometry.positions.length>180000||geometry.indices.length>360000||geometry.indices.length%3!==0||geometry.positions.length%3!==0)throw Error("Mesh budget");
+  const ix=geometry.indices,edgeLength=ix.length<=90000?ix.length:0,edges=new Uint16Array(edgeLength*2);for(let i=0;i<edgeLength;i+=3){const j=i*2;edges.set([ix[i],ix[i+1],ix[i+1],ix[i+2],ix[i+2],ix[i]],j);}
   g.bindBuffer(g.ARRAY_BUFFER,this.vertices);g.bufferData(g.ARRAY_BUFFER,geometry.positions,g.DYNAMIC_DRAW);
   g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,this.triangles);g.bufferData(g.ELEMENT_ARRAY_BUFFER,ix,g.DYNAMIC_DRAW);
   g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,this.edges);g.bufferData(g.ELEMENT_ARRAY_BUFFER,edges,g.DYNAMIC_DRAW);
-  if(samples.length>90000||samples.length%3!==0)throw Error("Point budget");g.bindBuffer(g.ARRAY_BUFFER,this.samples);g.bufferData(g.ARRAY_BUFFER,samples,g.DYNAMIC_DRAW);this.sampleCount=samples.length/3;
+  if(samples.length>180000||samples.length%3!==0)throw Error("Point budget");g.bindBuffer(g.ARRAY_BUFFER,this.samples);g.bufferData(g.ARRAY_BUFFER,samples,g.DYNAMIC_DRAW);this.sampleCount=samples.length/3;
   this.count=ix.length;this.edgeCount=edges.length;
  }
  draw(projection:Float32Array,view:Float32Array,viewport:{x:number;y:number;width:number;height:number}){

@@ -10,7 +10,7 @@ export class DepthCloud{
  private cells=new Map<string,{sum:Point;n:number}>();
  private spacing:number;
  private limit:number;
- constructor(spacing=.04,limit=30000){if(!Number.isFinite(spacing)||spacing<=0||!Number.isInteger(limit)||limit<1||limit>30000)throw Error('Invalid voxel configuration');this.spacing=spacing;this.limit=limit;}
+ constructor(spacing=.04,limit=30000){if(!Number.isFinite(spacing)||spacing<=0||!Number.isInteger(limit)||limit<1||limit>60000)throw Error('Invalid voxel configuration');this.spacing=spacing;this.limit=limit;}
  add(p:Point){if(!p.every(Number.isFinite)||p.some(x=>Math.abs(x)>20))return;const key=p.map(v=>Math.floor(v/this.spacing)).join(":");const a=this.cells.get(key);if(a){if(a.n<32){for(let i=0;i<3;i++)a.sum[i]+=p[i];a.n++;}}else if(this.cells.size<this.limit)this.cells.set(key,{sum:[...p],n:1});}
  get size(){return this.cells.size;}
  points(minObservations=2):Point[]{return [...this.cells.values()].filter(v=>v.n>=minObservations).map(v=>v.sum.map(x=>Math.round(x/v.n*1000)/1000) as Point);}
