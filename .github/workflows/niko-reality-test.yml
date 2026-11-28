@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'e373d6907b89b6623a11c23ee510746c19a48193'
+          ref: 'e8a77636f95ee70410fccc1b424f3825b83d2fa5'
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -21,7 +21,7 @@ jobs:
       - name: Validate COLMAP text parser and metric alignment
         working-directory: reality
         run: |
-          python -m py_compile reality.py
+          python -m py_compile reality.py dense.py
           python test_reality.py -v
       - uses: actions/setup-node@v4
         with:
@@ -31,6 +31,8 @@ jobs:
       - name: Install
         working-directory: frontend
         run: npm ci
+      - name: Validate local mesh geometry
+        run: node --experimental-strip-types --test photoreal/test-local-mesh.mts
       - name: Compile
         working-directory: frontend
         env:
