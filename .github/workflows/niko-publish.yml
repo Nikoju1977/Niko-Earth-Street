@@ -1,4 +1,4 @@
-name: Publish NIKO Private Home
+name: Publish NIKO Reality V2
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '44efe79b94d955946cff6308d65dd63ed63e259a'
+          ref: 'e8a77636f95ee70410fccc1b424f3825b83d2fa5'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -163,6 +163,18 @@ jobs:
             await page.getByRole('button',{name:'Sortir du bâtiment',exact:true}).click();
             await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
             console.log('Measured private-room preview and exit verified');
+            await page.getByRole('button',{name:'Propriété privée',exact:true}).click();
+            const fixture={source:'colmap-dense-measured',unit:'m',width:5,depth:6,height:2.7,mesh:{vertices:[[-1,0,-1],[1,0,-1],[0,2,-1]],faces:[[0,1,2]],colors:[[255,0,0],[0,255,0],[0,0,255]]}};
+            await homePanel.getByLabel('Maillage dense recalé (JSON, local uniquement)').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+            await homePanel.getByText('1 triangles · jamais transmis au serveur · collisions limitées aux dimensions de la pièce.',{exact:true}).waitFor({timeout:20000});
+            await homePanel.getByRole('button',{name:'Aperçu de la reconstruction'}).click();
+            await page.waitForFunction(()=>window.__france3d.interior?.reconstructed?.geometry?.index?.count===3,null,{timeout:20000});
+            assert(await homePanel.getByRole('button',{name:'Créer mon espace privé'}).isDisabled());
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            await page.getByRole('button',{name:'Sortir du bâtiment',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+            console.log('Local colored mesh import and render verified using synthetic triangle');
+
 
             // Two independent browser contexts, actual public server, synthetic users.
             await page.setViewportSize({width:640,height:480});
@@ -254,7 +266,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=44efe79b94d955946cff6308d65dd63ed63e259a")" = '44efe79b94d955946cff6308d65dd63ed63e259a'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=e8a77636f95ee70410fccc1b424f3825b83d2fa5")" = 'e8a77636f95ee70410fccc1b424f3825b83d2fa5'; then exit 0; fi
             sleep 3
           done
           exit 1
