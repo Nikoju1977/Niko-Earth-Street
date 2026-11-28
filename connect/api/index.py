@@ -1,5 +1,5 @@
 """Private, temporary virtual-world rooms. No physical GPS data."""
-import os, re, secrets, hashlib, math
+import os, re, secrets, hashlib
 from fastapi import FastAPI, HTTPException, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict

@@ -1,0 +1,43 @@
+import os,time,unittest
+from pathlib import Path
+import psycopg
+from fastapi.testclient import TestClient
+from api.index import app
+class ConnectTest(unittest.TestCase):
+    def test_room_sync_chat_block_close(self):
+        with psycopg.connect(os.environ["DATABASE_URL"]) as c:
+            c.execute(Path("schema.sql").read_text())
+        a,b,other=TestClient(app),TestClient(app),TestClient(app)
+        def post(client,path,body,session=None,code=200):
+            r=client.post("/api/"+path,json=body,headers={"Authorization":"Bearer "+session["token"]} if session else {})
+            self.assertEqual(r.status_code,code,r.text)
+            return r.json()
+        self.assertTrue(a.get("/api/health").json()["ok"])
+        sa=post(a,"join",{"nick":"Alice","room":None})
+        sb=post(b,"join",{"nick":"Bob","room":sa["room"]})
+        sc=post(other,"join",{"nick":"Charlie","room":None})
+        self.assertNotEqual(sa["token"],sb["token"])
+        self.assertNotEqual(sa["room"],sc["room"])
+        p={"lat":47.5595,"lon":-1.4018,"heading":90,"mode":"walk"}
+        time.sleep(1.1)
+        post(a,"sync",p,sa)
+        r=post(b,"sync",{**p,"mode":"car"},sb)
+        self.assertEqual([x["nick"] for x in r["players"]],["Alice"])
+        self.assertNotIn("token",r["players"][0])
+        self.assertEqual(post(other,"sync",p,sc)["players"],[])
+        post(a,"chat",{"body":"Bonjour Bob"},sa)
+        post(a,"chat",{"body":"Spam"},sa,429)
+        time.sleep(1.1)
+        self.assertEqual(post(b,"sync",p,sb)["messages"][0]["body"],"Bonjour Bob")
+        self.assertEqual(post(other,"sync",p,sc)["messages"],[])
+        post(b,"block",{"member":sa["id"]},sb)
+        time.sleep(1.1)
+        r=post(b,"sync",p,sb)
+        self.assertEqual(r["players"],[])
+        self.assertEqual(r["messages"],[])
+        post(b,"sync",{**p,"lat":99},sb,422)
+        post(b,"close",{},sb,403)
+        post(a,"close",{},sa)
+        post(b,"sync",p,sb,401)
+        post(other,"close",{},sc)
+if __name__=="__main__":unittest.main()
