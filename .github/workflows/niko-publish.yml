@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '0efa611ce01c9bc1d48fb2ad750079c599147bbd'
+          ref: '2013fd5221a90a493954399dbe0e06f251046790'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -387,6 +387,27 @@ jobs:
               assert.equal(await xrPage.getByTestId('place-world-scan').count(),0);
               await xrPage.getByTestId('interior-notice').getByRole('button',{name:'Sortir',exact:true}).click();
               console.log('Partial photographic scans cannot be placed or georeferenced as completed worlds');
+              // Round-trip the actual scanner's RGB-D export, not an independently created photo fixture.
+              await xrPage.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+              await scanner.getByRole('button',{name:'Préparer une archive photographique complète',exact:true}).click();
+              const bundleButton=scanner.getByRole('button',{name:'Télécharger le décor RGB-D (JSON)',exact:true});
+              await bundleButton.waitFor({timeout:60000});
+              const [bundleFile]=await Promise.all([xrPage.waitForEvent('download'),bundleButton.click()]);
+              assert.equal(bundleFile.suggestedFilename(),'niko-decor-rgbd.json');
+              assert.equal(await bundleFile.failure(),null);
+              const bundleBytes=readFileSync(await bundleFile.path()),bundle=JSON.parse(bundleBytes.toString('utf8'));
+              assert.equal(bundle.schema,'niko-rgbd-bundle-v1');assert.equal(bundle.quality.coverage,1);assert.equal(bundle.quality.complete,true);
+              assert(bundle.mesh.faces.length>=20&&bundle.texture.png.length>=1&&bundle.texture.uv.length===bundle.mesh.vertices.length);
+              const importer=xrPage.getByTestId('native-scan');
+              await importer.getByText('J’ai l’autorisation d’utiliser ce relevé privé.',{exact:false}).click();
+              await importer.getByLabel('Importer un décor RGB-D NIKO',{exact:true}).setInputFiles({name:'niko-decor-rgbd.json',mimeType:'application/json',buffer:bundleBytes});
+              await importer.getByText(/couverture déclarée 100 %/).waitFor({timeout:60000});
+              await importer.getByRole('button',{name:'Visiter le scan natif'}).click();
+              await xrPage.waitForFunction(()=>window.__france3d?.depthRoom===true&&window.__france3d.interior?.reconstructed?.geometry?.attributes?.uv?.count>0,null,{timeout:30000});
+              const roundtrip=await xrPage.evaluate(()=>{const e=window.__france3d,m=e.interior.reconstructed;return {faces:m.geometry.index.count/3,uv:m.geometry.attributes.uv.count,complete:e.lastMeasured.photoQuality?.complete,photo:(Array.isArray(m.material)?m.material:[m.material]).some(t=>t?.map?.image?.width===128)};});
+              assert.equal(roundtrip.faces,bundle.mesh.faces.length);assert.equal(roundtrip.uv,bundle.mesh.vertices.length);assert(roundtrip.complete&&roundtrip.photo,JSON.stringify(roundtrip));
+              await xrPage.getByTestId('interior-notice').getByRole('button',{name:'Sortir',exact:true}).click();
+              console.log('Portable RGB-D scanner archive download and reimport verified',JSON.stringify(roundtrip));
               console.log('Synthetic XR depth end-to-end: scan, mesh generation, automatic preview, exit and resume verified');
             }finally{await xrContext.close();await xrBrowser.close();await page.evaluate(()=>window.__france3d.setScanPaused(false));}
 
@@ -493,7 +514,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=0efa611ce01c9bc1d48fb2ad750079c599147bbd")" = '0efa611ce01c9bc1d48fb2ad750079c599147bbd'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=2013fd5221a90a493954399dbe0e06f251046790")" = '2013fd5221a90a493954399dbe0e06f251046790'; then exit 0; fi
             sleep 3
           done
           exit 1
