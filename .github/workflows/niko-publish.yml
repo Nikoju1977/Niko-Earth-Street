@@ -1,4 +1,4 @@
-name: Publish NIKO Reality Safe
+name: Publish NIKO Reality Native Bridge
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: 'a71551a0276d071a67c3ad58a13523844a309edc'
+          ref: '85ba326cf8be2ad2f6156cdc0f278bcc036160a7'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -221,10 +221,8 @@ jobs:
             console.log('Mode switching, mobile scanner layout, menu input lock and measured-only surface preview verified');
             // Test real WebGL overlay with a synthetic geometry fixture, independent of hardware XR.
             const {readFileSync}=await import('node:fs');
-            const {createRequire}=await import('node:module');
-            const require=createRequire(process.env.GITHUB_WORKSPACE+'/frontend/package.json');
-            const ts=require('typescript');
-            const moduleText=ts.transpileModule(readFileSync(process.env.GITHUB_WORKSPACE+'/frontend/src/viewer/liveDepthRenderer.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+            const {stripTypeScriptTypes}=await import('node:module');
+            const moduleText=stripTypeScriptTypes(readFileSync(process.env.GITHUB_WORKSPACE+'/frontend/src/viewer/liveDepthRenderer.ts','utf8'),{mode:'strip'});
             const pixels=await page.evaluate(async code=>{
               const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
               try{
@@ -253,6 +251,18 @@ jobs:
             await page.evaluate(()=>window.__france3d.setScanPaused(false));
             await page.waitForFunction(n=>window.__france3d.renderer.info.render.frame>n,pause,{timeout:15000});
             console.log('World render suspension and resumption verified');
+            await page.setViewportSize({width:390,height:844});
+            await page.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+            const native=page.getByTestId('native-scan');
+            await native.getByText('J’ai l’autorisation d’utiliser ce relevé privé.',{exact:false}).click();
+            await native.getByLabel('Importer le maillage natif',{exact:true}).setInputFiles({name:'fixture.obj',mimeType:'text/plain',buffer:Buffer.from('v 0 0 0\nv 2 0 0\nv 0 0 2\nf 1 2 3\n')});
+            await native.getByText('3 sommets · 1 triangles · non texturé',{exact:true}).waitFor({timeout:20000});
+            await native.getByRole('button',{name:'Visiter le scan natif'}).click();
+            await page.waitForFunction(()=>window.__france3d.interior?.reconstructed?.geometry?.index?.count===3,null,{timeout:20000});
+            await page.getByRole('button',{name:'À pied',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+            console.log('Native scanner OBJ import and real local mesh preview verified with synthetic fixture');
+
 
 
 
@@ -349,7 +359,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=a71551a0276d071a67c3ad58a13523844a309edc")" = 'a71551a0276d071a67c3ad58a13523844a309edc'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=85ba326cf8be2ad2f6156cdc0f278bcc036160a7")" = '85ba326cf8be2ad2f6156cdc0f278bcc036160a7'; then exit 0; fi
             sleep 3
           done
           exit 1
