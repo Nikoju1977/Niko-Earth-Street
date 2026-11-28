@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: 'de3da580d5f2bf5b5690c65d4c75add59e8813f1'
+          ref: '3c836e6c5a3ebf2e9729c8f752e859d41928df71'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -199,6 +199,21 @@ jobs:
             await page.getByRole('button',{name:'Fermer le panneau'}).click();
             await page.setViewportSize({width:640,height:480});
             console.log('Quick dock, mobile viewport, interior raycast and exit verified',cloud.points.length);
+            // Explicit opt-in handoff from independent engine, without sending private scans.
+            const bridgePage=await browser.newPage({locale:'fr-FR',viewport:{width:390,height:844}});
+            try {
+              await bridgePage.goto('http://127.0.0.1:8080/Niko-Earth-Street/#niko=1&lat=47.559508&lon=-1.401836&area=120&height=5&alt=70',{waitUntil:'domcontentloaded'});
+              const bridge=bridgePage.getByTestId('niko-reality-bridge');
+              await bridge.getByText(/Emprise : 120.0 m²/).waitFor({timeout:15000});
+              await bridge.getByRole('button',{name:'Ignorer',exact:true}).click();
+              await bridge.waitFor({state:'hidden'});
+              assert.equal(new URL(bridgePage.url()).hash,'');
+            }finally{await bridgePage.close();}
+            await page.getByRole('button',{name:'Métrologie NIKO',exact:true}).waitFor();
+            const link=await page.evaluate(()=>{let received='';const original=window.open;try{window.open=(url)=>{received=String(url);return null;};document.querySelector('[aria-label="Métrologie NIKO"]').click();return received;}finally{window.open=original;}});
+            assert.equal(new URL(link).origin,'https://niko-reality-engine.vercel.app');
+            assert.equal(new URLSearchParams(new URL(link).hash.slice(1)).get('niko'),'1');
+            console.log('NIKO Reality Bridge handoff consent and outgoing map link verified');
             // Test navigation and image rendering with deterministic provider fixtures.
             await page.setViewportSize({width:390,height:844});
             await page.getByTestId('niko-dock').getByRole('button',{name:'Mode d’emploi',exact:true}).click();
@@ -595,7 +610,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=de3da580d5f2bf5b5690c65d4c75add59e8813f1")" = 'de3da580d5f2bf5b5690c65d4c75add59e8813f1'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=3c836e6c5a3ebf2e9729c8f752e859d41928df71")" = '3c836e6c5a3ebf2e9729c8f752e859d41928df71'; then exit 0; fi
             sleep 3
           done
           exit 1
