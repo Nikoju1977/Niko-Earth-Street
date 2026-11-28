@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '815815c41c0cc7fcc4d69aa268478a859ed75f2a'
+          ref: '881529488d10688ae1353f6f7f823497e266d956'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -294,8 +294,8 @@ jobs:
 
             // Isolate software WebGL camera readback before testing the full XR lifecycle.
             const cameraModule=stripTypeScriptTypes(readFileSync(process.env.GITHUB_WORKSPACE+'/frontend/src/viewer/cameraReadback.ts','utf8'),{mode:'strip'});
-            const cameraPixels=await page.evaluate(async code=>{const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));try{const {CameraReadback}=await import(url);const gl=document.createElement('canvas').getContext('webgl');if(!gl)throw Error('Camera fixture WebGL unavailable');const reader=new CameraReadback(gl),t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);const data=new Uint8Array(64*64*4);for(let i=0;i<data.length;i+=4){data[i]=210;data[i+1]=125;data[i+2]=60;data[i+3]=255;}gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,64,64,0,gl.RGBA,gl.UNSIGNED_BYTE,data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);const image=reader.capture(t,64,64);const pixels=image?Array.from(image.getContext('2d').getImageData(32,32,1,1).data):null;reader.dispose();gl.deleteTexture(t);gl.getExtension('WEBGL_lose_context')?.loseContext();return pixels;}finally{URL.revokeObjectURL(url);}},cameraModule);
-            assert.deepEqual(cameraPixels,[210,125,60,255]);console.log('Isolated camera texture GPU readback verified',cameraPixels);
+            const cameraPixels=await page.evaluate(async code=>{const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));try{const {CameraReadback}=await import(url);const gl=document.createElement('canvas').getContext('webgl');if(!gl)throw Error('Camera fixture WebGL unavailable');const reader=new CameraReadback(gl),t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);const data=new Uint8Array(64*64*4);for(let i=0;i<data.length;i+=4){const x=(i/4)%64,y=Math.floor(i/4/64);data[i]=x<32?210:20;data[i+1]=y<32?125:230;data[i+2]=60;data[i+3]=255;}gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,64,64,0,gl.RGBA,gl.UNSIGNED_BYTE,data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);const image=reader.capture(t,64,64);const pixels=image?[[16,16],[48,16],[16,48],[48,48]].map(([x,y])=>Array.from(image.getContext('2d').getImageData(x,y,1,1).data)):null;reader.dispose();gl.deleteTexture(t);gl.getExtension('WEBGL_lose_context')?.loseContext();return pixels;}finally{URL.revokeObjectURL(url);}},cameraModule);
+            assert.deepEqual(cameraPixels,[[210,230,60,255],[20,230,60,255],[210,125,60,255],[20,125,60,255]]);console.log('Isolated camera texture GPU readback verified',cameraPixels);
             // Avoid competing software GPU rendering while the scanner runs in its own browser.
             await page.evaluate(()=>window.__france3d.setScanPaused(true));
             // End-to-end test of the scanner lifecycle using explicit synthetic XR depth; no hardware claim.
@@ -483,7 +483,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=815815c41c0cc7fcc4d69aa268478a859ed75f2a")" = '815815c41c0cc7fcc4d69aa268478a859ed75f2a'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=881529488d10688ae1353f6f7f823497e266d956")" = '881529488d10688ae1353f6f7f823497e266d956'; then exit 0; fi
             sleep 3
           done
           exit 1
