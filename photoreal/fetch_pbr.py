@@ -16,8 +16,10 @@ def main():
     for label, asset in ASSETS.items():
         meta = json.loads(fetch("https://api.polyhaven.com/files/"+asset, LIMIT))
         staged = []
-        for kind, prop in [("color","diff"),("normal","nor_gl"),("roughness","rough")]:
-            item = meta[prop]["1k"]["jpg"]
+        for kind, prop in [("color","Diffuse"),("normal","nor_gl"),("roughness","Rough")]:
+            group = next((meta[k] for k in (prop, prop.lower(), "diff" if prop=="Diffuse" else prop) if k in meta), None)
+            if not group or "jpg" not in group.get("1k", {}): raise ValueError(f"{asset}: missing {prop} 1k JPG; available {list(meta)}")
+            item = group["1k"]["jpg"]
             url = item["url"]
             parsed = urllib.parse.urlparse(url)
             if parsed.scheme!="https" or parsed.hostname!="dl.polyhaven.org": raise ValueError("Unexpected asset host")
