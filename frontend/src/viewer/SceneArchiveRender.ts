@@ -12,7 +12,7 @@ export async function archiveGroup(group:THREE.Group,anchor:Anchor):Promise<Scen
   const g=child.geometry,p=g.getAttribute("position"),uv=g.getAttribute("uv"),col=g.getAttribute("color");
   const arr=(a:THREE.BufferAttribute|THREE.InterleavedBufferAttribute)=>Float32Array.from(a.array);
   const position=arr(p),index=g.index?Uint32Array.from(g.index.array):null,texCoords=uv?arr(uv):null,color=col?arr(col):null;
-  const groups=g.groups.map(q=>({start:q.start,count:q.count,materialIndex:q.materialIndex??0}));
+  const groups=g.groups.map((q:{start:number;count:number;materialIndex?:number})=>({start:q.start,count:q.count,materialIndex:q.materialIndex??0}));
   const mats=Array.isArray(child.material)?child.material:[child.material];
   const materials=mats.map(async(m):Promise<SceneMaterial>=>{
    if(!(m instanceof THREE.MeshBasicMaterial||m instanceof THREE.MeshStandardMaterial))throw Error("Matériau non sauvegardable");
@@ -38,7 +38,7 @@ export async function restoreGroup(raw:SceneArchive,maxDimension=2048){
  const a=validateArchive(raw),group=new THREE.Group();group.name="private-measured-world-overlay";group.rotation.y=a.anchor.yaw;
  try{for(const p of a.parts){
   const g=new THREE.BufferGeometry(),materials:THREE.Material[]=[];
-  const child=new THREE.Mesh(g,materials);group.add(child);
+  const child:THREE.Mesh<THREE.BufferGeometry,THREE.Material|THREE.Material[]>=new THREE.Mesh(g,materials);group.add(child);
   g.setAttribute("position",new THREE.BufferAttribute(p.position,3));if(p.index)g.setIndex(new THREE.BufferAttribute(p.index,1));if(p.uv)g.setAttribute("uv",new THREE.BufferAttribute(p.uv,2));if(p.color)g.setAttribute("color",new THREE.BufferAttribute(p.color,3));
   for(const q of p.groups)g.addGroup(q.start,q.count,q.materialIndex);
   for(const m of p.materials){
