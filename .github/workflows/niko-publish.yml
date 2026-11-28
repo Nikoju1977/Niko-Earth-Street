@@ -1,0 +1,65 @@
+name: Publish NIKO Earth Street
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/niko-publish.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: raus-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - name: Checkout reviewed application version
+        uses: actions/checkout@v4
+        with:
+          ref: 'f3b66f8864c9e211f825720e83b2c26ac75edc71'
+          persist-credentials: false
+      - name: Read Pages configuration
+        uses: actions/configure-pages@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Audio and map unit tests
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts
+      - name: Verify public API CORS
+        run: |
+          curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
+          cat /tmp/api.json
+          grep -Ei '^access-control-allow-origin: *(\*|https://nikoju1977.github.io)' /tmp/headers
+      - name: Compile
+        working-directory: frontend
+        env:
+          VITE_PUBLIC_BASE: /Niko-Earth-Street/
+          VITE_API_BASE: https://raus-photoreal-v6.vercel.app/api
+        run: |
+          npm run build
+          touch dist/.nojekyll
+          git rev-parse HEAD > dist/version.txt
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
