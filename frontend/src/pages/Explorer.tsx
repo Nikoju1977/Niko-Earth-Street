@@ -33,6 +33,7 @@ export default function Explorer() {
   const [immersive, setImmersive] = useState(false);
   const [look, setLook] = useState<WorldLook>("cinema");
   const [photo, setPhoto] = useState(true);
+  const [traffic,setTraffic]=useState(true);
   const [graphics,setGraphics]=useState<GraphicsMode>("auto");
   const [sensitivity,setSensitivity]=useState(1);
   const [walkSpeed,setWalkSpeed]=useState(1.8);
@@ -218,12 +219,12 @@ export default function Explorer() {
                 <p className="truncate text-[11px] text-slate-300 drop-shadow" data-testid="hud-current-place">{place}</p>
               </div>
             </div>
-            <SearchBar onGo={onSearch} />
+            <details className="niko-destination"><summary>Changer de lieu</summary><SearchBar onGo={onSearch}/></details>
           </div>
           <div className="flex flex-col items-end gap-2">
           <ControlsBar mode={mode} onMode={onMode} time={time} onTime={onTime} weatherLabel={hud?.weatherLabel} onHelp={() => setHelp(true)} />
-          <details className="world-options"><summary>Graphismes & commandes</summary>
-          <div className="world-settings"><label>Qualité <select value={graphics} onChange={ev=>{const v=ev.target.value as GraphicsMode;setGraphics(v);engine.current?.setGraphicsMode(v);}}><option value="auto">Automatique</option><option value="smooth">Fluidité</option><option value="detail">Détails</option></select></label>
+          <details className="world-options"><summary>Options avancées</summary>
+          <div className="world-settings"><label><input type="checkbox" checked={traffic} onChange={ev=>{setTraffic(ev.target.checked);engine.current?.setTraffic(ev.target.checked);}}/> Circulation et piétons simulés</label><label>Qualité <select value={graphics} onChange={ev=>{const v=ev.target.value as GraphicsMode;setGraphics(v);engine.current?.setGraphicsMode(v);}}><option value="auto">Automatique</option><option value="smooth">Fluidité</option><option value="detail">Détails</option></select></label>
           <label>Sensibilité <input type="range" min=".45" max="2" step=".05" value={sensitivity} onChange={ev=>{const v=Number(ev.target.value);setSensitivity(v);engine.current?.setLookSensitivity(v);}}/><output>{sensitivity.toFixed(2)}</output></label>
           <label>Vitesse à pied <input type="range" min="1" max="3.2" step=".1" value={walkSpeed} onChange={ev=>{const v=Number(ev.target.value);setWalkSpeed(v);engine.current?.setWalkSpeed(v);}}/><output>{walkSpeed.toFixed(1)} m/s</output></label>
           <label>Champ de vision <input type="range" min="50" max="90" step="5" value={fov} onChange={ev=>{const v=Number(ev.target.value);setFov(v);engine.current?.setViewFov(v);}}/><output>{fov}°</output></label>
@@ -294,7 +295,8 @@ export default function Explorer() {
       {!splash && <>
         <button type="button" className="world-focus" data-testid="world-focus" aria-pressed={immersive}
           onClick={() => setImmersive(v => !v)}>{immersive ? "Afficher le HUD" : "Mode cinéma"}</button>
-        {hud && <div className="world-status" aria-label="Télémétrie de déplacement">
+        {hud && !immersive && <div className="niko-traffic-status" data-testid="traffic-status">{traffic?`${hud.trafficCars??0} voitures · ${hud.trafficPeople??0} piétons simulés`:"Circulation désactivée"}</div>}
+        {hud && mode==="fly" && <div className="world-status" aria-label="Télémétrie de déplacement">
           <div><span>VITESSE</span><strong>{Math.round(hud.speedKmh)}</strong> km/h</div>
           <div><span>CAP</span><strong>{Math.round(hud.heading)}°</strong></div>
           <div><span>HAUTEUR</span><strong>{Math.round(hud.altitude)}</strong> m</div>
@@ -303,7 +305,7 @@ export default function Explorer() {
 
       {!splash && <RadioPanel hud={hud} immersive={immersive}/>}
       {!splash && mode==="walk" && !immersive && <button type="button" className="world-walk-camera" data-testid="walk-view-toggle" aria-pressed={walkThird} onClick={()=>{const v=!walkThird;setWalkThird(v);engine.current?.setWalkView(v);}}>{walkThird?"Vue subjective":"Vue personnage"}</button>}
-      {!splash && mode==="car" && !immersive && <div className="world-car-options"><button type="button" data-testid="car-flight-toggle" onClick={()=>engine.current?.toggleCarFlight()}>{hud?.carFlight==="landing"?"Annuler descente":hud?.carFlight==="jump"?"Décoller":hud?.carFlight?"Atterrir":"Décoller"}</button>{!hud?.carFlight&&<button type="button" onClick={()=>engine.current?.jumpCar()}>Saut</button>}<button type="button" onClick={()=>{const v=!chase;setChase(v);engine.current?.setCarView(v);}}>{chase?"Vue capot":"Vue poursuite"}</button><label>Carrosserie <input aria-label="Couleur carrosserie" type="color" value={carColor} onChange={ev=>{setCarColor(ev.target.value);engine.current?.setCarColor(ev.target.value);}}/></label></div>}
+      {!splash && mode==="car" && !immersive && <div className="world-car-options"><button type="button" data-testid="car-flight-toggle" onClick={()=>engine.current?.toggleCarFlight()}>{hud?.carFlight==="landing"?"Annuler descente":hud?.carFlight==="jump"?"Décoller":hud?.carFlight?"Atterrir":"Décoller"}</button>{!hud?.carFlight&&<button type="button" onClick={()=>engine.current?.jumpCar()}>Saut</button>}<button type="button" onClick={()=>{const v=!chase;setChase(v);engine.current?.setCarView(v);}}>{chase?"Vue capot":"Vue poursuite"}</button><details className="niko-car-extra"><summary>Plus</summary><label>Carrosserie <input aria-label="Couleur carrosserie" type="color" value={carColor} onChange={ev=>{setCarColor(ev.target.value);engine.current?.setCarColor(ev.target.value);}}/></label></details></div>}
       {!splash && mode==="car" && hud && <div className="world-speedometer" data-testid="car-speedometer" aria-label="Vitesse voiture"><strong>{Math.round(hud.speedKmh)}</strong><span>KM/H · {hud.carFlight?"VOL":"V8 7.0"}</span>{hud.carFlight&&<span className="world-flight-readout">{Math.round(hud.carFlightHeight??0)} M · {hud.carFlight==="landing"?"DESCENTE":hud.carFlight==="takeoff"?"DÉCOLLAGE":hud.carFlight==="jump"?"SAUT":"HOVER"}</span>}<div className="world-rpm"><i style={{width:Math.min(100,(hud.engineRpm??850)/6500*100)+"%"}}/></div><span>{hud.gear===-1?"R":hud.gear??1} · {Math.round(hud.engineRpm??850)} TR/MIN{(hud.tractionSlip??0)>.2?" · TCS":""}</span></div>}
       {!splash && mode==="fly" && hud && <div className="world-speedometer" data-testid="flight-instruments"><strong>{Math.round(hud.altitude)}</strong><span>M AGL · {Math.round(hud.speedKmh)} KM/H</span></div>}
       {!splash && !immersive && (routeMode || route) && <aside className="aaa-route" aria-live="polite" data-testid="world-route">

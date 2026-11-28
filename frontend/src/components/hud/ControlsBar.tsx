@@ -33,7 +33,8 @@ export default function ControlsBar(props: {
           <Footprints className="size-3.5" /> À pied
         </button>
         <button type="button" data-testid="btn-toggle-car-mode" aria-pressed={props.mode==="car"} onClick={()=>props.onMode("car")} className={cn(seg,props.mode==="car"?"bg-signal text-[#042F2E]":"text-slate-300 hover:bg-slate-800/70")}>Voiture</button>
-        <button
+      </div>
+      <details className="niko-mode-extra"><summary>Autres</summary><div className="niko-extra-inner">        <button
           data-testid="btn-toggle-fly-mode"
           aria-pressed={props.mode === "fly"}
           onClick={() => props.onMode("fly")}
@@ -41,9 +42,8 @@ export default function ControlsBar(props: {
         >
           <Plane className="size-3.5" /> Survol
         </button>
-      </div>
       <div
-        className="flex rounded-xl border border-slate-700/60 bg-slate-900/80 p-1 shadow-2xl backdrop-blur-md"
+        className="flex flex-wrap rounded-xl border border-slate-700/60 bg-slate-900/80 p-1 shadow-2xl backdrop-blur-md"
         role="group"
         aria-label="Heure du jour"
         data-testid="slider-time-of-day"
@@ -68,7 +68,7 @@ export default function ControlsBar(props: {
         className="flex items-center gap-1.5 rounded-xl border border-slate-700/60 bg-slate-900/80 px-3 py-2.5 text-xs text-slate-200 shadow-2xl backdrop-blur-md transition-[background-color,transform] duration-200 hover:bg-slate-800 active:scale-95"
       >
         <Keyboard className="size-3.5" /> Commandes
-      </button>
+      </button></div></details>
     </div>
   );
 }

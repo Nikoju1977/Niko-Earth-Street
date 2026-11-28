@@ -7,6 +7,7 @@ import { MuscleCar } from "./MuscleCar";
 import { Walker } from "./Walker";
 import { Atmosphere } from "./Atmosphere";
 import { ContactPatch } from "./ContactPatch";
+import { Traffic } from "./Traffic";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
@@ -37,6 +38,8 @@ export interface HudState {
   gear?:number;
   tractionSlip?:number;
   carThrottle?:number;
+  trafficCars?:number;
+  trafficPeople?:number;
   carFlight?:FlightPhase;
   carFlightHeight?:number;
   carVerticalSpeed?:number;
@@ -95,6 +98,7 @@ export class Engine {
   private hemi = new THREE.HemisphereLight();
   private atmosphere: Atmosphere;
   private contactPatch:ContactPatch;
+  private traffic:Traffic;
   private cloudCover=.32;
   private sunSprite: THREE.Sprite;
   private weatherFx: WeatherFx;
@@ -205,6 +209,7 @@ export class Engine {
     // Sky dome + sun disc
     this.atmosphere=new Atmosphere(this.renderer,this.scene,this.coarse);
     this.contactPatch=new ContactPatch(this.scene);
+    this.traffic=new Traffic(this.scene);
     const sunCanvas = document.createElement("canvas");
     sunCanvas.width = sunCanvas.height = 128;
     const g = sunCanvas.getContext("2d")!;
@@ -263,7 +268,7 @@ export class Engine {
     this.moveListeners.clear();
     this.overlays.dispose();
     this.weatherFx.dispose();
-    this.atmosphere.dispose();this.contactPatch.dispose();
+    this.atmosphere.dispose();this.contactPatch.dispose();this.traffic.dispose();
     const sunMat=this.sunSprite.material as THREE.SpriteMaterial;sunMat.map?.dispose();sunMat.dispose();
     this.streetMesh.dispose();
     this.survey.dispose();
@@ -323,6 +328,7 @@ export class Engine {
     }
   }
 
+  setTraffic(enabled:boolean){this.traffic.setEnabled(enabled);this.publish(true);}
   setStreetMesh(enabled:boolean) { this.streetMesh.setEnabled(enabled); this.publish(true); }
 
   setSurvey(enabled:boolean) { this.survey.setEnabled(enabled); this.publish(true); }
@@ -556,7 +562,7 @@ export class Engine {
         await this.tweenY(this.agl + 70, 700);
       }
       this.cb.onTeleport("loading", label);
-      this.tiles.reset(makeOrigin(lat, lon));
+      this.traffic.clear();this.tiles.reset(makeOrigin(lat, lon));
       this.overlays.sync();
       this.vel.set(0, 0, 0);
       p.x = 0;
@@ -720,10 +726,11 @@ export class Engine {
 
   private carBlocked(x:number,z:number,yaw:number){
     const sy=Math.sin(yaw),cy=Math.cos(yaw);
+    if(this.traffic.blocks(x,z,true))return true;
     // Conservative rectangular vehicle footprint, sample front, rear and side edges.
     for(const longitudinal of [-2.4,0,2.4])for(const lateral of [-.92,0,.92]){
       const a=x-sy*longitudinal+cy*lateral,b=z-cy*longitudinal-sy*lateral;
-      if(this.tiles.heightAt(a,b)===null||this.blocked(a,b))return true;
+      if(this.tiles.heightAt(a,b)===null||this.blocked(a,b)||this.traffic.blocks(a,b,true))return true;
     }
     return false;
   }
@@ -793,9 +800,10 @@ export class Engine {
     const nx = p.x + this.vel.x * dt, nz = p.z + this.vel.z * dt;
     if (this.mode === "walk") {
       const stuck = this.blocked(p.x, p.z); // spawned inside a building: let the player walk out
-      if (stuck || !this.blocked(nx, nz)) { p.x = nx; p.z = nz; }
-      else if (!this.blocked(nx, p.z)) { p.x = nx; this.vel.z = 0; }
-      else if (!this.blocked(p.x, nz)) { p.z = nz; this.vel.x = 0; }
+      const canWalk=(x:number,z:number)=>!this.blocked(x,z)&&!this.traffic.blocks(x,z,false);
+      if (stuck || canWalk(nx, nz)) { p.x = nx; p.z = nz; }
+      else if (canWalk(nx, p.z)) { p.x = nx; this.vel.z = 0; }
+      else if (canWalk(p.x, nz)) { p.z = nz; this.vel.x = 0; }
       else this.vel.set(0, 0, 0);
       const moving = Math.hypot(this.vel.x, this.vel.z);
       this.bob += dt * moving * 2.2;
@@ -896,6 +904,7 @@ export class Engine {
       this.fpsT = now;
       this.adaptQuality();
     }
+    this.traffic.update(dt,this.tiles,p.x,p.z,this.agl,this.mode==="car",this.coarse,this.quality,!this.busy&&this.mode!=="fly"&&!this.flight);
     this.publish(false);
     // Render vehicle independently from the collision/player camera.
     const driving=this.mode==="car"&&!this.busy;
@@ -985,7 +994,7 @@ export class Engine {
       street: this.street,
       poi: this.poi,
       grid: this.tiles.grid(tx, ty),
-      ...c,
+      ...c,...this.traffic.counts(),
       fps: this.fps,
       locked: document.pointerLockElement === this.renderer.domElement,
       tile: tileKey(tx, ty),

@@ -53,6 +53,7 @@ export interface TileBuild {
   fpCoords: Float32Array; // footprint rings (x,z pairs)
   fpStarts: Int32Array;
   fpBoxes: Float32Array;
+  trafficSegments?: Float32Array; // stride 7: x1,z1,x2,z2,width,flags,limit m/s
   nameSegs: Float32Array; // stride 5: x1, z1, x2, z2, nameIndex
   nameList: string[];
   spawnPts: Float32Array; // stride 2

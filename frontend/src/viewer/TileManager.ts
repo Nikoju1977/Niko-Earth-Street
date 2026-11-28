@@ -676,6 +676,8 @@ export class TileManager {
     return false;
   }
 
+  trafficNear(x:number,z:number,radius:number):Float32Array[]{return this.near(x,z,radius).flatMap(b=>b.trafficSegments?[b.trafficSegments]:[]);}
+
   streetAt(x: number, z: number): string | null {
     let best = 28, name: string | null = null;
     for (const b of this.near(x, z, 30)) {

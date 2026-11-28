@@ -782,6 +782,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   // 3D road carriageways (nettes à pied), vrais ponts et portails de tunnels.
   const decks: { pts: number[]; y: number; hw: number; base: number }[] = [];
   const mouths: { p: Pt; dir: Pt; w: number }[] = [];
+  const trafficSegments:number[]=[];
   for (const r of t.roads) {
     const st = ROAD_STYLE[r.kind];
     if (!st) continue;
@@ -800,6 +801,8 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
       }
       continue;
     }
+    // Simulated traffic: skip unknown direction high-speed roads, tunnels and bridges.
+    if(!r.bridge){const car=["minor","tertiary","secondary","primary"].includes(r.kind),ped=car||["path","pedestrian"].includes(r.kind);const flags=(car?1:0)+(ped?2:0);if(flags){const limit=car?(r.kind==="minor"?8.3:12.5):1.45;for(let i=0;i<pts.length-1;i++){const [x,z]=pts[i],[u,v]=pts[i+1];if(Math.hypot(u-x,v-z)>=1)trafficSegments.push(x,z,u,v,st.w,flags,limit);}}}
     if (r.bridge) {
       const dy = SLAB_H;
       const hw = st.w / 2;
@@ -1175,6 +1178,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     fpCoords: new Float32Array(fpCoords),
     fpStarts: new Int32Array(fpStarts),
     fpBoxes: new Float32Array(fpBoxes),
+    trafficSegments:new Float32Array(trafficSegments),
     nameSegs: new Float32Array(nameSegs),
     nameList,
     spawnPts: new Float32Array(spawn),
@@ -1192,6 +1196,7 @@ function transferables(b: TileBuild): Transferable[] {
   };
   [b.walls, b.terrain, b.stationSigns, ...b.groundWalls.map((g) => g.arrays), b.plainWalls, b.roofs, ...ROAD_MATS.map((m) => b.roads[m]), ...ROAD_MATS.map((m) => b.surfaceRoads[m])].forEach(add);
   list.push(b.heights.buffer, b.monuments.buffer, b.trees.buffer, b.fpCoords.buffer, b.fpStarts.buffer, b.fpBoxes.buffer, b.nameSegs.buffer, b.spawnPts.buffer);
+  if(b.trafficSegments)list.push(b.trafficSegments.buffer);
   const out = list as unknown as Transferable[];
   if (b.groundImage) out.push(b.groundImage);
   if (b.stationAtlas) out.push(b.stationAtlas);
