@@ -9,6 +9,9 @@ export function solveRtt(raw:unknown,now=Date.now()):RadioEstimate{
  const base=d.ranges[0],scale=M*Math.cos(base.lat*Math.PI/180);
  const pts=d.ranges.map(a=>({x:dl(a.lon,base.lon)*scale,y:(a.lat-base.lat)*M,r:Math.sqrt(a.distance**2-a.dh**2),u:Math.max(.5,a.accuracy+a.sigma*a.distance/Math.sqrt(a.distance**2-a.dh**2))}));
  if(pts.some(p=>Math.hypot(p.x,p.y)>200||p.u>20))throw Error("Géométrie RTT hors limites");
+ const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cy=pts.reduce((s,p)=>s+p.y,0)/pts.length;
+ const xx=pts.reduce((s,p)=>s+(p.x-cx)**2,0),yy=pts.reduce((s,p)=>s+(p.y-cy)**2,0),xy=pts.reduce((s,p)=>s+(p.x-cx)*(p.y-cy),0);
+ if(xx+yy<4||(xx*yy-xy*xy)/(xx+yy)**2<.015)throw Error("Bornes RTT colinéaires ou trop proches");
  let x=pts.reduce((s,p)=>s+p.x,0)/pts.length,y=pts.reduce((s,p)=>s+p.y,0)/pts.length;
  let aa=0,bb=0,cc=0;
  for(let i=0;i<30;i++){aa=bb=cc=0;let gx=0,gy=0;
