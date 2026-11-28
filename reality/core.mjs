@@ -28,3 +28,6 @@ export function selectEngine(photo,lat,lon){if(chooseReality(photo)==='photo')re
 export function cameraState(lat,lon,heading,pitch){if(!validCoords(lat,lon))return null;return {lat,lon,heading:Number.isFinite(heading)?((heading%360)+360)%360:undefined,pitch:Number.isFinite(pitch)?Math.max(-89,Math.min(89,pitch)):undefined};}
 export function realityURL(mode,lat,lon,heading,pitch){if(!['real','auto','photo','mesh','google','geo','splat','karta'].includes(mode))throw Error('Mode invalide');const p=new URLSearchParams(nativeURL(lat,lon,heading,pitch).split('?')[1]);p.set('mode',mode);return 'reality.html?'+p;}
 export function acceptNativeMessage(event,origin,source){if(event.origin!==origin||event.source!==source||event.data?.type!=='raus:camera')return null;const d=event.data;return cameraState(d.lat,d.lon,d.heading,d.pitch);}
+
+// Ground-level photomesh profile: prioritize geometry and textures in view, with bounded caches.
+export function streetMeshProfile(memory=4,travel='walk'){const low=!Number.isFinite(memory)||memory<=4;if(travel==='fly')return streamingProfile('auto',memory);return {maximumScreenSpaceError:low?12:6,cacheBytes:(low?96:192)*1048576,maximumCacheOverflowBytes:(low?24:48)*1048576,progressiveResolutionHeightFraction:.5,dynamicScreenSpaceError:false,cullRequestsWhileMoving:false,foveatedScreenSpaceError:false};}
