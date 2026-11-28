@@ -1,0 +1,10 @@
+test_roundtrip (test_survey.TestSurvey.test_roundtrip) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.158s
+
+OK
+Manifest TypeScript: compilation stricte et 6 assertions réussies.
+Python: compilation syntaxique apply.py et survey.py réussie.
+Test sur GeoTIFF synthétiques uniquement, pas de données IGN réelles.
+Compilation RAUS intégrale, rendu WebGL, géoréférencement terrain réel et appareils non vérifiés.
