@@ -1,4 +1,4 @@
-name: Publish NIKO Radar
+name: Publish NIKO Street and Interiors
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: 'a0613e804f379cb0b682418285853473c067ce51'
+          ref: '155d245da9e36b7cc00682cbfcb1fea7869f6236'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -83,7 +83,7 @@ jobs:
             const radar=page.getByTestId('niko-radar');
             await page.context().grantPermissions(['geolocation']);
             await page.context().setGeolocation({latitude:47.55,longitude:-1.4,accuracy:8});
-            await radar.locator('summary').click();
+            await page.getByRole('button',{name:'Radar',exact:true}).click();
             assert(await radar.getByRole('button',{name:'Activer la mesure GPS'}).isDisabled());
             assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
             await radar.getByRole('checkbox').check();
@@ -94,8 +94,31 @@ jobs:
             await radar.getByRole('button',{name:'Arrêter la mesure'}).click();
             await radar.getByRole('button',{name:'Effacer mes mesures'}).click();
             assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
-            await radar.locator('summary').click();
+            await page.getByRole('button',{name:'Radar',exact:true}).click();
             console.log('Local GPS consent, storage and deletion verified');
+            // Verify exclusive quick-access panels and preserve the game while navigating menus.
+            await page.getByRole('button',{name:'Radar',exact:true}).click();
+            await page.getByRole('button',{name:'Amis',exact:true}).click();
+            assert.equal(await page.getByTestId('niko-radar').evaluate(el=>el.open),false);
+            assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),true);
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),false);
+            // Inject only a synthetic nearby building fixture; no real private interior is inferred.
+            const interior=await page.evaluate(()=>{const e=window.__france3d,original=e.tiles.buildingAt;try{e.tiles.buildingAt=()=>({r:3,cx:0,cz:0});return e.toggleInterior();}finally{e.tiles.buildingAt=original;}});
+            assert(interior);
+            await page.getByTestId('interior-notice').waitFor({timeout:15000});
+            await page.waitForTimeout(500);
+            const cloud=await page.evaluate(()=>window.__france3d.scanInterior());
+            assert.equal(cloud.source,'synthetic-interior-raycast');assert(cloud.points.length>100);assert(cloud.points.every(p=>p.length===3&&p.every(Number.isFinite)));
+            await page.getByRole('button',{name:'Sortir du bâtiment',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:15000});
+            await page.setViewportSize({width:390,height:844});
+            const dock=await page.getByTestId('niko-dock').boundingBox();assert(dock&&dock.x>=0&&dock.x+dock.width<=391);
+            await page.getByRole('button',{name:'Radar',exact:true}).click();
+            const rp=await page.getByTestId('niko-radar').boundingBox();assert(rp&&rp.x>=0&&rp.x+rp.width<=391);
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            await page.setViewportSize({width:640,height:480});
+            console.log('Quick dock, mobile viewport, interior raycast and exit verified',cloud.points.length);
 
             // Two independent browser contexts, actual public server, synthetic users.
             await page.setViewportSize({width:640,height:480});
@@ -109,7 +132,7 @@ jobs:
             const p1=page.getByTestId('niko-connect');
             let created=false;
             try {
-              await p1.locator('summary').click();
+              await page.getByRole('button',{name:'Amis',exact:true}).click();
               await p1.getByLabel('Pseudo',{exact:true}).fill('Test Alice');
               await p1.getByRole('checkbox').check();
               await p1.getByRole('button',{name:'Créer un salon'}).click();
@@ -125,7 +148,7 @@ jobs:
               await second.evaluate(()=>window.__france3d.setGraphicsMode('smooth'));
               console.log('Second independent WebGL browser started');
               const p2=second.getByTestId('niko-connect');
-              await p2.locator('summary').click();
+              await second.getByRole('button',{name:'Amis',exact:true}).click();
               await p2.getByLabel('Pseudo',{exact:true}).fill('Test Bob');
               await p2.getByRole('checkbox').check();
               await p2.getByLabel('Code d’invitation').fill(room);
@@ -186,7 +209,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=a0613e804f379cb0b682418285853473c067ce51")" = 'a0613e804f379cb0b682418285853473c067ce51'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=155d245da9e36b7cc00682cbfcb1fea7869f6236")" = '155d245da9e36b7cc00682cbfcb1fea7869f6236'; then exit 0; fi
             sleep 3
           done
           exit 1
