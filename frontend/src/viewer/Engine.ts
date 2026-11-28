@@ -33,6 +33,7 @@ export interface HudState {
   engineRpm?:number;
   gear?:number;
   tractionSlip?:number;
+  carThrottle?:number;
   carFlight?:FlightPhase;
   carFlightHeight?:number;
   carVerticalSpeed?:number;
@@ -934,6 +935,7 @@ export class Engine {
       heading: deg,
       speedKmh,
       engineRpm:this.drivetrain.rpm,gear:this.drivetrain.gear,tractionSlip:this.drivetrain.slip,
+      carThrottle:this.busy?0:Math.min(1,Math.abs((this.keys.has("KeyW")||this.keys.has("ArrowUp")?1:0)-(this.keys.has("KeyS")||this.keys.has("ArrowDown")?1:0)+this.analog.y)),
       carFlight:this.flight?.phase,carFlightHeight:this.flight?Math.max(0,this.flight.y-(this.tiles.heightAt(p.x,p.z)??this.ground)):0,carVerticalSpeed:this.flight?.vy??0,
       altitude: this.agl,
       elevation: this.ground,

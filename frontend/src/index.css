@@ -258,3 +258,17 @@
 .world-rpm{height:5px;border-radius:4px;background:#ffffff25;overflow:hidden;margin:5px 0}.world-rpm i{display:block;height:100%;background:linear-gradient(90deg,#94d9d1 0%,#ffc49c 70%,#ff5757 100%);transition:width .12s linear}
 
 .world-flight-readout{display:block;color:#94d9d1!important;font-weight:650}.raus-world .world-car-options{max-width:calc(100vw - 24px);flex-wrap:wrap}.raus-world .world-car-options button[data-testid=car-flight-toggle]{background:#22505c;color:#fff;border-radius:6px}.raus-world .world-touch-keys{max-height:44dvh;flex-wrap:wrap;align-content:flex-start}@media(max-height:480px){.raus-world .world-touch-keys{max-height:132px}.raus-world .world-car-options{bottom:68px;max-width:170px}}
+
+/* Local radio and engine sound. Controls stay compact, independent volumes. */
+.raus-world .world-radio{position:absolute;z-index:28;top:calc(180px + env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));width:min(310px,calc(100vw - 24px));color:#f7f3eb;background:#0c1218e8;border:1px solid #ffffff36;border-radius:10px;pointer-events:auto;font-size:12px}
+.raus-world .world-radio:not([open]){width:max-content}.world-radio summary{padding:10px 12px;min-height:44px;cursor:pointer;font-weight:650}
+.world-radio-panel{display:grid;gap:8px;padding:8px 12px 12px;max-height:42dvh;overflow:auto;overscroll-behavior:contain}
+.world-radio-panel label{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:5px}
+.world-radio-panel input[type=range]{width:45%;accent-color:#f3ad8b}
+.world-radio-panel select,.world-radio-panel button,.world-radio-panel a{min-height:40px;padding:7px;border-radius:6px;border:1px solid #ffffff30;color:#f7f3eb;background:#17242d}
+.world-radio-panel select{width:100%}.world-radio-panel button[aria-pressed=true]{background:#94d9d1;color:#15232c}
+.world-radio-panel button:disabled{opacity:.45}.world-radio-panel a{display:inline-flex;align-items:center;text-decoration:none}
+.world-radio-file input{max-width:100%;font-size:11px}.world-radio-actions{display:flex;flex-wrap:wrap;gap:5px}.world-radio-title{overflow-wrap:anywhere;font-weight:600}.world-radio-panel small{color:#b4c5c6;font-size:10px}
+.raus-world .world-radio[data-immersive=true]{top:max(12px,env(safe-area-inset-top))}
+@media(max-height:480px){.raus-world .world-radio{top:calc(118px + env(safe-area-inset-top));width:min(285px,42vw)}.world-radio-panel{max-height:42dvh}}
+@media(pointer:coarse){.world-radio-panel button,.world-radio-panel a{min-height:44px}}
