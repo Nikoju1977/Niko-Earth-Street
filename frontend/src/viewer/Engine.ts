@@ -52,6 +52,7 @@ export interface HudState {
   privateHome?:boolean;
   photoRoom?:boolean;
   depthRoom?:boolean;
+  scanPhotoIncomplete?:boolean;
   worldScan?:boolean;
   worldScanVisible?:boolean;
   worldScanGeoreferenced?:boolean;
@@ -130,7 +131,7 @@ export class Engine {
   private privateHome=false;
   private photoRoom=false;
   private depthRoom=false;
-  private lastMeasured:{model:HomeModel;mesh:LocalMesh|undefined;spawn:[number,number,number];look:{yaw:number;pitch:number};appearance?:LocalAppearance}|null=null;
+  private lastMeasured:{model:HomeModel;mesh:LocalMesh|undefined;spawn:[number,number,number];look:{yaw:number;pitch:number};appearance?:LocalAppearance;photoQuality?:{coverage:number;complete:boolean}}|null=null;
   private stitchRevision=0;
   private worldScan:{lat:number;lon:number;yaw:number;offsetX:number;offsetZ:number;object:THREE.Group;key:string;floorOffset?:number;accuracy?:number}&VerticalAnchor|null=null;
   private photoFix:Fix|null=null;
@@ -386,7 +387,7 @@ export class Engine {
     if(!near){this.cb.onError("Approchez-vous à moins de 12 m d’un bâtiment chargé.");return false;}
     this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior();this.publish(true);return true;
   }
-  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance){if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance);this.stitchRevision++;this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
+  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance,photoQuality?:{coverage:number;complete:boolean}){if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance);this.stitchRevision++;this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance,photoQuality};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
   openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
   openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
   // Explicit private overlay at the current virtual player's position; no GPS claim and no upload.
@@ -396,13 +397,13 @@ export class Engine {
    return this.placeMeasuredAroundPlayer({fix,cal,vertical:verticalAnchor(fix,cal,datumOffset)});
   }
   clearGeoreferencedScan(){if(this.worldScan?.accuracy!==undefined)this.clearWorldScan();}
-  placeMeasuredAroundPlayer(anchor?:{fix:Fix;cal:Calibration;vertical?:VerticalAnchor}){const r=this.lastMeasured;if(!r||this.busy||this.mode!=="walk")return false;const p=this.camera.position,o=this.tiles.origin,ground=this.tiles.heightAt(p.x,p.z);if(!anchor&&(ground===null||!Number.isFinite(ground)))return false;
+  placeMeasuredAroundPlayer(anchor?:{fix:Fix;cal:Calibration;vertical?:VerticalAnchor}){const r=this.lastMeasured;if(!r||r.photoQuality?.complete===false||this.busy||this.mode!=="walk")return false;const p=this.camera.position,o=this.tiles.origin,ground=this.tiles.heightAt(p.x,p.z);if(!anchor&&(ground===null||!Number.isFinite(ground)))return false;
    this.clearWorldScan();const ll=anchor?anchor.fix:worldToLonLat(o,p.x,p.z),yaw=anchor?-anchor.cal.heading*Math.PI/180:(this.outsideLook?.yaw??this.yaw)-r.look.yaw,cs=Math.cos(yaw),sn=Math.sin(yaw);
    const object=new THREE.Group();object.name="private-measured-world-overlay";object.rotation.y=yaw;
    // Reuse measured geometry; this does not replace public map tiles or infer invisible surfaces.
    if(r.mesh){const m=r.mesh,g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(m.vertices.flat(),3));g.setIndex(m.faces.flat());g.computeVertexNormals();
     let material:THREE.Material|THREE.Material[];
-    if(r.appearance){const a=r.appearance;g.setAttribute("uv",new THREE.Float32BufferAttribute(a.uv.flat(),2));material=a.images.map(image=>{const t=new THREE.CanvasTexture(image);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.wrapS=t.wrapT=THREE.RepeatWrapping;return new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide,toneMapped:false});});const indices:number[]=[];for(let j=0;j<a.images.length;j++){const start=indices.length;for(let k=0;k<m.faces.length;k++)if(a.faceMaterial[k]===j)indices.push(...m.faces[k]);if(indices.length>start)g.addGroup(start,indices.length-start,j);}g.setIndex(indices);}
+    if(r.appearance){const a=r.appearance;g.setAttribute("uv",new THREE.Float32BufferAttribute(a.uv.flat(),2));material=a.images.map(image=>{const t=new THREE.CanvasTexture(image);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;return new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide,toneMapped:false});});const indices:number[]=[];for(let j=0;j<a.images.length;j++){const start=indices.length;for(let k=0;k<m.faces.length;k++)if(a.faceMaterial[k]===j)indices.push(...m.faces[k]);if(indices.length>start)g.addGroup(start,indices.length-start,j);}g.setIndex(indices);}
     else if(m.colors){const colors:number[]=[],c=new THREE.Color();for(const [red,green,blue] of m.colors){c.setRGB(red/255,green/255,blue/255,THREE.SRGBColorSpace);colors.push(c.r,c.g,c.b);}g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});}
     else material=new THREE.MeshStandardMaterial({color:0xc2d8d0,side:THREE.DoubleSide,roughness:.9});
     object.add(new THREE.Mesh(g,material));
@@ -1142,7 +1143,7 @@ export class Engine {
     const speedKmh = Math.hypot(this.vel.x, this.vel.z) * 3.6;
     const deg = ((-THREE.MathUtils.radToDeg(this.yaw) % 360) + 360) % 360;
     this.cb.onHud({
-      indoors:!!this.interior,privateHome:this.privateHome,photoRoom:this.photoRoom,depthRoom:this.depthRoom,worldScan:!!this.worldScan,worldScanVisible:!!this.worldScan?.object.visible,worldScanGeoreferenced:this.worldScan?.accuracy!==undefined,worldScanAccuracy:this.worldScan?.accuracy,
+      indoors:!!this.interior,privateHome:this.privateHome,photoRoom:this.photoRoom,depthRoom:this.depthRoom,scanPhotoIncomplete:this.depthRoom&&this.lastMeasured?.photoQuality?.complete===false,worldScan:!!this.worldScan,worldScanVisible:!!this.worldScan?.object.visible,worldScanGeoreferenced:this.worldScan?.accuracy!==undefined,worldScanAccuracy:this.worldScan?.accuracy,
       lat: ll.lat,
       lon: ll.lon,
       heading: deg,

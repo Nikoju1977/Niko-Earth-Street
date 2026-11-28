@@ -1,7 +1,7 @@
 import type {Point} from "./depthCloud";
 import type {ScanResult} from "./depthSurface";
 import type {LocalAppearance} from "./photoMesh";
-export type PhotoFrame={image:HTMLCanvasElement;view:Float32Array;projection:Float32Array;position:Point;forward:Point;depth:number[];columns:number;rows:number;score:number};
+export type PhotoFrame={image:HTMLCanvasElement;view:Float32Array;projection:Float32Array;position:Point;forward:Point;depth:number[];columns:number;rows:number;score:number;alphaMask?:{width:number;height:number;valid:Uint8Array}};
 export function projectMeasured(p:Point,f:Pick<PhotoFrame,"view"|"projection"|"depth"|"columns"|"rows">):[number,number,number]|null{
  const m=f.view,q=f.projection;
  const x=m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],y=m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13],z=m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14];
@@ -9,6 +9,7 @@ export function projectMeasured(p:Point,f:Pick<PhotoFrame,"view"|"projection"|"d
  const uu=(q[0]*x/d-q[8]+1)/2,vv=(1-q[5]*y/d+q[9])/2;
  if(!Number.isFinite(uu)||!Number.isFinite(vv)||uu<0||vv<0||uu>1||vv>1)return null;
  const u=uu,v=vv;
+ const mask=(f as PhotoFrame).alphaMask;if(mask){const mx=Math.min(mask.width-1,Math.floor(u*mask.width)),my=Math.min(mask.height-1,Math.floor(v*mask.height));if(!mask.valid[my*mask.width+mx])return null;}
  const i=Math.min(f.columns-1,Math.floor(u*f.columns)),j=Math.min(f.rows-1,Math.floor(v*f.rows));
  const observed=f.depth[j*f.columns+i];
  if(!Number.isFinite(observed)||Math.abs(observed-d)>Math.max(.05,d*.035))return null;
@@ -50,7 +51,7 @@ export function keepPhoto(frames:PhotoFrame[],f:PhotoFrame,max=7){
 function measuredColors(r:ScanResult,frames:PhotoFrame[],projections:([number,number,number]|null)[][]){
  const samples=frames.map(f=>{try{const c=document.createElement("canvas");const scale=Math.min(1,768/Math.max(f.image.width,f.image.height));c.width=Math.max(1,Math.round(f.image.width*scale));c.height=Math.max(1,Math.round(f.image.height*scale));const ctx=c.getContext("2d");if(!ctx)return null;ctx.drawImage(f.image,0,0,c.width,c.height);return {w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};}catch{return null;}});
  let measured=0;const covered:boolean[]=[];
- const colors=r.mesh.vertices.map((_,i)=>{let selected=-1,score=-Infinity;for(let k=0;k<frames.length;k++){const p=projections[k][i];if(!p||!samples[k])continue;const s=frames[k].score/(p[2]*p[2]);if(s>score){selected=k;score=s;}}if(selected<0){covered.push(false);return [165,174,170];}const q=projections[selected][i]!,im=samples[selected]!,x=Math.max(0,Math.min(im.w-1,Math.round(q[0]*(im.w-1)))),y=Math.max(0,Math.min(im.h-1,Math.round((1-q[1])*(im.h-1)))),o=(y*im.w+x)*4;if(im.data[o+3]<128){covered.push(false);return [165,174,170];}measured++;covered.push(true);return [im.data[o],im.data[o+1],im.data[o+2]];});
+ const colors=r.mesh.vertices.map((_,i)=>{let selected=-1,score=-Infinity;for(let k=0;k<frames.length;k++){const p=projections[k][i];if(!p||!samples[k])continue;const s=frames[k].score/(p[2]*p[2]);if(s>score){selected=k;score=s;}}if(selected<0){covered.push(false);return [255,98,35];}const q=projections[selected][i]!,im=samples[selected]!,x=Math.max(0,Math.min(im.w-1,Math.round(q[0]*(im.w-1)))),y=Math.max(0,Math.min(im.h-1,Math.round((1-q[1])*(im.h-1)))),o=(y*im.w+x)*4;if(im.data[o+3]<128){covered.push(false);return [255,98,35];}measured++;covered.push(true);return [im.data[o],im.data[o+1],im.data[o+2]];});
  const coverage=r.mesh.faces.filter(f=>f.every(i=>covered[i])).length/r.mesh.faces.length;
  return {result:measured?{...r,mesh:{...r.mesh,colors}}:r,appearance:null,coverage,mode:measured?"vertex" as const:"none" as const};
 }
@@ -63,11 +64,16 @@ export function cameraFrameScore(light:number,sharpness:number,opaqueRatio:numbe
 export function facePhotoProjection(a:Point,b:Point,c:Point,frame:PhotoFrame,projected?:([number,number,number]|null)[]){
  const ps=projected??[a,b,c].map(p=>projectMeasured(p,frame));if(ps.some(v=>!v))return null;
  const u=ps[0]!,v=ps[1]!,w=ps[2]!,area=Math.abs((v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]));
- if(area<1e-8)return null;
+ // Reject grazing angles, degenerate geometry and sub-pixel projections.
+ const ab=b.map((x,i)=>x-a[i]),ac=c.map((x,i)=>x-a[i]),normal=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
+ const center3=a.map((x,i)=>(x+b[i]+c[i])/3),ray=frame.position.map((x,i)=>x-center3[i]),length=Math.hypot(...normal)*Math.hypot(...ray);
+ if(!Number.isFinite(length)||length<1e-9)return null;
+ const facing=Math.abs(normal.reduce((n,x,i)=>n+x*ray[i],0))/length;
+ if(facing<.35||area*frame.image.width*frame.image.height<.15||ps.some(q=>!q||q[0]<.001||q[0]>.999||q[1]<.001||q[1]>.999))return null;
  const midpoint=(x:Point,y:Point):Point=>[(x[0]+y[0])/2,(x[1]+y[1])/2,(x[2]+y[2])/2];
  const center:Point=[(a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3,(a[2]+b[2]+c[2])/3];
  if(![center,midpoint(a,b),midpoint(b,c),midpoint(c,a)].every(p=>projectMeasured(p,frame)!==null))return null;
- return {area,score:area*frame.image.width*frame.image.height*frame.score};
+ return {area,facing,score:area*frame.image.width*frame.image.height*frame.score*facing*facing};
 }
 /** Bounded live triangle audit. Never infer completeness from a point-only percentage. */
 export function liveFaceCoverage(positions:Float32Array,indices:Uint16Array,frames:PhotoFrame[],limit=1500){
@@ -84,8 +90,7 @@ export function textureMeasured(r:ScanResult,frames:PhotoFrame[]):{result:ScanRe
  const projections=frames.map(f=>raw.map(p=>projectMeasured(p,f)));
  const vertices:Point[]=[],uv:[number,number][]=[],faces:number[][]=[],faceMaterial:number[]=[],ids=new Map<string,number>();
  const images=frames.map(f=>f.image),names=frames.map((_,i)=>"camera-"+(i+1)+".png");
- const grey=document.createElement("canvas");grey.width=grey.height=2;const ctx=grey.getContext("2d");if(!ctx)return {result:r,appearance:null,coverage:0,mode:"none"};
- ctx.fillStyle="#a5aeaa";ctx.fillRect(0,0,2,2);const fallback=images.length;images.push(grey);names.push("untextured.png");
+ const fallback=-1;
  let textured=0;
  for(const face of mesh.faces){
   let chosen=fallback,best=-Infinity;
@@ -93,12 +98,13 @@ export function textureMeasured(r:ScanResult,frames:PhotoFrame[]):{result:ScanRe
    const match=facePhotoProjection(raw[face[0]],raw[face[1]],raw[face[2]],frames[k],face.map(i=>projections[k][i]));
    if(match&&match.score>best){best=match.score;chosen=k;}
   }
-  if(chosen!==fallback)textured++;
+  if(chosen===fallback)continue;
+  textured++;
   const f=face.map(id=>{const key=id+":"+chosen;let next=ids.get(key);if(next===undefined){next=vertices.length;ids.set(key,next);vertices.push(mesh.vertices[id] as Point);const p=projections[chosen]?.[id];uv.push(p?[p[0],p[1]]:[.5,.5]);}return next;});
   if(vertices.length>60000)return measuredColors(r,frames,projections);
   faces.push(f);faceMaterial.push(chosen);
  }
  if(!textured)return measuredColors(r,frames,projections);
- if(textured===faces.length){images.pop();names.pop();grey.width=0;}
- return {result:{...r,mesh:{vertices,faces}},appearance:{uv,faceMaterial,names,images},coverage:textured/faces.length,mode:"uv"};
+ const used=[...new Set(faceMaterial)],materialMap=new Map(used.map((id,i)=>[id,i]));
+ return {result:{...r,mesh:{vertices,faces}},appearance:{uv,faceMaterial:faceMaterial.map(i=>materialMap.get(i)!),names:used.map(i=>names[i]),images:used.map(i=>images[i])},coverage:textured/mesh.faces.length,mode:"uv"};
 }
