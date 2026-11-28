@@ -42,7 +42,7 @@ export function textureMeasured(r:ScanResult,frames:PhotoFrame[]):{result:ScanRe
    if(score>best){best=score;chosen=k;}
   }
   if(chosen!==fallback)textured++;
-  const f=face.map(id=>{const key=id+":"+chosen;let next=ids.get(key);if(next===undefined){next=vertices.length;ids.set(key,next);vertices.push(mesh.vertices[id]);const p=projections[chosen]?.[id];uv.push(p?[p[0],p[1]]:[.5,.5]);}return next;});
+  const f=face.map(id=>{const key=id+":"+chosen;let next=ids.get(key);if(next===undefined){next=vertices.length;ids.set(key,next);vertices.push(mesh.vertices[id] as Point);const p=projections[chosen]?.[id];uv.push(p?[p[0],p[1]]:[.5,.5]);}return next;});
   if(vertices.length>60000)return {result:r,appearance:null,coverage:0};
   faces.push(f);faceMaterial.push(chosen);
  }
