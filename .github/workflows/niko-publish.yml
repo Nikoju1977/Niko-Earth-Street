@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '7111cf7acf16db3c8af10b7253b587132f51cba4'
+          ref: '5408f0cd00334d3e8b7c0e04731f0347c2e8cb29'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -132,7 +132,12 @@ jobs:
             await page.getByRole('button',{name:'Radar',exact:true}).click({timeout:90000});
             assert(await radar.getByRole('button',{name:'Activer la mesure GPS'}).isDisabled());
             assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
-            await radar.getByRole('checkbox').check();
+            // Exercise the real notification component while a consent panel is open.
+            await page.evaluate(()=>window.__france3d.cb.onError('Contrôle CI : notification cartographique temporaire'));
+            const notice=page.locator('[data-sonner-toast]').filter({hasText:'Contrôle CI : notification cartographique temporaire'});
+            await notice.waitFor({state:'visible',timeout:30000});
+            assert.equal(await notice.evaluate(el=>getComputedStyle(el).pointerEvents),'none','Passive notification must not intercept controls');
+            await radar.getByRole('checkbox').check({timeout:90000});
             await radar.getByRole('button',{name:'Activer la mesure GPS'}).click();
             await page.waitForFunction(()=>document.querySelector('[data-testid=radar-cells]')?.textContent==='1',null,{timeout:30000});
             const data=await page.evaluate(()=>JSON.parse(localStorage.getItem('niko-radar-local-v1')));
@@ -472,7 +477,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=7111cf7acf16db3c8af10b7253b587132f51cba4")" = '7111cf7acf16db3c8af10b7253b587132f51cba4'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=5408f0cd00334d3e8b7c0e04731f0347c2e8cb29")" = '5408f0cd00334d3e8b7c0e04731f0347c2e8cb29'; then exit 0; fi
             sleep 3
           done
           exit 1
