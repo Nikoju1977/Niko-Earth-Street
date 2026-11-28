@@ -1,4 +1,4 @@
-name: Publish NIKO Reality Spatial
+name: Publish NIKO Reality Acquisition HD
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '20e772263d286347f9e4c3889374bbfec8ba681c'
+          ref: '64107ed1c4f653cd33ce0ff1b841635c2b9b8871'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -262,6 +262,21 @@ jobs:
             await page.getByRole('button',{name:'À pied',exact:true}).click();
             await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
             console.log('Native scanner OBJ import and real local mesh preview verified with synthetic fixture');
+            // Real local image upload, UV material assignment and texture resolution; synthetic image only.
+            await page.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+            const photo64=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=64;c.height=64;const g=c.getContext('2d');g.fillStyle='#ff3300';g.fillRect(0,0,64,64);g.fillStyle='#2266ff';g.fillRect(0,0,32,32);return c.toDataURL('image/png').split(',')[1];});
+            await native.getByLabel('Importer OBJ MTL et photographies',{exact:true}).setInputFiles([
+              {name:'fixture.obj',mimeType:'text/plain',buffer:Buffer.from('mtllib fixture.mtl\nv 0 0 0\nv 2 0 0\nv 0 0 2\nvt 0 0\nvt 1 0\nvt 0 1\nusemtl wall\nf 1/1 2/2 3/3\n')},
+              {name:'fixture.mtl',mimeType:'text/plain',buffer:Buffer.from('newmtl wall\nmap_Kd wall.png\n')},
+              {name:'wall.png',mimeType:'image/png',buffer:Buffer.from(photo64,'base64')}
+            ]);
+            await native.getByText('1 triangles · 1 textures photo · 64×64',{exact:true}).waitFor({timeout:20000});
+            await native.getByRole('button',{name:'Visiter le scan natif'}).click();
+            await page.waitForFunction(()=>{const m=window.__france3d?.interior?.reconstructed;return m?.geometry?.attributes?.uv?.count===3&&m.material?.[0]?.map?.image?.width===64;},null,{timeout:20000});
+            await page.getByRole('button',{name:'À pied',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+            console.log('Local photographic UV texture import verified with synthetic PNG');
+
             // End-to-end test of the scanner lifecycle using explicit synthetic XR depth; no hardware claim.
             const xrContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
             try{
@@ -398,7 +413,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=20e772263d286347f9e4c3889374bbfec8ba681c")" = '20e772263d286347f9e4c3889374bbfec8ba681c'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=64107ed1c4f653cd33ce0ff1b841635c2b9b8871")" = '64107ed1c4f653cd33ce0ff1b841635c2b9b8871'; then exit 0; fi
             sleep 3
           done
           exit 1
