@@ -15,3 +15,4 @@ jobs:
           node-version: '22'
       - run: node --test tests/*.test.mjs
       - run: node tests/live-street-fusion.mjs
+      - run: node tests/live-osm-village.mjs

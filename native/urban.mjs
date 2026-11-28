@@ -28,7 +28,7 @@ export function buildingMesh(poly,h,y,spec=null){
  return {vertices:new Float32Array(vertices),indices:new Uint16Array(indices)};
 }
 
-export function roadWidth(tags={}){const w=Number.parseFloat(tags.width);if(Number.isFinite(w)&&w>=.5&&w<=30&&/^\d+(\.\d+)?\s*(m)?$/.test(String(tags.width)))return w;return ({motorway:12,trunk:9,primary:7,secondary:6,tertiary:5,residential:4.5,service:3,footway:1.5,path:1.2,cycleway:2,pedestrian:3})[tags.highway]??3;}
+export function roadWidth(tags={}){const w=Number.parseFloat(tags.width);if(Number.isFinite(w)&&w>=.5&&w<=30&&/^\d+(\.\d+)?\s*(m)?$/.test(String(tags.width)))return w;const lanes=Number(tags.lanes);if(Number.isInteger(lanes)&&lanes>=1&&lanes<=8&&!['footway','path','cycleway','steps','pedestrian'].includes(tags.highway))return Math.min(28,lanes*3.1);return ({motorway:12,trunk:9,primary:7,secondary:6,tertiary:5,residential:4.5,service:3,footway:1.5,path:1.2,cycleway:2,pedestrian:3,track:2.5,living_street:4,steps:1.4})[tags.highway]??3;}
 
 export function roadMesh(p,width,heights){if(p.length<2||p.length>500||!Number.isFinite(width)||width<=0||heights.length!==p.length)return null;const vertices=[],indices=[];for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.01)continue;const x=-dz/len*width/2,z=dx/len*width/2,k=vertices.length/5,ya=heights[i-1]+.12,yb=heights[i]+.12;vertices.push(a[0]+x,ya,a[1]+z,0,0,a[0]-x,ya,a[1]-z,1,0,b[0]+x,yb,b[1]+z,0,1,b[0]-x,yb,b[1]-z,1,1);indices.push(k,k+1,k+2,k+2,k+1,k+3);}return indices.length?{vertices:new Float32Array(vertices),indices:new Uint16Array(indices)}:null;}
 

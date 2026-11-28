@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {fetchStreetData} from '../native/network.mjs';import {roadWidth,terrainRoadMesh,densifyRoad} from '../native/urban.mjs';
+const road={tags:{highway:'residential'},geometry:[{lat:47.55,lon:-1.4},{lat:47.551,lon:-1.4}]};
+test('vector source preferred, no duplicate Overpass request',async()=>{const r=await fetchStreetData(47.55,-1.4,null,async()=>({provider:'OpenFreeMap',elements:[road],partial:false}),async()=>{throw Error('unexpected');});assert.equal(r.provider,'OpenFreeMap');});
+test('partial vector retained if fallback fails',async()=>{const r=await fetchStreetData(47.55,-1.4,null,async()=>({provider:'OpenFreeMap',elements:[road],partial:true}),async()=>{throw Error('offline');});assert.equal(r.partial,true);});
+test('road dimensions and terrain gap handling',()=>{assert.equal(roadWidth({lanes:'2'}),6.2);assert.equal(roadWidth({width:'5 m',lanes:'3'}),5);assert.equal(densifyRoad([[0,0],[20,0]],4).length,6);const g=terrainRoadMesh([[0,0],[4,0],[8,0],[12,0]],5,[10,11,null,12]);assert.equal(g.indices.length,6);});
