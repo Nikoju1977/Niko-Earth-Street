@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '3c836e6c5a3ebf2e9729c8f752e859d41928df71'
+          ref: '2253127e36ba179fcb92fafdc1d2ae9b06a78804'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -211,9 +211,26 @@ jobs:
             }finally{await bridgePage.close();}
             await page.getByRole('button',{name:'Métrologie NIKO',exact:true}).waitFor();
             const link=await page.evaluate(()=>{let received='';const original=window.open;try{window.open=(url)=>{received=String(url);return null;};document.querySelector('[aria-label="Métrologie NIKO"]').click();return received;}finally{window.open=original;}});
-            assert.equal(new URL(link).origin,'https://niko-reality-engine.vercel.app');
+            assert.equal(new URL(link).pathname,'/Niko-Earth-Street/metrology/');
             assert.equal(new URLSearchParams(new URL(link).hash.slice(1)).get('niko'),'1');
             console.log('NIKO Reality Bridge handoff consent and outgoing map link verified');
+            // Isolate map interaction from provider availability with a deterministic MapLibre module.
+            const metro=await browser.newPage({locale:'fr-FR',viewport:{width:390,height:844}});
+            try {
+              await metro.route('https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.mjs',route=>route.fulfill({contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:`
+                export class NavigationControl{}
+                export class Map{constructor(o){this.events={};this.map=document.getElementById(o.container);this.map.addEventListener('click',()=>this.events.click?.({point:{x:1,y:1},lngLat:{lat:47.55,lng:-1.4}}));}addControl(){}on(k,fn){this.events[k]=fn;if(k==='style.load'||k==='idle')queueMicrotask(fn)}isStyleLoaded(){return true}getStyle(){return{layers:[{id:'building-3d',type:'fill-extrusion','source-layer':'building'}]}}getSource(){return true}setTerrain(){}getTerrain(){return{source:'dem'}}queryTerrainElevation(){return -2}areTilesLoaded(){return true}queryRenderedFeatures(){return[{properties:{render_height:9,render_min_height:2},geometry:{type:'Polygon',coordinates:[[[-1.4,47.55],[-1.3999,47.55],[-1.3999,47.5501],[-1.4,47.5501],[-1.4,47.55]]]}}]}}
+              `}));
+              await metro.goto('http://127.0.0.1:8080/Niko-Earth-Street/metrology/#niko=1&lat=47.55&lon=-1.4',{waitUntil:'domcontentloaded'});
+              await metro.getByRole('button',{name:'Explorer la cible'}).waitFor();
+              await metro.locator('#map').click();
+              await metro.locator('#report').getByText('7.0 m',{exact:true}).waitFor();
+              await metro.locator('#report').getByText('-2.0 m',{exact:true}).waitFor();
+              await metro.getByRole('button',{name:'Explorer la cible'}).click();
+              await metro.getByTestId('niko-reality-bridge').getByText(/Hauteur : 7.0 m/).waitFor();
+              console.log('Integrated metrology fixture selection, negative DEM and return to immersive game verified');
+            }finally{await metro.close();}
+
             // Test navigation and image rendering with deterministic provider fixtures.
             await page.setViewportSize({width:390,height:844});
             await page.getByTestId('niko-dock').getByRole('button',{name:'Mode d’emploi',exact:true}).click();
@@ -610,7 +627,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=3c836e6c5a3ebf2e9729c8f752e859d41928df71")" = '3c836e6c5a3ebf2e9729c8f752e859d41928df71'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=2253127e36ba179fcb92fafdc1d2ae9b06a78804")" = '2253127e36ba179fcb92fafdc1d2ae9b06a78804'; then exit 0; fi
             sleep 3
           done
           exit 1
