@@ -1,31 +1,44 @@
 import {useEffect,useRef,useState} from "react";
 import type {Engine} from "@/viewer/Engine";
-import {saveScene,loadScene,deleteScene} from "@/viewer/sceneArchive";
+import {listSectors,saveSector,loadSector,deleteSector,loadScene,deleteScene,type SectorInfo} from "@/viewer/sceneArchive";
 export default function SceneArchivePanel({engine,onPreview}:{engine:{current:Engine|null};onPreview:()=>void}){
- const [allowed,setAllowed]=useState(false),[busy,setBusy]=useState(false),[status,setStatus]=useState("Sauvegarde locale volontaire."),[saved,setSaved]=useState<number|null>(null);
+ const [allowed,setAllowed]=useState(false),[busy,setBusy]=useState(false),[status,setStatus]=useState("Bibliothèque privée, stockage local."),[sectors,setSectors]=useState<SectorInfo[]>([]),[selected,setSelected]=useState(""),[stream,setStream]=useState(()=>engine.current?.sectorStreamingEnabled()??false);
  const mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
- async function perform(action:"save"|"restore"|"delete"){
+ async function refresh(){const items=await listSectors();if(mounted.current){setSectors(items.sort((a,b)=>b.saved-a.saved));setSelected(old=>items.some(s=>s.id===old)?old:items[0]?.id??"");}}
+ async function perform(action:"list"|"save"|"replace"|"restore"|"delete"|"migrate"|"deleteLegacy"|"stream"){
   if(busy||!allowed)return;setBusy(true);
   try{
-   if(action==="delete"){await deleteScene();if(mounted.current){setSaved(null);setStatus("Archive supprimée du stockage. Le décor actuellement affiché reste en mémoire.");}return;}
    const e=engine.current;if(!e)throw Error("Moteur non disponible");
-   if(action==="save"){
-    const archive=await e.snapshotMeasuredWorld();await saveScene(archive);
-    if(mounted.current){setSaved(archive.saved);setStatus("Décor et textures sauvegardés sur cet appareil.");}
+   if(action==="list"){await refresh();if(mounted.current)setStatus("Bibliothèque actualisée.");return;}
+   if(action==="stream"){if(e.sectorStreamingEnabled()){e.disableSectorStreaming();if(mounted.current){setStream(false);setStatus("Chargement de proximité désactivé.");}}else{await e.enableSectorStreaming();if(mounted.current){setStream(e.sectorStreamingEnabled());setStatus("Chargement du secteur géoréférencé le plus proche activé. Aucun secteur superposé au décor en cours.");}}return;}
+   if(action==="deleteLegacy"){await deleteScene();if(mounted.current)setStatus("Ancienne archive supprimée.");return;}
+   if(action==="delete"){if(!selected)throw Error("Sélectionnez un secteur.");e.disableSectorStreaming();setStream(false);await deleteSector(selected);await refresh();if(mounted.current)setStatus("Secteur supprimé du stockage. Le décor en cours d’édition reste en mémoire.");return;}
+   if(action==="migrate"){const old=await loadScene();if(!old)throw Error("Aucune ancienne sauvegarde");const meta=await saveSector(old,"archive-v1");await refresh();if(mounted.current){setSelected(meta.id);setStatus("Ancienne archive copiée dans la bibliothèque. Original conservé.");}return;}
+   if(action==="save"||action==="replace"){
+    if(action==="replace"&&!selected)throw Error("Sélectionnez un secteur à remplacer.");
+    const archive=await e.snapshotMeasuredWorld();const meta=await saveSector(archive,action==="replace"?selected:undefined);await refresh();
+    if(e.sectorStreamingEnabled())await e.enableSectorStreaming();
+    if(mounted.current){setSelected(meta.id);setStatus("Secteur sauvegardé · "+meta.triangles.toLocaleString()+" triangles.");}
    }else{
-    const archive=await loadScene();if(!archive)throw Error("Aucun décor sauvegardé");
+    if(!selected)throw Error("Sélectionnez un secteur.");const archive=await loadSector(selected);if(!archive)throw Error("Secteur absent");
     if(!mounted.current||engine.current!==e)throw Error("Restauration annulée");
-    const anchor=await e.restoreMeasuredWorld(archive);
-    if(mounted.current){setSaved(archive.saved);setStatus("Décor restauré · ancrage "+anchor.lat.toFixed(5)+", "+anchor.lon.toFixed(5)+". Approchez-vous de ce lieu dans le jeu pour le voir.");onPreview();}
+    const a=await e.restoreMeasuredWorld(archive);
+    if(mounted.current){setStatus("Secteur restauré · "+a.lat.toFixed(5)+", "+a.lon.toFixed(5)+". Approchez-vous de ce lieu dans le jeu.");onPreview();}
    }
   }catch(e){if(mounted.current)setStatus(e instanceof Error?e.message:"Stockage indisponible");}finally{if(mounted.current)setBusy(false);}
  }
- return <section className="reality-section" data-testid="scene-archive"><h3>Continuer ma reconstruction</h3><small>Une archive locale du décor triangulé, textures et position incluses. Elle peut contenir des informations privées. Aucun transfert au serveur ; le navigateur peut effacer son stockage.</small>
- <label><input type="checkbox" checked={allowed} disabled={busy} onChange={e=>setAllowed(e.target.checked)}/> Autoriser le stockage local de ce relevé privé.</label>
- <button type="button" disabled={!allowed||busy} onClick={()=>void perform("save")}>Sauvegarder le décor assemblé (remplace l’archive précédente)</button>
- <button type="button" disabled={!allowed||busy} onClick={()=>{if(window.confirm("Restaurer le décor sauvegardé et remplacer le relevé actuellement affiché ?"))void perform("restore");}}>Restaurer mon décor</button>
- <button type="button" disabled={!allowed||busy} onClick={()=>{if(window.confirm("Supprimer définitivement la sauvegarde locale ?"))void perform("delete");}}>Supprimer la sauvegarde locale</button>
- {saved!==null&&<small>Archive du {new Date(saved).toLocaleString()}</small>}<p role="status">{busy?"Traitement local…":status}</p>
- <small>Après restauration, capturez un nouveau scan puis utilisez « Assembler le véritable décor ». Limites : 120 000 triangles, 24 textures et 96 Mio par archive. Pas de reconnaissance automatique du lieu, ni de sauvegarde cloud.</small></section>;
+ return <section className="reality-section" data-testid="scene-archive"><h3>Bibliothèque des décors</h3><small>Relevés privés, photographies et coordonnées stockés uniquement sur cet appareil. Le navigateur peut effacer ces données.</small>
+ <label><input type="checkbox" checked={allowed} disabled={busy} onChange={e=>{setAllowed(e.target.checked);if(!e.target.checked){engine.current?.disableSectorStreaming();setStream(false);setSectors([]);setSelected("");}}}/> Autoriser la lecture et le stockage local des relevés privés.</label>
+ <button type="button" disabled={!allowed||busy} onClick={()=>void perform("list")}>Actualiser la bibliothèque</button>
+ <label>Secteurs ({sectors.length}/64)<select value={selected} disabled={!allowed||busy||!sectors.length} onChange={e=>setSelected(e.target.value)}>{!sectors.length&&<option value="">Aucun secteur chargé</option>}{sectors.map(s=><option key={s.id} value={s.id}>{s.anchor.lat.toFixed(5)}, {s.anchor.lon.toFixed(5)} · {s.triangles} triangles · {s.anchor.accuracy!==undefined?"GPS":"virtuel"} · {new Date(s.saved).toLocaleString()}</option>)}</select></label>
+ <small>{(sectors.reduce((n,s)=>n+s.bytes,0)/1048576).toFixed(1)} / 512 Mio dans la bibliothèque</small>
+ <button type="button" disabled={!allowed||busy} onClick={()=>void perform("save")}>Sauvegarder comme nouveau secteur</button>
+ <button type="button" disabled={!allowed||busy||!selected} onClick={()=>{if(window.confirm("Remplacer définitivement ce secteur par le décor actuel ?"))void perform("replace");}}>Mettre à jour le secteur sélectionné</button>
+ <button type="button" disabled={!allowed||busy||!selected} onClick={()=>{if(window.confirm("Restaurer ce secteur et remplacer le décor en mémoire ?"))void perform("restore");}}>Restaurer mon secteur pour le compléter</button>
+ <button type="button" disabled={!allowed||busy||!selected} onClick={()=>{if(window.confirm("Supprimer définitivement ce secteur ?"))void perform("delete");}}>Supprimer le secteur</button>
+ <button type="button" disabled={!allowed||busy} onClick={()=>void perform("stream")}>{stream?"Désactiver":"Activer"} le chargement automatique de proximité</button>
+ <details><summary>Ancienne sauvegarde</summary><button type="button" disabled={!allowed||busy} onClick={()=>void perform("migrate")}>Copier l’ancienne archive dans la bibliothèque</button><button type="button" disabled={!allowed||busy} onClick={()=>{if(window.confirm("Supprimer l’ancienne archive ?"))void perform("deleteLegacy");}}>Supprimer l’ancienne archive</button></details>
+ <p role="status">{busy?"Traitement local…":status}</p>
+ <small>Un secteur automatique à la fois, dans un rayon de 120 m et uniquement si géoréférencé. Suspendu pendant l’édition d’un décor. 120 000 triangles, 24 textures et 96 Mio par secteur. Le raccord entre secteurs nécessite encore un assemblage mesuré.</small></section>;
 }
