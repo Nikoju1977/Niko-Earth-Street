@@ -4,12 +4,14 @@ import type {HomeModel} from "./homeModel";
 type V=[number,number,number];
 export type NativeScan={model:HomeModel;mesh:LocalMesh;spawn:V};
 const finite=(v:number[])=>v.every(Number.isFinite);
-const maxV=30000,maxF=60000;
+// Match the existing validated dense mesh budget; indices stay below 65536.
+export const NATIVE_MAX_VERTICES=60000,NATIVE_MAX_TRIANGLES=120000;
+const maxV=NATIVE_MAX_VERTICES,maxF=NATIVE_MAX_TRIANGLES;
 type Raw={vertices:V[];faces:number[][];colors?:V[]};
-function face(out:number[][],ids:number[]){if(ids.length!==3)throw Error("Exportez un maillage triangulé");if(out.length>=maxF)throw Error("Limite : 60 000 triangles");if(!ids.every(Number.isInteger)||new Set(ids).size!==3)throw Error("Face invalide");out.push(ids);}
+function face(out:number[][],ids:number[]){if(ids.length!==3)throw Error("Exportez un maillage triangulé");if(out.length>=maxF)throw Error("Limite : 120 000 triangles");if(!ids.every(Number.isInteger)||new Set(ids).size!==3)throw Error("Face invalide");out.push(ids);}
 export function readObj(text:string):Raw{
  const vertices:V[]=[],faces:number[][]=[],colors:V[]=[];let allColors=true;
- for(const line of text.split(/\r?\n/)){const a=line.split("#",1)[0].trim().split(/\s+/);if(a[0]==="v"){if(vertices.length>=maxV||a.length<4)throw Error("Limite : 30 000 sommets");const p=a.slice(1,4).map(Number) as V;if(!finite(p))throw Error("Sommet invalide");vertices.push(p);const c=a.length===7?a.slice(4,7).map(Number):[];if(c.length===3&&finite(c)&&c.every(v=>v>=0&&v<=1))colors.push(c.map(v=>Math.round(v*255)) as V);else allColors=false;}
+ for(const line of text.split(/\r?\n/)){const a=line.split("#",1)[0].trim().split(/\s+/);if(a[0]==="v"){if(vertices.length>=maxV||a.length<4)throw Error("Limite : 60 000 sommets");const p=a.slice(1,4).map(Number) as V;if(!finite(p))throw Error("Sommet invalide");vertices.push(p);const c=a.length===7?a.slice(4,7).map(Number):[];if(c.length===3&&finite(c)&&c.every(v=>v>=0&&v<=1))colors.push(c.map(v=>Math.round(v*255)) as V);else allColors=false;}
  else if(a[0]==="f"){const ids=a.slice(1).map(v=>{const t=v.split("/")[0];if(!/^-?\d+$/.test(t))throw Error("Indice OBJ invalide");const n=Number(t);if(n===0)throw Error("Indice OBJ nul");return n<0?vertices.length+n:n-1;});face(faces,ids);}}
  return {vertices,faces,...(allColors&&colors.length===vertices.length?{colors}:{})};
 }
@@ -19,7 +21,9 @@ export function readPly(buffer:ArrayBuffer):Raw{
  const bytes=new Uint8Array(buffer),prefix=new TextDecoder().decode(bytes.subarray(0,Math.min(65536,bytes.length)));const match=/^end_header\r?\n/m.exec(prefix);if(!match||!prefix.startsWith("ply\n")&&!prefix.startsWith("ply\r\n"))throw Error("En-tête PLY invalide");
  const header=prefix.slice(0,match.index+match[0].length);const offset=new TextEncoder().encode(header).length;let fmt="",nv=0,nf=0,element="";const props:{type:string;name:string}[]=[];let list:{count:string;index:string}|null=null;
  for(const l of header.split(/\r?\n/)){const a=l.trim().split(/\s+/);if(a[0]==="format")fmt=a[1];if(a[0]==="element"){element=a[1];const n=Number(a[2]);if(!Number.isInteger(n)||n<0)throw Error("Nombre PLY invalide");if(element==="vertex")nv=n;else if(element==="face")nf=n;else throw Error("Élément PLY non pris en charge");}if(a[0]==="property"){if(element==="vertex"&&a.length===3&&scalar[a[1]])props.push({type:a[1],name:a[2]});else if(element==="face"&&a[1]==="list"&&scalar[a[2]]&&scalar[a[3]]&&["vertex_indices","vertex_index"].includes(a[4])&&!list)list={count:a[2],index:a[3]};else throw Error("Propriété PLY non prise en charge");}}
- if(nv<3||nv>maxV||nf<1||nf>maxF||!list||props.length>32||!["x","y","z"].every(k=>props.some(p=>p.name===k)))throw Error("PLY triangulé : 30 000 sommets / 60 000 faces maximum");
+ if(props.some(p=>p.name==="f_dc_0"||p.name==="opacity"||p.name==="scale_0"))throw Error("Gaussian splat PLY : format de rendu distinct, pas un maillage de collision");
+ if(nf===0)throw Error("Nuage de points sans faces : exportez un maillage triangulé depuis RTAB-Map");
+ if(nv<3||nv>maxV||nf>maxF||!list||props.length>32||!["x","y","z"].every(k=>props.some(p=>p.name===k)))throw Error("PLY triangulé : 60 000 sommets / 120 000 faces maximum");
  if(fmt!=="ascii"&&fmt!=="binary_little_endian")throw Error("Format PLY non pris en charge");
  const vertices:V[]=[],faces:number[][]=[],colors:V[]=[];const hasColors=["red","green","blue"].every(k=>props.some(p=>p.name===k));let at=offset,token=0;const ascii=fmt==="ascii"?new TextDecoder().decode(bytes.subarray(offset)).trim().split(/\s+/):[];const dv=new DataView(buffer);
  function read(type:string):number{let v:number;if(fmt==="ascii"){if(token>=ascii.length)throw Error("PLY tronqué");v=Number(ascii[token++]);}else{const [n,t]=scalar[type];if(at+n>bytes.length)throw Error("PLY tronqué");switch(t){case "i8":v=dv.getInt8(at);break;case "u8":v=dv.getUint8(at);break;case "i16":v=dv.getInt16(at,true);break;case "u16":v=dv.getUint16(at,true);break;case "i32":v=dv.getInt32(at,true);break;case "u32":v=dv.getUint32(at,true);break;case "f32":v=dv.getFloat32(at,true);break;default:v=dv.getFloat64(at,true);}at+=n;}if(!Number.isFinite(v))throw Error("Valeur PLY invalide");return v;}
