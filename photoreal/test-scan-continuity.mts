@@ -41,3 +41,6 @@ test("adaptive texture levels use measured footprint distance, preserve mobile b
 
 import {cameraFrameScore} from "../frontend/src/viewer/scanPhoto.ts";
 test("RGB quality accepts genuine smooth well-lit walls but rejects dark or transparent frames",()=>{assert(cameraFrameScore(128,0,1)>0);assert(cameraFrameScore(128,100,1)>cameraFrameScore(128,0,1));assert(cameraFrameScore(0,100,1)<0);assert(cameraFrameScore(128,100,0)<0);assert(cameraFrameScore(250,100,1)<0);});
+
+import {keepCoveragePhoto,photoCoverage} from "../frontend/src/viewer/scanPhoto.ts";
+test("coverage-based RGB retention replaces a redundant image with a distinct measured view",()=>{const projection=new Float32Array([1,0,0,0,0,1,0,0,0,0,-1,-1,0,0,-.2,0]);const make=(x:number,score:number)=>({image:{width:128,height:128} as HTMLCanvasElement,view:new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,-x,0,0,1]),projection,position:[x,0,0] as Point,forward:[0,0,-1] as Point,depth:Array(64).fill(2),columns:8,rows:8,score});const points=Array.from({length:60},(_,i):Point=>[(i<30?0:5)+(i%5)*.1,(i%6)*.1,-2]);const a=make(0,3),b=make(0,2),c=make(5,1),frames=[a,b];assert.equal(photoCoverage(points,frames),.5);keepCoveragePhoto(frames,c,points,2);assert.equal(photoCoverage(points,frames),1);assert.equal(frames.length,2);assert.equal(b.image.width,0);assert(frames.includes(c));});

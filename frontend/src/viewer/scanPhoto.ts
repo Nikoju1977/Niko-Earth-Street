@@ -13,6 +13,28 @@ export function projectMeasured(p:Point,f:Pick<PhotoFrame,"view"|"projection"|"d
  if(!Number.isFinite(observed)||Math.abs(observed-d)>Math.max(.05,d*.035))return null;
  return [u,1-v,d];
 }
+/** Estimate RGB coverage from sampled real 3D points, without guessing missing colours. */
+export function photoCoverage(points:Point[],frames:PhotoFrame[]){
+ if(!points.length||!frames.length)return 0;
+ let n=0;for(const p of points)if(frames.some(f=>projectMeasured(p,f)!==null))n++;
+ return n/points.length;
+}
+export function keepCoveragePhoto(frames:PhotoFrame[],f:PhotoFrame,points:Point[],max=7){
+ if(!points.length){keepPhoto(frames,f,max);return;}
+ const stride=Math.max(1,Math.ceil(points.length/1800)),sample=points.filter((_,i)=>i%stride===0);
+ const all=[...frames,f],count=new Uint8Array(sample.length),masks=all.map(frame=>Uint8Array.from(sample,p=>projectMeasured(p,frame)?1:0));
+ for(const mask of masks)for(let i=0;i<mask.length;i++)count[i]+=mask[i];
+ let hits=0,newHits=0;for(let i=0;i<count.length;i++){if(count[i])hits++;if(count[i]===1&&masks[all.length-1][i])newHits++;}
+ const close=frames.findIndex(a=>Math.hypot(a.position[0]-f.position[0],a.position[1]-f.position[1],a.position[2]-f.position[2])<.20&&a.forward.reduce((s,v,i)=>s+v*f.forward[i],0)>.985);
+ if(frames.length<max&&!(close>=0&&newHits<Math.max(2,sample.length*.005))){frames.push(f);return;}
+ const loss=(k:number)=>masks[k].reduce((n,v,i)=>n+(v&&count[i]===1?1:0),0);
+ // Prefer coverage first, then image quality only when both cover the same amount.
+ let drop=all.length-1,best=loss(drop);
+ for(let k=0;k<frames.length;k++){const l=loss(k);if(l<best||(l===best&&all[k].score<all[drop].score)){drop=k;best=l;}}
+ if(drop===all.length-1){f.image.width=0;return;}
+ if(hits-best<0){f.image.width=0;return;}
+ frames[drop].image.width=0;frames[drop]=f;
+}
 export function keepPhoto(frames:PhotoFrame[],f:PhotoFrame,max=7){
  const close=frames.findIndex(a=>Math.hypot(a.position[0]-f.position[0],a.position[1]-f.position[1],a.position[2]-f.position[2])<.45&&a.forward.reduce((s,v,i)=>s+v*f.forward[i],0)>.92);
  if(close>=0){if(f.score>frames[close].score){frames[close].image.width=0;frames[close]=f;}else f.image.width=0;return;}
