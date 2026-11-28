@@ -8,7 +8,7 @@ import type { Origin } from "./geo";
 import { tileKey, worldToGlobal } from "./geo";
 import { createGroundFacade, type Materials } from "./materials";
 import { sampleGrid } from "./terrain";
-import { inPilot, loadPhotoTile } from "./ignOrtho";
+import { inOrthoRegion, loadPhotoTile } from "./ignOrtho";
 import {visualBudget,type GraphicsMode} from "./motion";
 import { globalToLonLat } from "./geo";
 
@@ -125,7 +125,7 @@ export class TileManager {
     const {tx,ty}=this.tileAt(x,z), e=this.tiles.get(tileKey(tx,ty));
     if(!this.photoEnabled) return "Synthétique";
     const ll=globalToLonLat(tx+.5,ty+.5);
-    if(!inPilot(ll.lat,ll.lon))return "Hors zone pilote";
+    if(!inOrthoRegion(ll.lat,ll.lon))return "Hors zone orthophoto IGN";
     const p=e&&this.photoMaps.get(e);
     if(p)return "IGN "+p.source+" "+p.size+"² · "+this.photoMaps.size+" dalles";
     if(e&&(this.photoRetry.get(e)??0)>performance.now())return "Synthétique (IGN indisponible)";
@@ -142,7 +142,7 @@ export class TileManager {
     if(!this.photoEnabled)return;
     const ring=(e:Entry)=>Math.max(Math.abs(e.x-tx),Math.abs(e.y-ty));
     const ll=globalToLonLat(tx+.5,ty+.5);
-    if(!inPilot(ll.lat,ll.lon)){this.photoJob?.ctrl.abort();for(const old of [...this.photoMaps.keys()])this.restorePhoto(old);return;}
+    if(!inOrthoRegion(ll.lat,ll.lon)){this.photoJob?.ctrl.abort();for(const old of [...this.photoMaps.keys()])this.restorePhoto(old);return;}
     const limit=this.photoBudget.tiles;
     const requested=(e:Entry)=>ring(e)===0?this.photoBudget.centre:this.photoBudget.neighbour;
     for(const [e,p] of [...this.photoMaps.entries()]){
@@ -157,7 +157,7 @@ export class TileManager {
     // One network job at a time; centre first, then immediate neighbours.
     const candidates=[...this.tiles.values()].filter(e=>{
       if(!e.group||e.status!=="ready"||ring(e)>1||(this.photoRetry.get(e)??0)>performance.now())return false;
-      const p=globalToLonLat(e.x+.5,e.y+.5);if(!inPilot(p.lat,p.lon))return false;
+      const p=globalToLonLat(e.x+.5,e.y+.5);if(!inOrthoRegion(p.lat,p.lon))return false;
       const size=requested(e);
       const old=this.photoMaps.get(e);return !old||old.requested<size;
     }).sort((a,b)=>ring(a)-ring(b)||a.priority-b.priority);
