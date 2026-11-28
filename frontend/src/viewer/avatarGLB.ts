@@ -1,6 +1,6 @@
 /** Preflight self-contained GLB files before allocating GPU resources. */
 export const AVATAR_MAX_BYTES=16*1024*1024;
-type Entry={uri?:unknown;count?:number;mode?:number;indices?:number;attributes?:Record<string,number>;primitives?:Entry[]};
+type Entry={byteLength?:number;uri?:unknown;count?:number;mode?:number;indices?:number;attributes?:Record<string,number>;primitives?:Entry[]};
 type Header={asset?:{version?:string};buffers?:Entry[];images?:Entry[];accessors?:Entry[];meshes?:Entry[];skins?:unknown[];nodes?:unknown[];animations?:unknown[];extensionsRequired?:string[]};
 export function inspectAvatarGLB(bytes:ArrayBuffer,mobile:boolean){
  if(bytes.byteLength<20||bytes.byteLength>AVATAR_MAX_BYTES)throw Error("GLB limité à 16 Mio");
@@ -10,8 +10,11 @@ export function inspectAvatarGLB(bytes:ArrayBuffer,mobile:boolean){
  if(n<2||n>2*1024*1024||20+n>bytes.byteLength)throw Error("En-tête GLB invalide");
  const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,n))) as Header;
  if(doc.asset?.version!=="2.0"||!doc.skins?.length||!doc.animations?.length||!doc.meshes?.length)throw Error("Avatar GLB avec squelette et animations requis");
- if(doc.extensionsRequired?.length)throw Error("GLB non compressé requis");
+ const supported=new Set(["EXT_meshopt_compression","KHR_mesh_quantization","KHR_texture_basisu"]);
+ if(doc.extensionsRequired?.some(e=>!supported.has(e)))throw Error("Extension GLB non prise en charge : "+doc.extensionsRequired.filter(e=>!supported.has(e)).join(", "));
  if((doc.buffers??[]).some(b=>b.uri!==undefined)||(doc.images??[]).some(b=>b.uri!==undefined))throw Error("Textures et buffers intégrés uniquement");
+ const total=(doc.buffers??[]).reduce((sum,b)=>{if(!Number.isSafeInteger(b.byteLength)||b.byteLength!<0)throw Error("Buffer GLB invalide");return sum+b.byteLength!;},0);
+ if(total>64*1024*1024)throw Error("Buffers GLB décompressés trop volumineux");
  if((doc.nodes?.length??0)>350||(doc.images?.length??0)>12||(doc.animations?.length??0)>30)throw Error("Avatar trop complexe");
  let triangles=0;
  for(const mesh of doc.meshes)for(const p of mesh.primitives??[]){
