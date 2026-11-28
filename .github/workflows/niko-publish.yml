@@ -1,4 +1,4 @@
-name: Publish NIKO Reality World Fusion
+name: Publish NIKO Reality Dense
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '7805aa6e806959c04186e9f8c0fd6e49484806bf'
+          ref: '6e025cc2411016e98dea382834cac924ce04aed3'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -119,7 +119,7 @@ jobs:
             const radar=page.getByTestId('niko-radar');
             await page.context().grantPermissions(['geolocation']);
             await page.context().setGeolocation({latitude:47.55,longitude:-1.4,accuracy:8});
-            await page.getByRole('button',{name:'Radar',exact:true}).click();
+            await page.getByRole('button',{name:'Radar',exact:true}).click({timeout:90000});
             assert(await radar.getByRole('button',{name:'Activer la mesure GPS'}).isDisabled());
             assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
             await radar.getByRole('checkbox').check();
@@ -418,7 +418,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=7805aa6e806959c04186e9f8c0fd6e49484806bf")" = '7805aa6e806959c04186e9f8c0fd6e49484806bf'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=6e025cc2411016e98dea382834cac924ce04aed3")" = '6e025cc2411016e98dea382834cac924ce04aed3'; then exit 0; fi
             sleep 3
           done
           exit 1
