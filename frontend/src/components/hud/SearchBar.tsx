@@ -1,3 +1,4 @@
+import {useLanguage} from "@/lib/language";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { MapPin, Search, Loader2, Landmark } from "lucide-react";
@@ -15,6 +16,7 @@ function useDebounced<T>(value: T, ms: number) {
 }
 
 export default function SearchBar({ onGo, autoFocus = false }: { onGo: (r: GeoResult) => void; autoFocus?: boolean }) {
+ const {t}=useLanguage();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -61,8 +63,8 @@ export default function SearchBar({ onGo, autoFocus = false }: { onGo: (r: GeoRe
             if (e.key === "Escape") (e.target as HTMLInputElement).blur();
           }}
           autoFocus={autoFocus}
-          placeholder="Une adresse, une ville, un lieu…"
-          aria-label="Rechercher une adresse dans le monde"
+          placeholder={t("Une adresse, une ville, un lieu…")}
+          aria-label={t("Rechercher une adresse dans le monde")}
           className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
         />
         {isFetching && <Loader2 className="size-4 animate-spin text-cyan-300" data-testid="search-loading" />}
@@ -82,7 +84,7 @@ export default function SearchBar({ onGo, autoFocus = false }: { onGo: (r: GeoRe
         >
           {results.length === 0 && !isFetching && (
             <li className="px-3 py-2 text-xs text-slate-400" data-testid="search-empty">
-              {isError ? "Recherche indisponible pour le moment." : "Aucun résultat trouvé."}
+              {isError ? t("Recherche indisponible pour le moment.") : t("Aucun résultat trouvé.")}
             </li>
           )}
           {results.map((r, i) => (
