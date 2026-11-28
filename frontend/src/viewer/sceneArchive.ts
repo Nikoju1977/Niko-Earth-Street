@@ -21,11 +21,34 @@ export function validateArchive(raw:unknown):SceneArchive{
  if(triangles>120000||bytes>96*1024*1024||photos>24)throw Error("Budget de sauvegarde dépassé (120 000 triangles, 96 Mio, 24 textures)");
  return a;
 }
-const DB="niko-private-reconstruction",STORE="scenes",KEY="latest";
-async function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>{r.result.createObjectStore(STORE);};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error??Error("Stockage indisponible"));r.onblocked=()=>reject(Error("Stockage bloqué par un autre onglet"));});}
-async function transaction<T>(mode:IDBTransactionMode,run:(s:IDBObjectStore)=>IDBRequest<T>):Promise<T>{
- const db=await openDb();try{return await new Promise<T>((resolve,reject)=>{const tx=db.transaction(STORE,mode),r=run(tx.objectStore(STORE));tx.oncomplete=()=>resolve(r.result);tx.onerror=()=>reject(tx.error??Error("Stockage impossible"));tx.onabort=()=>reject(tx.error??Error("Stockage annulé"));});}finally{db.close();}
+export type SectorInfo={id:string;saved:number;anchor:SceneArchive["anchor"];triangles:number;bytes:number};
+const DB="niko-private-reconstruction",STORE="scenes",CATALOG="sectors",KEY="latest";
+const MAX_SECTORS=64,MAX_BYTES=512*1024*1024;
+export function sectorInfo(a:SceneArchive,id:string):SectorInfo{
+ validateArchive(a);let triangles=0,bytes=0;for(const p of a.parts){triangles+=(p.index?.length??p.position.length/3)/3;bytes+=p.position.byteLength+(p.index?.byteLength??0)+(p.uv?.byteLength??0)+(p.color?.byteLength??0)+p.materials.reduce((n,m)=>n+(m.photo?.size??0),0);}
+ return {id,saved:a.saved,anchor:{...a.anchor},triangles,bytes};
 }
+export function nearestSector(sectors:SectorInfo[],lat:number,lon:number,radius=120){
+ if(![lat,lon,radius].every(Number.isFinite)||Math.abs(lat)>90||Math.abs(lon)>180||radius<=0)return null;
+ let best:SectorInfo|null=null,distance=radius;
+ for(const s of sectors){if(s.anchor.accuracy===undefined)continue;const dy=(s.anchor.lat-lat)*111195,dx=(((s.anchor.lon-lon+540)%360)-180)*111195*Math.cos((lat+s.anchor.lat)*Math.PI/360),d=Math.hypot(dx,dy);if(d<distance){distance=d;best=s;}}
+ return best?{sector:best,distance}:null;
+}
+async function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,2);r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE);if(!db.objectStoreNames.contains(CATALOG))db.createObjectStore(CATALOG);};r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();resolve(r.result);};r.onerror=()=>reject(r.error??Error("Stockage indisponible"));r.onblocked=()=>reject(Error("Stockage bloqué par un autre onglet"));});}
+async function transaction<T>(mode:IDBTransactionMode,run:(s:IDBObjectStore)=>IDBRequest<T>,store=STORE):Promise<T>{
+ const db=await openDb();try{return await new Promise<T>((resolve,reject)=>{const tx=db.transaction(store,mode),r=run(tx.objectStore(store));tx.oncomplete=()=>resolve(r.result);tx.onerror=()=>reject(tx.error??Error("Stockage impossible"));tx.onabort=()=>reject(tx.error??Error("Stockage annulé"));});}finally{db.close();}
+}
+export async function listSectors():Promise<SectorInfo[]>{return transaction("readonly",s=>s.getAll(),CATALOG);}
+export async function saveSector(a:SceneArchive,id=crypto.randomUUID()){
+ const meta=sectorInfo(a,id);if(!/^[a-zA-Z0-9-]{1,80}$/.test(id))throw Error("Identifiant invalide");
+ const db=await openDb();try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction([STORE,CATALOG],"readwrite"),cat=tx.objectStore(CATALOG),req=cat.getAll();let failure:Error|null=null;
+ req.onsuccess=()=>{const others=(req.result as SectorInfo[]).filter(s=>s.id!==id);if(others.length>=MAX_SECTORS||others.reduce((sum,s)=>sum+s.bytes,0)+meta.bytes>MAX_BYTES){failure=Error("Bibliothèque pleine : supprimez un secteur avant d’enregistrer.");tx.abort();return;}tx.objectStore(STORE).put(a,"sector:"+id);cat.put(meta,id);};
+ tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error??Error("Sauvegarde impossible"));tx.onabort=()=>reject(failure??tx.error??Error("Sauvegarde annulée"));});}finally{db.close();}
+ return meta;
+}
+export async function loadSector(id:string){const a=await transaction("readonly",s=>s.get("sector:"+id));return a===undefined?null:validateArchive(a);}
+export async function deleteSector(id:string){const db=await openDb();try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction([STORE,CATALOG],"readwrite");tx.objectStore(STORE).delete("sector:"+id);tx.objectStore(CATALOG).delete(id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error??Error("Suppression impossible"));tx.onabort=()=>reject(tx.error??Error("Suppression annulée"));});}finally{db.close();}}
+// Preserve the v1 archive and allow an explicit migration rather than duplicating it silently.
 export async function saveScene(a:SceneArchive){validateArchive(a);await transaction("readwrite",s=>s.put(a,KEY));}
 export async function loadScene(){const a=await transaction("readonly",s=>s.get(KEY));return a===undefined?null:validateArchive(a);}
 export async function deleteScene(){await transaction("readwrite",s=>s.delete(KEY));}
