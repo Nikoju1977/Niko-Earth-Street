@@ -11,7 +11,7 @@ export default function SceneArchivePanel({engine,onPreview}:{engine:{current:En
   try{
    const e=engine.current;if(!e)throw Error("Moteur non disponible");
    if(action==="list"){await refresh();if(mounted.current)setStatus("Bibliothèque actualisée.");return;}
-   if(action==="stream"){if(e.sectorStreamingEnabled()){e.disableSectorStreaming();if(mounted.current){setStream(false);setStatus("Chargement de proximité désactivé.");}}else{await e.enableSectorStreaming();if(mounted.current){setStream(e.sectorStreamingEnabled());setStatus("Chargement du secteur géoréférencé le plus proche activé. Aucun secteur superposé au décor en cours.");}}return;}
+   if(action==="stream"){if(e.sectorStreamingEnabled()){e.disableSectorStreaming();if(mounted.current){setStream(false);setStatus("Chargement de proximité désactivé.");}}else{await e.enableSectorStreaming();if(mounted.current){setStream(e.sectorStreamingEnabled());setStatus("Chargement des secteurs géoréférencés proches activé. Les emprises incompatibles sont exclues.");}}return;}
    if(action==="deleteLegacy"){await deleteScene();if(mounted.current)setStatus("Ancienne archive supprimée.");return;}
    if(action==="delete"){if(!selected)throw Error("Sélectionnez un secteur.");e.disableSectorStreaming();setStream(false);await deleteSector(selected);await refresh();if(mounted.current)setStatus("Secteur supprimé du stockage. Le décor en cours d’édition reste en mémoire.");return;}
    if(action==="migrate"){const old=await loadScene();if(!old)throw Error("Aucune ancienne sauvegarde");const meta=await saveSector(old,"archive-v1");await refresh();if(mounted.current){setSelected(meta.id);setStatus("Ancienne archive copiée dans la bibliothèque. Original conservé.");}return;}
@@ -40,5 +40,5 @@ export default function SceneArchivePanel({engine,onPreview}:{engine:{current:En
  <button type="button" disabled={!allowed||busy} onClick={()=>void perform("stream")}>{stream?"Désactiver":"Activer"} le chargement automatique de proximité</button>
  <details><summary>Ancienne sauvegarde</summary><button type="button" disabled={!allowed||busy} onClick={()=>void perform("migrate")}>Copier l’ancienne archive dans la bibliothèque</button><button type="button" disabled={!allowed||busy} onClick={()=>{if(window.confirm("Supprimer l’ancienne archive ?"))void perform("deleteLegacy");}}>Supprimer l’ancienne archive</button></details>
  <p role="status">{busy?"Traitement local…":status}</p>
- <small>Un secteur automatique à la fois, dans un rayon de 120 m et uniquement si géoréférencé. Suspendu pendant l’édition d’un décor. 120 000 triangles, 24 textures et 96 Mio par secteur. Le raccord entre secteurs nécessite encore un assemblage mesuré.</small></section>;
+ <small>Jusqu’à deux secteurs géoréférencés proches dans un rayon de 120 m, si leurs emprises avec incertitude GPS sont disjointes. Budget total : 120 000 triangles, 24 textures, 96 Mio. Textures de prévisualisation limitées à 1024 px ; originaux conservés. Suspendu pendant l’édition. Les secteurs qui se recouvrent nécessitent un raccord mesuré avant affichage conjoint.</small></section>;
 }
