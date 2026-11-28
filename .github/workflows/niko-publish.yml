@@ -287,8 +287,15 @@ jobs:
             await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
             console.log('Local photographic UV texture import verified with synthetic PNG');
 
+            // Isolate software WebGL camera readback before testing the full XR lifecycle.
+            const cameraModule=stripTypeScriptTypes(readFileSync(process.env.GITHUB_WORKSPACE+'/frontend/src/viewer/cameraReadback.ts','utf8'),{mode:'strip'});
+            const cameraPixels=await page.evaluate(async code=>{const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));try{const {CameraReadback}=await import(url);const gl=document.createElement('canvas').getContext('webgl');if(!gl)throw Error('Camera fixture WebGL unavailable');const reader=new CameraReadback(gl),t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);const data=new Uint8Array(64*64*4);for(let i=0;i<data.length;i+=4){data[i]=210;data[i+1]=125;data[i+2]=60;data[i+3]=255;}gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,64,64,0,gl.RGBA,gl.UNSIGNED_BYTE,data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);const image=reader.capture(t,64,64);const pixels=image?Array.from(image.getContext('2d').getImageData(32,32,1,1).data):null;reader.dispose();gl.deleteTexture(t);gl.getExtension('WEBGL_lose_context')?.loseContext();return pixels;}finally{URL.revokeObjectURL(url);}},cameraModule);
+            assert.deepEqual(cameraPixels,[210,125,60,255]);console.log('Isolated camera texture GPU readback verified',cameraPixels);
+            // Avoid competing software GPU rendering while the scanner runs in its own browser.
+            await page.evaluate(()=>window.__france3d.setScanPaused(true));
             // End-to-end test of the scanner lifecycle using explicit synthetic XR depth; no hardware claim.
-            const xrContext=await browser.newContext({locale:'fr-FR',viewport:{width:390,height:844},reducedMotion:'reduce'});
+            const xrBrowser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
+            const xrContext=await xrBrowser.newContext({locale:'fr-FR',viewport:{width:390,height:844},reducedMotion:'reduce'});
             try{
               await xrContext.addInitScript(()=>{
                 const I=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
@@ -322,12 +329,14 @@ jobs:
               await xrPage.goto('http://127.0.0.1:8080/Niko-Earth-Street/',{waitUntil:'domcontentloaded'});
               await xrPage.getByRole('button',{name:'Explorer la zone pilote'}).click();
               await xrPage.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
+              await xrPage.bringToFront();
+              await xrPage.evaluate(()=>window.__france3d.setGraphicsMode('smooth'));
               await xrPage.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
               const scanner=xrPage.getByTestId('niko-reality-direct');
               await scanner.getByText('J’autorise la session AR de profondeur.',{exact:false}).click();
               await scanner.getByText('Mode photoréaliste : exiger les vraies images RGB synchronisées',{exact:false}).click();
               await scanner.getByRole('button',{name:'Ouvrir la caméra AR · scanner en direct',exact:true}).click();
-              await xrPage.waitForFunction(()=>/vues RGB nettes conservées/.test(document.querySelector('[data-testid=scan-rgb-status]')?.textContent??''),null,{timeout:30000});
+              try{await xrPage.waitForFunction(()=>/vues RGB nettes conservées/.test(document.querySelector('[data-testid=scan-rgb-status]')?.textContent??''),null,{timeout:60000,polling:500});}catch(e){const details=await xrPage.evaluate(()=>({rgb:document.querySelector('[data-testid=scan-rgb-status]')?.textContent,depth:document.querySelector('[data-testid=depth-status]')?.textContent,visible:document.visibilityState,session:document.querySelector('[data-scanning]')?.getAttribute('data-scanning')}));await xrPage.screenshot({path:process.env.RUNNER_TEMP+'/niko-rgb-failure.png'}).catch(()=>{});throw Error('RGB capture failed '+JSON.stringify(details)+'; '+e.message);}
               await xrPage.waitForFunction(()=>{const s=document.querySelector('[data-testid=depth-status]')?.textContent??'';const m=s.match(/(\d+) triangles confirmés/);return m&&Number(m[1])>=20;},null,{timeout:20000});
               await scanner.getByRole('button',{name:'Terminer · ouvrir mon décor',exact:true}).click();
               await xrPage.waitForFunction(()=>window.__france3d?.depthRoom===true&&window.__france3d.interior?.reconstructed?.geometry?.index?.count>=60,null,{timeout:45000});
@@ -352,7 +361,7 @@ jobs:
               await xrPage.waitForFunction(()=>window.__france3d.worldScan===null,null,{timeout:20000});
               console.log('Private measured mesh placed into the main geographic scene and removed on request; synthetic data only');
               console.log('Synthetic XR depth end-to-end: scan, mesh generation, automatic preview, exit and resume verified');
-            }finally{await xrContext.close();}
+            }finally{await xrContext.close();await xrBrowser.close();await page.evaluate(()=>window.__france3d.setScanPaused(false));}
 
 
 
