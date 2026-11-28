@@ -1,4 +1,4 @@
-name: Publish NIKO Reality — Integral RGB and 3D RTT
+name: Publish NIKO Reality — RGB-D Autopilot
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '6e49df57f0a74253c23296370ed1645c993f5c20'
+          ref: 'de3da580d5f2bf5b5690c65d4c75add59e8813f1'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -407,6 +407,10 @@ jobs:
               const report=JSON.parse(await reportField.inputValue());
               assert.equal(report.schema,'niko-device-check-v2');
               assert.equal(report.acquisition.stage,'idle');
+              assert.equal(report.automation.enabled,true);assert.equal(report.automation.completed,0);
+              const autopilot=scanner.getByRole('checkbox',{name:/Autopilote RGB-D/});assert(await autopilot.isChecked());
+              await autopilot.uncheck(); // Preserve the existing manual lock/finish regression as a separate path.
+              assert.equal(await autopilot.isChecked(),false);
               assert(!('lat' in report)&&!('lon' in report));
               const [diagnosticDownload]=await Promise.all([xrPage.waitForEvent('download'),scanner.getByRole('button',{name:'Télécharger le diagnostic JSON',exact:true}).click()]);
               assert.equal(diagnosticDownload.suggestedFilename(),'niko-diagnostic.json');
@@ -591,7 +595,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=6e49df57f0a74253c23296370ed1645c993f5c20")" = '6e49df57f0a74253c23296370ed1645c993f5c20'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=de3da580d5f2bf5b5690c65d4c75add59e8813f1")" = 'de3da580d5f2bf5b5690c65d4c75add59e8813f1'; then exit 0; fi
             sleep 3
           done
           exit 1
