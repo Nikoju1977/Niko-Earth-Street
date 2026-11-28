@@ -16,6 +16,7 @@ import {validLocalMesh,type LocalMesh} from "./localMesh";
 import {appendMeasuredPatch} from "./MeasuredPatch";
 import {archiveGroup,restoreGroup,disposeArchiveGroup} from "./SceneArchiveRender";
 import type {SceneArchive} from "./sceneArchive";
+import {SectorStreamer} from "./SectorStreamer";
 import type {Pose,V3} from "./meshStitch";
 import {validAppearance,type LocalAppearance} from "./photoMesh";
 import {validFix,validPhotos,type Fix,type Photos} from "./realityFix";
@@ -110,6 +111,7 @@ const TIMES: Record<Exclude<TimeOfDay, "live">, SkyPreset> = {
 export class Engine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
+  private sectorStreamer=new SectorStreamer(this.scene);
   private camera: THREE.PerspectiveCamera;
   private mats: Materials;
   private tiles: TileManager;
@@ -312,6 +314,7 @@ export class Engine {
     cancelAnimationFrame(this.raf);
     this.cleanup.forEach((f) => f());
     this.moveListeners.clear();
+    this.sectorStreamer.disable();
     this.overlays.dispose();
     this.weatherFx.dispose();
     this.atmosphere.dispose();this.contactPatch.dispose();this.traffic.dispose();this.remotes.clear();this.interior?.dispose();this.interior=null;this.clearWorldScan();this.lastMeasured=null;this.clearPrivateFootprint();
@@ -406,6 +409,9 @@ export class Engine {
    const phoneX=anchor?anchor.cal.phoneX:r.spawn[0],phoneZ=anchor?anchor.cal.phoneZ:r.spawn[2];
    const offsetX=-(cs*phoneX+sn*phoneZ),offsetZ=-(-sn*phoneX+cs*phoneZ);
    this.scene.add(object);this.worldScan={lat:ll.lat,lon:ll.lon,yaw,offsetX,offsetZ,object,key:"",floorOffset:anchor?.cal.floorOffset,accuracy:anchor?.fix.accuracy};this.leaveInterior();this.updateWorldScan();this.publish(true);return true;}
+  async enableSectorStreaming(){if(this.disposed)throw Error('Moteur fermé');await this.sectorStreamer.enable();}
+  disableSectorStreaming(){this.sectorStreamer.disable();}
+  sectorStreamingEnabled(){return this.sectorStreamer.active;}
   async snapshotMeasuredWorld(){
    const s=this.worldScan;if(!s)throw Error("Assemblez ou placez d’abord un décor mesuré.");
    const revision=this.stitchRevision;
@@ -439,7 +445,7 @@ export class Engine {
   }
   clearWorldScan(){const s=this.worldScan;if(!s)return;this.stitchRevision++;this.scene.remove(s.object);s.object.traverse(child=>{if(child instanceof THREE.Mesh||child instanceof THREE.Points){child.geometry.dispose();for(const m of (Array.isArray(child.material)?child.material:[child.material])){const t=(m as THREE.MeshBasicMaterial).map;t?.dispose();m.dispose();}}});this.worldScan=null;this.publish(true);}
   eraseMeasuredScan(){this.clearWorldScan();this.lastMeasured=null;if(this.depthRoom)this.leaveInterior();}
-  private updateWorldScan(){const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=this.tiles.heightAt(anchor.x,anchor.z);if(y===null||!Number.isFinite(y)){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y+(s.floorOffset??0),anchor.z+s.offsetZ);s.object.visible=true;}
+  private updateWorldScan(){const origin=this.tiles.origin,player=worldToLonLat(origin,this.camera.position.x,this.camera.position.z);this.sectorStreamer.update({lat:player.lat,lon:player.lon,active:!!this.worldScan||!!this.interior||this.busy||this.mode==='fly',position:a=>{const p=lonLatToWorld(origin,a.lat,a.lon),y=this.tiles.heightAt(p.x,p.z);return y===null||!Number.isFinite(y)?null:new THREE.Vector3(p.x+a.offsetX,y+(a.floorOffset??0),p.z+a.offsetZ);}});const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=this.tiles.heightAt(anchor.x,anchor.z);if(y===null||!Number.isFinite(y)){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y+(s.floorOffset??0),anchor.z+s.offsetZ);s.object.visible=true;}
   getPhotoFix(){return this.photoFix?{...this.photoFix}:null;}
   setPrivateFootprint(fix:Fix,calibration:Calibration,model:HomeModel){if(!validFix(fix)||Math.abs(fix.lat)>85||fix.accuracy>5||!validHome(model)||!validCalibration(calibration,model.width,model.depth,model.height))return false;this.clearPrivateFootprint();this.geoFootprint={fix:{...fix},calibration:{...calibration},width:model.width,depth:model.depth,height:model.height};this.updatePrivateFootprint();return true;}
   clearPrivateFootprint(){if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();this.geoOutline=null;}this.geoFootprint=null;this.geoOutlineKey="";}
