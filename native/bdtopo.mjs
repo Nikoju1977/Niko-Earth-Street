@@ -1,0 +1,16 @@
+import {frame,local} from '../geo.mjs';
+export const TOPO_SOURCE='IGN BD TOPO · Licence Ouverte';
+export function topoArea(lat,lon){return Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=41&&lat<=51.4&&lon>=-5.6&&lon<=9.8;}
+export function topoURL(lat,lon,radius=350){if(!topoArea(lat,lon)||!Number.isFinite(radius)||radius<50||radius>500)throw Error('Zone BD TOPO invalide');const dy=radius/111195,dx=dy/Math.cos(lat*Math.PI/180);return 'https://data.geopf.fr/wfs/ows?'+new URLSearchParams({service:'WFS',version:'2.0.0',request:'GetFeature',typeNames:'BDTOPO_V3:batiment',count:'500',outputFormat:'application/json',srsName:'EPSG:4326',bbox:[lat-dy,lon-dx,lat+dy,lon+dx,'EPSG:4326'].join(',')});}
+const finite=v=>typeof v==='number'&&Number.isFinite(v);
+function number(v,lo,hi){return finite(v)&&v>=lo&&v<=hi?v:null;}
+export function readTopo(doc,lat,lon,radius=350){
+ if(doc?.type!=='FeatureCollection'||!Array.isArray(doc.features)||doc.features.length>500||!topoArea(lat,lon))throw Error('Réponse BD TOPO invalide');
+ const f=frame(lat,lon),out=[];let skipped=0;for(const feature of doc.features){const g=feature?.geometry,p=feature?.properties||{},polys=g?.type==='Polygon'?[g.coordinates]:g?.type==='MultiPolygon'?g.coordinates:[];
+ const ground=number(p.altitude_minimale_sol,-100,5000),top=number(p.altitude_maximale_toit,-100,5500),declared=number(p.hauteur,1.8,350),relative=ground!==null&&top!==null?number(top-ground,1.8,350):null,h=relative??declared,precisionXY=number(p.precision_planimetrique,0,100),precisionZ=number(p.precision_altimetrique,0,100);
+ for(const [i,poly] of polys.entries()){const ring=poly?.[0];if(!Array.isArray(ring)||poly.length!==1||ring.length<4||ring.length>251||!ring.every(a=>Array.isArray(a)&&finite(a[0])&&finite(a[1])&&Math.abs(a[0]-lon)<.03&&Math.abs(a[1]-lat)<.03)){skipped++;continue;}const q=ring.map(a=>local(f,a[1],a[0])),xs=q.map(a=>a[0]),zs=q.map(a=>a[1]);const d=Math.hypot(Math.max(0,Math.min(...xs),-Math.max(...xs)),Math.max(0,Math.min(...zs),-Math.max(...zs)));if(d>radius)continue;
+ const usage=String(p.usage_1||'').toLowerCase(),kind=usage.includes('résidentiel')?'residential':usage.includes('agricole')?'farm_auxiliary':usage.includes('industri')?'industrial':usage.includes('commercial')?'commercial':'yes';
+ const tags={building:kind,source:'IGN BD TOPO',...(h!==null?{height:String(h)}:{}),...(number(p.nombre_d_etages,1,100)!==null?{'building:levels':String(p.nombre_d_etages)}:{})};out.push({type:'way',id:String(p.cleabs||feature.id||out.length)+'-'+i,tags,geometry:ring.map(a=>({lat:a[1],lon:a[0]})),precision:{xy:precisionXY,z:precisionZ,measuredHeight:h!==null,method:String(p.methode_d_acquisition_altimetrique||'').slice(0,100)},d});}}
+ return {elements:out.sort((a,b)=>a.d-b.d).slice(0,300),partial:doc.features.length===500||skipped>0||out.length>300,skipped,provider:TOPO_SOURCE};
+}
+export async function fetchTopo(lat,lon,signal,fetcher=fetch){const localSignal=AbortSignal.timeout(7000),r=await fetcher(topoURL(lat,lon),{signal:signal?AbortSignal.any([signal,localSignal]):localSignal,credentials:'omit'});if(!r.ok)throw Error('BD TOPO HTTP '+r.status);const n=Number(r.headers?.get('content-length'));if(n>5e6)throw Error('BD TOPO trop volumineuse');const text=await r.text();if(text.length>5e6)throw Error('BD TOPO trop volumineuse');return readTopo(JSON.parse(text),lat,lon);}
