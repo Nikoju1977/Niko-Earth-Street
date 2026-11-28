@@ -1,0 +1,2 @@
+# Universal Street Fusion V34
+Auto immersion: local Gaussian → Panoramax → KartaView public photo lookup → catalog photomesh → native geo. KartaView images displayed only, no texture/training use; panorama flat, not free 3D. Official Google Maps URL retained. Mapillary external location link only (API token needed for direct data access). No mandatory new key. API contract: https://kartaview.org/doc/photos and https://kartaview.org/doc/faq; provider CORS/TLS and live coverage remain to verify. No global photo coverage guarantee. Tests use synthetic provider responses.
