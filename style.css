@@ -29,3 +29,5 @@
 @media(pointer:coarse) and (orientation:landscape){.native-ui.simple-ui:not(.advanced-open) .modes{top:50px;bottom:auto;left:auto;right:8px;width:auto;max-width:50%;margin:0}.native-ui.simple-ui:not(.advanced-open) .search{width:43%;top:50px}.native-ui.simple-ui:not(.advanced-open) #game-speed{top:auto;bottom:116px}.native-ui.simple-ui:not(.advanced-open) .hud{width:55%;bottom:27px}}
 
 .native-ui.simple-ui:not(.advanced-open) .modes>button#photoreal{display:block;color:#a7f6ce;font-weight:700;min-height:44px}.native-ui.simple-ui:not(.advanced-open) .modes>button#photoreal:active{color:#12241d}
+
+.native-ui.simple-ui:not(.advanced-open) .search>.row>#pilot-link{display:inline-block}.native-ui.pilot-mode.simple-ui:not(.advanced-open) .modes>button#photoreal{display:none}
