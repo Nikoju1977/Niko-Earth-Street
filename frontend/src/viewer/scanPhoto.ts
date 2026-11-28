@@ -6,8 +6,9 @@ export function projectMeasured(p:Point,f:Pick<PhotoFrame,"view"|"projection"|"d
  const m=f.view,q=f.projection;
  const x=m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],y=m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13],z=m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14];
  const d=-z;if(!Number.isFinite(d)||d<.25||d>8)return null;
- const u=(q[0]*x/d-q[8]+1)/2,v=(1-q[5]*y/d+q[9])/2;
- if(!Number.isFinite(u)||!Number.isFinite(v)||u<.015||v<.015||u>.985||v>.985)return null;
+ const uu=(q[0]*x/d-q[8]+1)/2,vv=(1-q[5]*y/d+q[9])/2;
+ if(!Number.isFinite(uu)||!Number.isFinite(vv)||uu<0||vv<0||uu>1||vv>1)return null;
+ const u=uu,v=vv;
  const i=Math.min(f.columns-1,Math.floor(u*f.columns)),j=Math.min(f.rows-1,Math.floor(v*f.rows));
  const observed=f.depth[j*f.columns+i];
  if(!Number.isFinite(observed)||Math.abs(observed-d)>Math.max(.05,d*.035))return null;
@@ -24,7 +25,7 @@ export function keepCoveragePhoto(frames:PhotoFrame[],f:PhotoFrame,points:Point[
  const stride=Math.max(1,Math.ceil(points.length/1800)),sample=points.filter((_,i)=>i%stride===0);
  const all=[...frames,f],count=new Uint8Array(sample.length),masks=all.map(frame=>Uint8Array.from(sample,p=>projectMeasured(p,frame)?1:0));
  for(const mask of masks)for(let i=0;i<mask.length;i++)count[i]+=mask[i];
- let hits=0,newHits=0;for(let i=0;i<count.length;i++){if(count[i])hits++;if(count[i]===1&&masks[all.length-1][i])newHits++;}
+ let newHits=0;for(let i=0;i<count.length;i++){if(count[i]===1&&masks[all.length-1][i])newHits++;}
  const close=frames.findIndex(a=>Math.hypot(a.position[0]-f.position[0],a.position[1]-f.position[1],a.position[2]-f.position[2])<.20&&a.forward.reduce((s,v,i)=>s+v*f.forward[i],0)>.985);
  if(frames.length<max&&!(close>=0&&newHits<Math.max(2,sample.length*.005))){frames.push(f);return;}
  const loss=(k:number)=>masks[k].reduce((n,v,i)=>n+(v&&count[i]===1?1:0),0);
@@ -32,7 +33,6 @@ export function keepCoveragePhoto(frames:PhotoFrame[],f:PhotoFrame,points:Point[
  let drop=all.length-1,best=loss(drop);
  for(let k=0;k<frames.length;k++){const l=loss(k);if(l<best||(l===best&&all[k].score<all[drop].score)){drop=k;best=l;}}
  if(drop===all.length-1){f.image.width=0;return;}
- if(hits-best<0){f.image.width=0;return;}
  frames[drop].image.width=0;frames[drop]=f;
 }
 export function keepPhoto(frames:PhotoFrame[],f:PhotoFrame,max=7){
@@ -55,6 +55,24 @@ export function cameraFrameScore(light:number,sharpness:number,opaqueRatio:numbe
  // A smooth well-exposed wall may be genuinely featureless; movement is checked separately.
  return (.2+Math.log1p(Math.max(0,sharpness)))*(1-Math.abs(light-128)/200);
 }
+/** A photographic face must be visible in a single camera, including its centre and edge midpoints. */
+export function facePhotoProjection(a:Point,b:Point,c:Point,frame:PhotoFrame,projected?:([number,number,number]|null)[]){
+ const ps=projected??[a,b,c].map(p=>projectMeasured(p,frame));if(ps.some(v=>!v))return null;
+ const u=ps[0]!,v=ps[1]!,w=ps[2]!,area=Math.abs((v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]));
+ if(area<1e-8)return null;
+ const midpoint=(x:Point,y:Point):Point=>[(x[0]+y[0])/2,(x[1]+y[1])/2,(x[2]+y[2])/2];
+ const center:Point=[(a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3,(a[2]+b[2]+c[2])/3];
+ if(![center,midpoint(a,b),midpoint(b,c),midpoint(c,a)].every(p=>projectMeasured(p,frame)!==null))return null;
+ return {area,score:area*frame.image.width*frame.image.height*frame.score};
+}
+/** Bounded live triangle audit. Never infer completeness from a point-only percentage. */
+export function liveFaceCoverage(positions:Float32Array,indices:Uint16Array,frames:PhotoFrame[],limit=1500){
+ const total=indices.length/3,step=Math.max(1,Math.ceil(total/limit)),missing:number[]=[];let checked=0,covered=0;
+ const point=(i:number):Point=>[positions[i*3],positions[i*3+1],positions[i*3+2]];
+ for(let i=0;i<total;i+=step){const j=i*3,ids=[indices[j],indices[j+1],indices[j+2]],a=point(ids[0]),b=point(ids[1]),c=point(ids[2]);checked++;
+ if(frames.some(f=>facePhotoProjection(a,b,c,f)))covered++;else missing.push(...ids);}
+ return {checked,covered,coverage:checked?covered/checked:0,missing:new Uint16Array(missing)};
+}
 export function textureMeasured(r:ScanResult,frames:PhotoFrame[]):{result:ScanResult;appearance:LocalAppearance|null;coverage:number;mode:"uv"|"vertex"|"none"}{
  if(!frames.length||!r.origin)return {result:r,appearance:null,coverage:0,mode:"none"};
  const [cx,cz]=r.origin,mesh=r.mesh;
@@ -68,13 +86,8 @@ export function textureMeasured(r:ScanResult,frames:PhotoFrame[]):{result:ScanRe
  for(const face of mesh.faces){
   let chosen=fallback,best=-Infinity;
   for(let k=0;k<frames.length;k++){
-   const ps=face.map(i=>projections[k][i]);if(ps.some(v=>!v))continue;
-   const a=ps[0]!,b=ps[1]!,c=ps[2]!,area=Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]));
-   if(area<1e-8)continue;
-   const center:Point=[0,0,0];for(const id of face)for(let j=0;j<3;j++)center[j]+=raw[id][j]/3;
-   if(!projectMeasured(center,frames[k]))continue;
-   const score=area*frames[k].image.width*frames[k].image.height*frames[k].score;
-   if(score>best){best=score;chosen=k;}
+   const match=facePhotoProjection(raw[face[0]],raw[face[1]],raw[face[2]],frames[k],face.map(i=>projections[k][i]));
+   if(match&&match.score>best){best=match.score;chosen=k;}
   }
   if(chosen!==fallback)textured++;
   const f=face.map(id=>{const key=id+":"+chosen;let next=ids.get(key);if(next===undefined){next=vertices.length;ids.set(key,next);vertices.push(mesh.vertices[id] as Point);const p=projections[chosen]?.[id];uv.push(p?[p[0],p[1]]:[.5,.5]);}return next;});

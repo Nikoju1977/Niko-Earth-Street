@@ -18,4 +18,4 @@ export function readTexturedObj(obj:string,mtl:string,axis:"y"|"z",scale:number)
  }
  const r=normalizeNative({vertices,faces},axis,scale);return {...r,layout:{uv,faceMaterial,names} as TextureLayout};
 }
-export function validAppearance(mesh:LocalMesh,a:LocalAppearance){return !!a&&a.names.length>0&&a.names.length<=11&&a.images.length===a.names.length&&a.images.every(c=>c instanceof HTMLCanvasElement&&c.width>0&&c.height>0&&c.width<=2048&&c.height<=2048)&&a.uv.length===mesh.vertices.length&&a.uv.every(p=>p.length===2&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<=16))&&a.faceMaterial.length===mesh.faces.length&&a.faceMaterial.every(v=>Number.isInteger(v)&&v>=0&&v<a.images.length);}
+export function validAppearance(mesh:LocalMesh,a:LocalAppearance){return !!a&&a.names.length>0&&a.names.length<=16&&a.images.length===a.names.length&&a.images.every(c=>c instanceof HTMLCanvasElement&&c.width>0&&c.height>0&&c.width<=2048&&c.height<=2048)&&a.uv.length===mesh.vertices.length&&a.uv.every(p=>p.length===2&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<=16))&&a.faceMaterial.length===mesh.faces.length&&a.faceMaterial.every(v=>Number.isInteger(v)&&v>=0&&v<a.images.length);}
