@@ -34,6 +34,31 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Code Mode Pro audit of scanner sources (pinned, offline analysis)
+        run: |
+          git init -q "$RUNNER_TEMP/code-mode-pro"
+          git -C "$RUNNER_TEMP/code-mode-pro" fetch --no-tags --depth=1 https://github.com/Nikoju1977/AutoCoder-Studio-Niko.git 0b539eacd016822fd81809728fed409c5227a500
+          git -C "$RUNNER_TEMP/code-mode-pro" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/code-mode-pro" rev-parse HEAD)" = 0b539eacd016822fd81809728fed409c5227a500
+          node --input-type=module <<'JS'
+          import {execFileSync} from "node:child_process";
+          import {writeFileSync} from "node:fs";
+          import {pathToFileURL} from "node:url";
+          const {readSnapshot}=await import(pathToFileURL(process.env.RUNNER_TEMP+"/code-mode-pro/code-mode-x-factory.mjs"));
+          const files=["frontend/src/components/hud/DepthScan.tsx","frontend/src/components/hud/NativeScanPanel.tsx","frontend/src/viewer/localScanBundle.ts","frontend/src/viewer/scanPhoto.ts","frontend/src/viewer/cameraReadback.ts","frontend/src/viewer/Engine.ts"];
+          const read=(root,args,encoding="utf8")=>execFileSync("git",["-C",root,...args,...(args[0]==="ls-tree"?["--",...files]:[])],{encoding,maxBuffer:8*1024*1024,timeout:15000});
+          const {report}=readSnapshot(process.cwd(),{maxFiles:12,maxBytes:1000000,read});
+          writeFileSync(process.env.RUNNER_TEMP+"/code-mode-pro-scan-audit.json",JSON.stringify(report,null,2));
+          console.log(JSON.stringify({commit:report.commit,coverage:report.inventory.map(x=>({path:x.path,status:x.status})),findings:report.findings,testsExecuted:report.testsExecuted}));
+          if(files.some(p=>!report.inventory.some(x=>x.path===p&&x.status==="scanned"))||report.findings.some(x=>x.severity==="error"))process.exitCode=1;
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: code-mode-pro-scan-audit
+          path: ${{ runner.temp }}/code-mode-pro-scan-audit.json
+          if-no-files-found: warn
+          retention-days: 7
       - run: node --experimental-strip-types --test photoreal/test-native-scan.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-depth-surface.mts photoreal/test-live-depth.mts photoreal/test-dense-acquisition.mts
       - name: Fetch verified CC0 photographic textures
         run: python3 photoreal/fetch_pbr.py
