@@ -14,6 +14,8 @@ import { Interior } from "./Interior";
 import {validHome,type HomeModel} from "./homeModel";
 import {validLocalMesh,type LocalMesh} from "./localMesh";
 import {appendMeasuredPatch} from "./MeasuredPatch";
+import {archiveGroup,restoreGroup,disposeArchiveGroup} from "./SceneArchiveRender";
+import type {SceneArchive} from "./sceneArchive";
 import type {Pose,V3} from "./meshStitch";
 import {validAppearance,type LocalAppearance} from "./photoMesh";
 import {validFix,validPhotos,type Fix,type Photos} from "./realityFix";
@@ -404,6 +406,21 @@ export class Engine {
    const phoneX=anchor?anchor.cal.phoneX:r.spawn[0],phoneZ=anchor?anchor.cal.phoneZ:r.spawn[2];
    const offsetX=-(cs*phoneX+sn*phoneZ),offsetZ=-(-sn*phoneX+cs*phoneZ);
    this.scene.add(object);this.worldScan={lat:ll.lat,lon:ll.lon,yaw,offsetX,offsetZ,object,key:"",floorOffset:anchor?.cal.floorOffset,accuracy:anchor?.fix.accuracy};this.leaveInterior();this.updateWorldScan();this.publish(true);return true;}
+  async snapshotMeasuredWorld(){
+   const s=this.worldScan;if(!s)throw Error("Assemblez ou placez d’abord un décor mesuré.");
+   const revision=this.stitchRevision;
+   const archive=await archiveGroup(s.object,{lat:s.lat,lon:s.lon,yaw:s.yaw,offsetX:s.offsetX,offsetZ:s.offsetZ,floorOffset:s.floorOffset,accuracy:s.accuracy});
+   if(revision!==this.stitchRevision)throw Error("Le décor a changé pendant la sauvegarde : recommencez.");
+   return archive;
+  }
+  async restoreMeasuredWorld(archive:SceneArchive){
+   if(this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)throw Error("Passez à pied et attendez la fin du chargement.");
+   const revision=this.stitchRevision,object=await restoreGroup(archive);
+   if(revision!==this.stitchRevision||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed){disposeArchiveGroup(object);throw Error("Restauration annulée : état du jeu modifié.");}
+   this.clearWorldScan();this.stitchRevision++;this.lastMeasured=null;this.leaveInterior();
+   this.scene.add(object);this.worldScan={...archive.anchor,object,key:""};this.updateWorldScan();this.publish(true);
+   return {lat:archive.anchor.lat,lon:archive.anchor.lon};
+  }
   getStitchPoints(){
    const s=this.worldScan,r=this.lastMeasured;if(!s||!r?.mesh)return null;
    const world:V3[]=[],scan:V3[]=[],seen=new Set<string>();
