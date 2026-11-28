@@ -132,7 +132,7 @@ export function createMaterials(aniso: number): Materials {
     g.fillRect(88, 0, 6, 256);
   });
 
-  const textures = [facade, plaster, grass, asphalt(true), asphalt(false), gravel, paving, rail].map((c) => tex(c, aniso));
+  const textures: THREE.Texture[] = [facade, plaster, grass, asphalt(true), asphalt(false), gravel, paving, rail].map((c) => tex(c, aniso));
   const [tFacade, tPlaster, tGrass, tMajor, tMinor, tGravel, tPaving, tRail] = textures;
   tGrass.colorSpace = THREE.SRGBColorSpace;
   // Shared height texture: shallow frame relief and recessed glass, no added geometry.
