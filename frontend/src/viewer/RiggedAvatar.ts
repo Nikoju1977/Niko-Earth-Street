@@ -1,0 +1,54 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import {inspectAvatarGLB} from "./avatarGLB";
+export class RiggedAvatar{
+ readonly group=new THREE.Group();
+ private mixer:THREE.AnimationMixer;
+ private idle:THREE.AnimationAction;
+ private walk:THREE.AnimationAction;
+ private run:THREE.AnimationAction|null;
+ private active:THREE.AnimationAction;
+ private disposed=false;
+ private baseHeight:number;
+ private model:THREE.Object3D;
+ static async load(bytes:ArrayBuffer,mobile:boolean){
+  inspectAvatarGLB(bytes,mobile);
+  const manager=new THREE.LoadingManager();
+  manager.setURLModifier(url=>{if(url.startsWith("blob:")||url.startsWith("data:"))return url;throw Error("Ressource externe interdite");});
+  const gltf=await new GLTFLoader(manager).parseAsync(bytes,"");
+  try{return new RiggedAvatar(gltf.scene,gltf.animations,mobile);}
+  catch(e){release(gltf.scene);throw e;}
+ }
+ private constructor(model:THREE.Object3D,clips:THREE.AnimationClip[],mobile:boolean){
+  this.model=model;
+  let skinned=false;
+  model.traverse(o=>{if(o instanceof THREE.SkinnedMesh){skinned=true;o.frustumCulled=false;}if(o instanceof THREE.Mesh){o.castShadow=true;o.receiveShadow=true;}});
+  if(!skinned)throw Error("Maillage skinné requis");
+  const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
+  if(![size.x,size.y,size.z,center.x,center.y,center.z].every(Number.isFinite)||size.y<.01||size.y>1000)throw Error("Dimensions avatar invalides");
+  model.position.sub(new THREE.Vector3(center.x,box.min.y,center.z));
+  const pivot=new THREE.Group();pivot.rotation.y=Math.PI;pivot.add(model);this.group.add(pivot);
+  this.baseHeight=size.y;this.setSize(1.75,1);
+  const find=(r:RegExp)=>clips.find(c=>r.test(c.name)&&c.duration>0&&Number.isFinite(c.duration));
+  const idle=find(/(^|[ _|.-])idle([ _|.-]|$)/i),walk=find(/(^|[ _|.-])walk([ _|.-]|$)/i),run=find(/(^|[ _|.-])run([ _|.-]|$)/i);
+  if(!idle||!walk)throw Error("Animations Idle et Walk requises (sur place)");
+  this.mixer=new THREE.AnimationMixer(model);
+  this.idle=this.mixer.clipAction(idle);this.walk=this.mixer.clipAction(walk);this.run=run?this.mixer.clipAction(run):null;
+  this.active=this.idle;this.active.play();
+  model.traverse(o=>{if(o instanceof THREE.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])for(const v of Object.values(m)){if(v instanceof THREE.Texture){const img=v.image;if(img&&((img.width??0)>4096||(img.height??0)>4096||(mobile&&((img.width??0)>2048||(img.height??0)>2048))))throw Error("Texture trop grande");}}});
+ }
+ setSize(height:number,build:number){const s=height/this.baseHeight;this.group.scale.set(s*build,s,s*build);}
+ update(speed:number,dt:number){
+  if(this.disposed)return;
+  const next=speed<.10?this.idle:speed>2.6&&this.run?this.run:this.walk;
+  if(next!==this.active){next.reset().setEffectiveWeight(1).play();this.active.crossFadeTo(next,.22,false);this.active=next;}
+  if(next!==this.idle)next.setEffectiveTimeScale(THREE.MathUtils.clamp(speed/(next===this.run?3.5:1.55),.55,2));
+  this.mixer.update(Math.max(0,Math.min(.1,dt)));
+ }
+ dispose(){if(this.disposed)return;this.disposed=true;this.mixer.stopAllAction();this.mixer.uncacheRoot(this.model);release(this.model);this.group.removeFromParent();}
+}
+function release(model:THREE.Object3D){
+ const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>(),ts=new Set<THREE.Texture>(),ss=new Set<THREE.Skeleton>();
+ model.traverse(o=>{if(o instanceof THREE.SkinnedMesh)ss.add(o.skeleton);if(o instanceof THREE.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material]){ms.add(m);for(const v of Object.values(m))if(v instanceof THREE.Texture)ts.add(v);}}});
+ gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>{(t.image as ImageBitmap|undefined)?.close?.();t.dispose();});ss.forEach(s=>s.dispose());
+}
