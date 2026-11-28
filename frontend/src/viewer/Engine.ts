@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { stick, damping, renderBudget, type GraphicsMode } from "./motion";
 import { driveCar, initialDrive } from "./car";
-import { verticalFlight, approach, type FlightState, type FlightPhase } from "./carFlight";
+import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
@@ -750,8 +750,8 @@ export class Engine {
       const terrain=this.tiles.heightAt(p.x,p.z);
       if(terrain===null){this.vel.set(0,0,0);p.y=f.y+CAR_EYE;return;}
       const jumping=f.phase==="jump";
-      const speedTarget=f.phase==="hover"?fwd*(sprint?80:34):f.phase==="jump"?f.speed:0;
-      const speed=approach(f.speed,speedTarget,dt*(f.phase==="landing"?14:10));
+      const speedTarget=f.phase==="hover"?fwd*(sprint?FLIGHT_MAX_MS:34):f.phase==="jump"?f.speed:0;
+      const speed=THREE.MathUtils.clamp(approach(f.speed,speedTarget,dt*(f.phase==="landing"?14:10)),-FLIGHT_MAX_MS,FLIGHT_MAX_MS);
       const yaw=this.yaw-(jumping?0:side)*dt*1.35;
       const nx=p.x-Math.sin(yaw)*speed*dt,nz=p.z-Math.cos(yaw)*speed*dt;
       const nextGround=this.tiles.heightAt(nx,nz);

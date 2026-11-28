@@ -1,4 +1,6 @@
 // Fictional anti-gravity assist. Altitude is absolute (metres), not relative to changing terrain.
+export const FLIGHT_MAX_KMH=221;
+export const FLIGHT_MAX_MS=FLIGHT_MAX_KMH/3.6;
 export type FlightPhase="takeoff"|"hover"|"landing"|"jump";
 export type FlightState={phase:FlightPhase;y:number;vy:number;speed:number};
 export const approach=(v:number,target:number,delta:number)=>v<target?Math.min(target,v+delta):Math.max(target,v-delta);
