@@ -2,7 +2,6 @@ import type { HudState } from "./Engine";
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 export class DriveSound {
  readonly context:AudioContext;
- readonly music:GainNode;
  private master:GainNode;
  private engine:GainNode;
  private exhaust:GainNode;
@@ -13,12 +12,12 @@ export class DriveSound {
  private turbine:OscillatorNode;
  private filter:BiquadFilterNode;
  private stopped=false;
- constructor(element:HTMLAudioElement){
-  const c=new AudioContext();this.context=c;
+ constructor(){
+  const AudioCtor=window.AudioContext??(window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+  if(!AudioCtor)throw Error("Web Audio indisponible");
+  const c=new AudioCtor();this.context=c;
   this.master=c.createGain();this.master.gain.value=.78;
   const limiter=c.createDynamicsCompressor();limiter.threshold.value=-12;limiter.ratio.value=8;this.master.connect(limiter);limiter.connect(c.destination);
-  this.music=c.createGain();this.music.gain.value=.55;
-  c.createMediaElementSource(element).connect(this.music);this.music.connect(this.master);
   this.engine=c.createGain();this.engine.gain.value=0;this.engine.connect(this.master);
   this.filter=c.createBiquadFilter();this.filter.type="lowpass";this.filter.frequency.value=750;this.filter.Q.value=.7;this.filter.connect(this.engine);
   const real=new Float32Array(17),imag=new Float32Array(17);
@@ -34,11 +33,10 @@ export class DriveSound {
   this.turbine=c.createOscillator();this.turbine.type="sine";this.turbine.frequency.value=110;this.hover=c.createGain();this.hover.gain.value=0;this.turbine.connect(this.hover);this.hover.connect(this.master);this.turbine.start();
  }
  resume(){return this.context.resume();}
- setMusicVolume(v:number){this.music.gain.setTargetAtTime(clamp(v,0,1),this.context.currentTime,.08);}
- update(h:HudState|null,on:boolean,volume:number){
+ update(h:HudState|null,on:boolean,volume:number,preview=false){
   if(this.stopped)return;const now=this.context.currentTime;
-  const active=on&&h?.mode==="car"&&!document.hidden,airborne=!!h?.carFlight&&h.carFlight!=="jump";
-  const rpm=clamp(h?.engineRpm??850,850,6500),load=clamp(h?.carThrottle??0,0,1),speed=clamp(h?.speedKmh??0,0,300),gain=clamp(volume,0,1);
+  const active=on&&(preview||h?.mode==="car")&&!document.hidden,airborne=!preview&&!!h?.carFlight&&h.carFlight!=="jump";
+  const rpm=preview?2200:clamp(h?.engineRpm??850,850,6500),load=preview?.45:clamp(h?.carThrottle??0,0,1),speed=preview?0:clamp(h?.speedKmh??0,0,300),gain=clamp(volume,0,1);
   // Four combustion events per crank revolution in a four-stroke V8.
   this.tone.frequency.setTargetAtTime(rpm/60*4,now,.08);this.sub.frequency.setTargetAtTime(rpm/60*2,now,.08);
   this.filter.frequency.setTargetAtTime(380+rpm*.34+load*1100,now,.12);
