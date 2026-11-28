@@ -496,6 +496,7 @@ export class Engine {
   }
 
   /** Render stats (debug/QA): triangles and draw calls of the last frame. */
+  scanDiagnostics(){const r=this.renderer.info.render,t=this.tiles.counts();return {frames:r.frame,drawCalls:r.calls,triangles:r.triangles,fps:Math.round(this.fps),contextLost:this.contextLost||this.renderer.getContext().isContextLost(),renderFailed:this.renderFailed,paused:this.scanPaused,scene:this.depthRoom?"measured":this.photoRoom?"photo":this.interior?"interior":"world",mapping:{ready:t.ready,loading:t.loading,queued:t.queued,buildings:t.buildings,footprintVisible:!!this.geoOutline?.visible}};}
   stats() {
     const r = this.renderer.info.render;
     return { triangles: r.triangles, calls: r.calls, quality: this.quality, fps: this.fps, busy: this.busy, anim: !!this.anim, y: this.agl };
