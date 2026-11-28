@@ -1,3 +1,4 @@
+import {packArchive,unpackArchive,packedBytes} from "./sceneCodec.ts";
 export type SceneMaterial={color:number;vertexColors:boolean;photo:Blob|null;basic:boolean};
 export type ScenePart={position:Float32Array;index:Uint32Array|null;uv:Float32Array|null;color:Float32Array|null;groups:{start:number;count:number;materialIndex:number}[];materials:SceneMaterial[]};
 export type SceneArchive={version:1;saved:number;anchor:{lat:number;lon:number;yaw:number;offsetX:number;offsetZ:number;floorOffset?:number;accuracy?:number};parts:ScenePart[]};
@@ -22,7 +23,7 @@ export function validateArchive(raw:unknown):SceneArchive{
  return a;
 }
 export type SectorBounds={minX:number;maxX:number;minZ:number;maxZ:number};
-export type SectorInfo={id:string;saved:number;anchor:SceneArchive["anchor"];triangles:number;bytes:number;bounds?:SectorBounds;photos?:number};
+export type SectorInfo={id:string;saved:number;anchor:SceneArchive["anchor"];triangles:number;bytes:number;storedBytes?:number;bounds?:SectorBounds;photos?:number};
 const DB="niko-private-reconstruction",STORE="scenes",CATALOG="sectors",KEY="latest";
 const MAX_SECTORS=64,MAX_BYTES=512*1024*1024;
 export function sectorInfo(a:SceneArchive,id:string):SectorInfo{
@@ -63,12 +64,13 @@ async function transaction<T>(mode:IDBTransactionMode,run:(s:IDBObjectStore)=>ID
 export async function listSectors():Promise<SectorInfo[]>{return transaction("readonly",s=>s.getAll(),CATALOG);}
 export async function saveSector(a:SceneArchive,id:string=crypto.randomUUID()){
  const meta=sectorInfo(a,id);if(!/^[a-zA-Z0-9-]{1,80}$/.test(id))throw Error("Identifiant invalide");
+ const packed=await packArchive(a);meta.storedBytes=packedBytes(packed);
  const db=await openDb();try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction([STORE,CATALOG],"readwrite"),cat=tx.objectStore(CATALOG),req=cat.getAll();let failure:Error|null=null;
- req.onsuccess=()=>{const others=(req.result as SectorInfo[]).filter(s=>s.id!==id);if(others.length>=MAX_SECTORS||others.reduce((sum,s)=>sum+s.bytes,0)+meta.bytes>MAX_BYTES){failure=Error("Bibliothèque pleine : supprimez un secteur avant d’enregistrer.");tx.abort();return;}tx.objectStore(STORE).put(a,"sector:"+id);cat.put(meta,id);};
+ req.onsuccess=()=>{const others=(req.result as SectorInfo[]).filter(s=>s.id!==id);if(others.length>=MAX_SECTORS||others.reduce((sum,s)=>sum+(s.storedBytes??s.bytes),0)+(meta.storedBytes??meta.bytes)>MAX_BYTES){failure=Error("Bibliothèque pleine : supprimez un secteur avant d’enregistrer.");tx.abort();return;}tx.objectStore(STORE).put(packed,"sector:"+id);cat.put(meta,id);};
  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error??Error("Sauvegarde impossible"));tx.onabort=()=>reject(failure??tx.error??Error("Sauvegarde annulée"));});}finally{db.close();}
  return meta;
 }
-export async function loadSector(id:string){const a=await transaction("readonly",s=>s.get("sector:"+id));return a===undefined?null:validateArchive(a);}
+export async function loadSector(id:string){const a=await transaction("readonly",s=>s.get("sector:"+id));return a===undefined?null:validateArchive(await unpackArchive(a));}
 export async function deleteSector(id:string){const db=await openDb();try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction([STORE,CATALOG],"readwrite");tx.objectStore(STORE).delete("sector:"+id);tx.objectStore(CATALOG).delete(id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error??Error("Suppression impossible"));tx.onabort=()=>reject(tx.error??Error("Suppression annulée"));});}finally{db.close();}}
 // Preserve the v1 archive and allow an explicit migration rather than duplicating it silently.
 export async function saveScene(a:SceneArchive){validateArchive(a);await transaction("readwrite",s=>s.put(a,KEY));}
