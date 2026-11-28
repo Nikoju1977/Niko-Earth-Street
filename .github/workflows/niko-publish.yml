@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '5408f0cd00334d3e8b7c0e04731f0347c2e8cb29'
+          ref: '815815c41c0cc7fcc4d69aa268478a859ed75f2a'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -371,6 +371,12 @@ jobs:
               await xrPage.getByRole('button',{name:'Retirer',exact:true}).click();
               await xrPage.waitForFunction(()=>window.__france3d.worldScan===null,null,{timeout:20000});
               console.log('Private measured mesh placed into the main geographic scene and removed on request; synthetic data only');
+              const incomplete=await xrPage.evaluate(()=>{const e=window.__france3d,mesh={vertices:[[-.5,.5,-1],[.5,.5,-1],[0,1.5,-1]],faces:[[0,1,2]]},model={width:3,depth:3,height:2.5,points:mesh.vertices};const opened=e.openDepthRoom(model,mesh,[0,1.5,0],{yaw:0,pitch:0},undefined,{coverage:.5,complete:false});return {opened,placement:e.placeMeasuredAroundPlayer(),georeference:e.placeMeasuredGeoreferenced({lat:47.55,lon:-1.4,altitude:75,accuracy:2,vertical:2,time:Date.now()},{heading:0,phoneX:0,phoneZ:0,phoneHeight:1.5,floorOffset:0})};});
+              assert(incomplete.opened&&!incomplete.placement&&!incomplete.georeference,JSON.stringify(incomplete));
+              await xrPage.getByTestId('interior-notice').getByText('Relevé partiel · placement bloqué',{exact:false}).waitFor({timeout:20000});
+              assert.equal(await xrPage.getByTestId('place-world-scan').count(),0);
+              await xrPage.getByTestId('interior-notice').getByRole('button',{name:'Sortir',exact:true}).click();
+              console.log('Partial photographic scans cannot be placed or georeferenced as completed worlds');
               console.log('Synthetic XR depth end-to-end: scan, mesh generation, automatic preview, exit and resume verified');
             }finally{await xrContext.close();await xrBrowser.close();await page.evaluate(()=>window.__france3d.setScanPaused(false));}
 
@@ -477,7 +483,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=5408f0cd00334d3e8b7c0e04731f0347c2e8cb29")" = '5408f0cd00334d3e8b7c0e04731f0347c2e8cb29'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=815815c41c0cc7fcc4d69aa268478a859ed75f2a")" = '815815c41c0cc7fcc4d69aa268478a859ed75f2a'; then exit 0; fi
             sleep 3
           done
           exit 1
