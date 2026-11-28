@@ -4,6 +4,7 @@ on:
     branches: [reality-engine-source]
     paths:
       - 'native/ios/**'
+      - 'rf-android/**'
       - 'frontend/src/**'
       - 'photoreal/test-native-scan.mts'
       - 'photoreal/test-avatar.mts'
@@ -79,5 +80,29 @@ jobs:
         with:
           name: reality-engine-ios-simulator-unsigned
           path: native/ios/build/Build/Products/Debug-iphonesimulator/NikoReality.app/
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: gradle :app:assembleDebug --no-daemon
+        working-directory: rf-android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: niko-rf-collector-debug
+          path: rf-android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
