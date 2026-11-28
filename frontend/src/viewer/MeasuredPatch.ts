@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import {refinePose} from "./scanRegistration";
 import {stitchTriangles,transform,type Tri,type V3,type Pose} from "./meshStitch";
 import type {LocalMesh} from "./localMesh";
 import type {LocalAppearance} from "./photoMesh";
@@ -10,10 +11,11 @@ export function appendMeasuredPatch(group:THREE.Group,mesh:LocalMesh,appearance:
   for(let i=0;i+2<n;i+=3){const t=[0,1,2].map(j=>{const k=idx?idx.getX(i+j):i+j;return [p.getX(k),p.getY(k),p.getZ(k)] as V3;}) as Tri;previous.push(t);}
  }
  const max=120000-previous.length;if(max<1)throw Error("Budget global de maillage atteint");
- const verts=mesh.vertices.map(p=>transform(p as V3,pose));
+ const registration=refinePose(previous.flat(),mesh.vertices as V3[],pose);
+ const verts=mesh.vertices.map(p=>transform(p as V3,registration.pose));
  const incoming=mesh.faces.map(f=>f.map(i=>verts[i]) as Tri);
  const {pieces,removed}=stitchTriangles(previous,incoming,max);
- if(!pieces.length)return {added:0,removed,total:previous.length};
+ if(!pieces.length)return {added:0,removed,total:previous.length,registration};
  const geometry=new THREE.BufferGeometry(),positions:number[]=[],uv:number[]=[],colors:number[]=[],materials:THREE.Material[]=[];
  const color=new THREE.Color();
  const bins=new Map<number,typeof pieces>();
@@ -35,5 +37,5 @@ export function appendMeasuredPatch(group:THREE.Group,mesh:LocalMesh,appearance:
  if(colors.length)geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
  geometry.computeVertexNormals();geometry.computeBoundingSphere();
  const next=new THREE.Mesh(geometry,materials);next.name="measured-gap-patch";group.add(next);
- return {added:pieces.length,removed,total:previous.length+pieces.length};
+ return {added:pieces.length,removed,total:previous.length+pieces.length,registration};
 }
