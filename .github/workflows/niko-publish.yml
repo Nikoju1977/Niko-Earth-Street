@@ -1,4 +1,4 @@
-name: Publish NIKO Reality — RGB Coverage 85
+name: Publish NIKO Reality — Integral RGB and 3D RTT
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '32698744b81a71ae9594d777a2de479d16ab3d3b'
+          ref: '7111cf7acf16db3c8af10b7253b587132f51cba4'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -338,10 +338,16 @@ jobs:
               await scanner.getByRole('button',{name:'Ouvrir la caméra AR · scanner en direct',exact:true}).click();
               try{await xrPage.waitForFunction(()=>/vues RGB nettes conservées/.test(document.querySelector('[data-testid=scan-rgb-status]')?.textContent??''),null,{timeout:60000,polling:500});}catch(e){const details=await xrPage.evaluate(()=>({rgb:document.querySelector('[data-testid=scan-rgb-status]')?.textContent,depth:document.querySelector('[data-testid=depth-status]')?.textContent,visible:document.visibilityState,session:document.querySelector('[data-scanning]')?.getAttribute('data-scanning')}));await xrPage.screenshot({path:process.env.RUNNER_TEMP+'/niko-rgb-failure.png'}).catch(()=>{});throw Error('RGB capture failed '+JSON.stringify(details)+'; '+e.message);}
               await xrPage.waitForFunction(()=>{const s=document.querySelector('[data-testid=depth-status]')?.textContent??'';const m=s.match(/(\d+) triangles confirmés/);return m&&Number(m[1])>=20;},null,{timeout:20000});
+              await scanner.getByRole('button',{name:'Finition RGB · verrouiller la géométrie',exact:true}).click();
+              await scanner.getByRole('button',{name:'Reprendre la géométrie',exact:true}).waitFor({timeout:20000});
+              await xrPage.waitForFunction(()=>{const s=document.querySelector('[data-testid=scan-rgb-status]')?.textContent??'';const m=s.match(/(\d+)\/(\d+) triangles contrôlés photographiés/);return m&&Number(m[1])===Number(m[2])&&Number(m[2])>0;},null,{timeout:60000});
               await scanner.getByRole('button',{name:'Terminer · ouvrir mon décor',exact:true}).click();
               await xrPage.waitForFunction(()=>window.__france3d?.depthRoom===true&&window.__france3d.interior?.reconstructed?.geometry?.index?.count>=60,null,{timeout:45000});
               const rgb=await xrPage.evaluate(()=>{const e=window.__france3d,m=e.interior?.reconstructed;const mats=Array.isArray(m?.material)?m.material:[m?.material];return {uv:m?.geometry?.attributes?.uv?.count??0,maps:mats.filter(x=>x?.map?.image?.width===128).length,material:mats.some(x=>x?.isMeshBasicMaterial)};});
               assert(rgb.uv>=3&&rgb.maps>=1&&rgb.material,JSON.stringify(rgb));
+              const complete=await xrPage.evaluate(()=>{const m=window.__france3d.interior.reconstructed;const mats=Array.isArray(m.material)?m.material:[m.material];return m.geometry.groups.length>0&&m.geometry.groups.every(g=>mats[g.materialIndex]?.map?.image?.width===128)&&m.geometry.groups.reduce((n,g)=>n+g.count,0)===m.geometry.index.count;});
+              assert(complete,'Full RGB validation must not accept fallback material or uncovered indices');
+              console.log('Integral RGB and locked geometry finishing verified on synthetic camera');
               console.log('Synchronized synthetic RGB camera readback and UV mesh rendering verified',JSON.stringify(rgb));
               assert.equal(await xrPage.evaluate(()=>window.__france3d.scanPaused),false);
               assert.equal(await xrPage.evaluate(()=>window.__france3d.interior.surfaces.length),0);
@@ -466,7 +472,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=32698744b81a71ae9594d777a2de479d16ab3d3b")" = '32698744b81a71ae9594d777a2de479d16ab3d3b'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=7111cf7acf16db3c8af10b7253b587132f51cba4")" = '7111cf7acf16db3c8af10b7253b587132f51cba4'; then exit 0; fi
             sleep 3
           done
           exit 1
