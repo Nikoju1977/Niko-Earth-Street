@@ -1,4 +1,4 @@
-import {photoCandidate,visibleWalls,wallMesh,projectWall} from './wall-photo.mjs';
+import {photoCandidate,visibleWalls,wallMesh,projectWall,planWallViews,wallTextureSize,validWallLayer} from './wall-photo.mjs';
 import {searchPhotos} from '../reality/core.mjs';
 import {reconstructionPlan} from '../reality/world-agent.mjs';
 import {villageInventory,nearbyBuildings,VILLAGE} from './village.mjs';
@@ -42,6 +42,7 @@ let roads=[],showRoads=false,lastOSM=0,osmCenter=null,autoOSM=false,streamFailed
 const retrySource=new Map(),outer=new Map(),inFlight=new Map(),imageControllers=new Set();let detailSet=new Set(),seamsDirty=false;
 let wallBusy=false,wallLast=-Infinity,wallCenter=null,wallAbort=null,wallLayers=[],wallState='attente',wallCredit='';
 function clearWallPhotos(){for(const layer of wallLayers)renderer.remove(layer.mesh);wallLayers=[];wallCredit='';}
+function pruneWallPhotos(){wallLayers=wallLayers.filter(l=>{if(validWallLayer(l,buildings,px,pz))return true;renderer.remove(l.mesh);return false;});wallCredit=[...new Set(wallLayers.map(l=>l.credit))].join(' · ');}
 let lidarBusy=false,lidarLast=-Infinity,lidarState='attente',lidarAbort=null;
 function reset(lat,lon){clearVehicle();driveSpeed=0;bobPhase=0;cancelPlaceSearch();keys.clear();clearStick();epoch++;wallAbort?.abort();clearWallPhotos();wallCenter=null;wallState='attente';lidarAbort?.abort();lidarState='attente';for(const ac of imageControllers)ac.abort();imageControllers.clear();cache.clear();retrySource.clear();osmController?.abort();osmController=null;$('osm').disabled=false;for(const t of tiles.values())renderer.remove(t.mesh);for(const b of buildings)renderer.remove(b.mesh);buildings=[];collisionIndex=footprintIndex([]);eyeHeight=null;for(const road of roads)if(road.mesh)renderer.remove(road.mesh);roads=[];waters=[];if(waterBatch)renderer.remove(waterBatch);waterBatch=null;waterDirty=true;if(shadowBatch)renderer.remove(shadowBatch);shadowBatch=null;lastShadow=0;woods=[];trees=[];if(treeBatch)renderer.remove(treeBatch);treeBatch=null;treeSig='';osmCenter=null;lastOSM=0;streamFailed=false;streamAdded=streamReused=0;tiles.clear();for(const t of outer.values())renderer.remove(t.mesh);outer.clear();detailSet.clear();jobs=[];lastWanted='';origin=frame(lat,lon);px=pz=vx=vz=yaw=0;pitch=satellite?-1.35:mode==='fly'?(hybrid?-.85:-.65):-.14;alt=satellite?180:90;hybridAerial=false;$('q').value=lat.toFixed(5)+', '+lon.toFixed(5);groundY=null;notice('Terrain réel en chargement · rues 3D disponibles via OpenFreeMap.');refresh();}
 async function image(url){if((retrySource.get(url)||0)>Date.now())throw Error('Source en attente');if(cache.has(url)){const p=cache.get(url);cache.delete(url);cache.set(url,p);return p;}const requestEpoch=epoch;const p=(async()=>{const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),8000);imageControllers.add(ac);try{const r=await fetch(url,{signal:ac.signal});if(!r.ok||!r.headers.get('content-type')?.startsWith('image/'))throw Error('Image indisponible');const blob=await r.blob();if(blob.size>4e6)throw Error('Image trop grande');const b=await createImageBitmap(blob);try{if(b.width>1024||b.height>1024)throw Error('Image trop grande');const c=document.createElement('canvas');c.width=b.width;c.height=b.height;c.getContext('2d',{willReadFrequently:true}).drawImage(b,0,0);return c;}finally{b.close();}}finally{clearTimeout(timer);imageControllers.delete(ac);}})();cache.set(url,p);while(cache.size>(eco||adaptive.reduced?8:16))cache.delete(cache.keys().next().value);try{return await p;}catch(e){if(cache.get(url)===p)cache.delete(url);if(requestEpoch===epoch)retrySource.set(url,Date.now()+30000);while(retrySource.size>128)retrySource.delete(retrySource.keys().next().value);throw e;}}
@@ -76,26 +77,34 @@ for(let start=0;start<plan.create.length;start+=16){
  await new Promise(resolve=>setTimeout(resolve,0));
 }
 if(requestEpoch!==epoch||ac.signal.aborted)return;
-clearWallPhotos();wallCenter=null;const removed=new Set(plan.remove);for(const b of removed)renderer.remove(b.mesh);buildings=buildings.filter(b=>!removed.has(b));
+wallCenter=null;const removed=new Set(plan.remove);for(const b of removed)renderer.remove(b.mesh);buildings=buildings.filter(b=>!removed.has(b));pruneWallPhotos();
 for(const road of roads)if(road.mesh)renderer.remove(road.mesh);roads=pendingRoads;if(showRoads)for(const road of roads)updateRoad(road);
 collisionIndex=footprintIndex(buildings);streamFailed=false;woods=pendingWoods;waters=pendingWater;waterDirty=true;updateWater();trees=showTrees?treePositions(woods,buildings,requestCenter,eco?32:96,roads):[];treeSig='';updateTrees();osmCenter=requestCenter;notice(data.provider+' : '+buildings.length+' bâtiments · '+roads.length+' axes · '+woods.length+' zones boisées · '+waters.length+' surfaces d’eau'+(data.partial?' · couverture partielle':'')+(buildings.length?'':' · aucun bâtiment dans la zone')+'.');}catch(err){if(requestEpoch===epoch&&osmController===ac){streamFailed=true;notice('OSM indisponible · scène conservée : '+err.message);}}finally{clearTimeout(timer);if(osmController===ac){osmController=null;$('osm').disabled=false;}}}
 async function updateWallPhotos(){
  if(mode==='fly'||satellite||hybridAerial||!renderer.facades){if(wallLayers.length)clearWallPhotos();wallCenter=null;wallAbort?.abort();return;}
+ const oldCount=wallLayers.length;pruneWallPhotos();if(oldCount!==wallLayers.length)wallCenter=null;
  if(wallBusy||!buildings.length||document.hidden||Date.now()-wallLast<20000)return;
- if(wallCenter&&Math.hypot(px-wallCenter.x,pz-wallCenter.z)<22&&wallLayers.every(l=>buildings.includes(l.wall.b)&&l.y===l.wall.b.y&&l.h===l.wall.b.h))return;
- wallBusy=true;wallLast=Date.now();wallState='recherche';const e=epoch,ac=new AbortController();wallAbort=ac;const timer=setTimeout(()=>ac.abort(),26000);
- try{const [la,lo]=position(origin,px,pz),result=await searchPhotos(la,lo,ac.signal);if(e!==epoch||ac.signal.aborted||mode==='fly')return;
+ if(wallCenter&&Math.hypot(px-wallCenter.x,pz-wallCenter.z)<22)return;
+ wallBusy=true;wallLast=Date.now();wallState='recherche multi-vues';const e=epoch,ac=new AbortController();wallAbort=ac;const timer=setTimeout(()=>ac.abort(),35000);
+ const current=()=>e===epoch&&!ac.signal.aborted&&mode!=='fly'&&renderer.facades;
+ try{const [la,lo]=position(origin,px,pz),result=await searchPhotos(la,lo,ac.signal);if(!current())return;
  const plan=reconstructionPlan(result.features,anchor(la,lo));$('capture').title=plan.selected.length+' vues perspective compatibles · '+plan.panoramas+' panoramas · inventaire automatique';
- const candidates=result.features.map(photoCandidate).filter(Boolean).map(p=>{const [x,z]=local(origin,p.lat,p.lon);return {...p,x,z,d:Math.hypot(x-px,z-pz)};}).filter(p=>p.d<=45).sort((a,b)=>a.d-b.d).slice(0,4);
- let chosen=null;for(const p of candidates){const ground=getHeight(p.x,p.z);if(ground===null)continue;const camera={...p,y:ground+2};const walls=visibleWalls(buildings,camera,eco?6:12);if(walls.length&&(!chosen||walls.length>chosen.walls.length))chosen={camera,walls};}
- if(!chosen){clearWallPhotos();wallState='aucune vue exploitable';wallCenter={x:px,z:pz};return;}
- const r=await fetch(chosen.camera.url,{signal:ac.signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok||!/^image\/(jpeg|webp)/.test(r.headers.get('content-type')||''))throw Error('Image non disponible');
- const blob=await r.blob();if(blob.size>8*1024*1024)throw Error('Image trop volumineuse');const bm=await createImageBitmap(blob);
- let image;try{if(Math.abs(bm.width/bm.height-2)>.04||bm.width<512||bm.width>16000)throw Error('Panorama non intégral');const c=document.createElement('canvas');c.width=Math.min(2048,bm.width);c.height=c.width/2;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0,c.width,c.height);image=g.getImageData(0,0,c.width,c.height);}finally{bm.close();}
- if(e!==epoch||ac.signal.aborted||mode==='fly'||!renderer.facades)return;clearWallPhotos();
- for(const wall of chosen.walls){if(!buildings.includes(wall.b))continue;const sample=projectWall(wall,chosen.camera,image,eco?96:192,eco?96:192),c=document.createElement('canvas');c.width=sample.width;c.height=sample.height;c.getContext('2d').putImageData(new ImageData(sample.data,sample.width,sample.height),0,0);const mesh=renderer.add(wallMesh(wall),[1,1,1],6);try{renderer.photo(mesh,c);wallLayers.push({mesh,wall,y:wall.b.y,h:wall.b.h});}catch(err){renderer.remove(mesh);throw err;}}
- wallCredit=chosen.camera.author+' · '+chosen.camera.date.slice(0,10)+' · projection approximative · '+chosen.camera.license+' · Panoramax '+chosen.camera.id;wallState=wallLayers.length?'photos projetées':'aucun mur';wallCenter={x:px,z:pz};
- }catch{if(e===epoch){wallState='source indisponible';}}finally{clearTimeout(timer);wallBusy=false;if(wallAbort===ac)wallAbort=null;}
+ const low=eco||(qualityMode==='auto'&&adaptive.reduced),limit=low?12:30;
+ const candidates=result.features.map(photoCandidate).filter(Boolean).map(p=>{const [x,z]=local(origin,p.lat,p.lon);return {...p,x,z,d:Math.hypot(x-px,z-pz)};}).filter(p=>p.d<=60).sort((a,b)=>a.d-b.d).slice(0,8);
+ const views=[];for(const p of candidates){const ground=getHeight(p.x,p.z);if(ground===null)continue;const camera={...p,y:ground+2};const walls=visibleWalls(buildings,camera,low?8:16).filter(w=>!wallLayers.some(l=>l.wall.b===w.b&&l.wall.i===w.i));if(walls.length)views.push({camera,walls});}
+ const selected=planWallViews(views,low?2:3,limit);
+ let added=0,failed=0;
+ for(const chosen of selected){if(!current())return;try{
+ const r=await fetch(chosen.camera.url,{signal:ac.signal,credentials:'omit',referrerPolicy:'no-referrer'});if(r.status===429)break;if(!r.ok||!/^image\/(jpeg|webp)/.test(r.headers.get('content-type')||''))throw Error('Image non disponible');
+ if(Number(r.headers.get('content-length'))>8*1024*1024)throw Error('Image trop volumineuse');const blob=await r.blob();if(blob.size>8*1024*1024)throw Error('Image trop volumineuse');const bm=await createImageBitmap(blob);
+ let image;try{if(Math.abs(bm.width/bm.height-2)>.04||bm.width<512||bm.width>16000)throw Error('Panorama non intégral');const c=document.createElement('canvas');c.width=Math.min(low?1024:2048,bm.width);c.height=Math.round(c.width/2);const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0,c.width,c.height);image=g.getImageData(0,0,c.width,c.height);}finally{bm.close();}
+ const credit=chosen.camera.author+' · '+chosen.camera.date.slice(0,10)+' · projection approximative · '+chosen.camera.license+' · Panoramax '+chosen.camera.id;
+ for(const w of chosen.walls){if(!current())return;if(!buildings.includes(w.b)||wallLayers.some(l=>l.wall.b===w.b&&l.wall.i===w.i))continue;
+ const [width,height]=wallTextureSize(w,low),sample=projectWall(w,chosen.camera,image,width,height),c=document.createElement('canvas');c.width=width;c.height=height;c.getContext('2d').putImageData(new ImageData(sample.data,width,height),0,0);const mesh=renderer.add(wallMesh(w),[1,1,1],6);try{renderer.photo(mesh,c);wallLayers.push({mesh,wall:w,y:w.b.y,h:w.b.h,credit});added++;}catch(err){renderer.remove(mesh);throw err;}await new Promise(resolve=>setTimeout(resolve,0));}
+ }catch{failed++;}}
+ if(!current())return;pruneWallPhotos();wallLayers.sort((a,b)=>{const d=l=>Math.hypot((l.wall.a[0]+l.wall.c[0])/2-px,(l.wall.a[1]+l.wall.c[1])/2-pz);return d(a)-d(b);});while(wallLayers.length>limit)renderer.remove(wallLayers.pop().mesh);pruneWallPhotos();
+ wallState=wallLayers.length?added+' nouvelles · multi-vues':failed?'source indisponible':'aucune vue exploitable';wallCenter={x:px,z:pz};
+ }catch{if(e===epoch)wallState='source indisponible · textures valides conservées';}finally{clearTimeout(timer);wallBusy=false;if(wallAbort===ac)wallAbort=null;}
 }
 async function enrichLidar(){
  if(lidarBusy||satellite||hybridAerial||document.hidden||Date.now()-lidarLast<12000)return;

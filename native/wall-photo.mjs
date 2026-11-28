@@ -3,17 +3,17 @@ import {quadRoof} from './architecture.mjs';
 const rad=Math.PI/180,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function photoCandidate(f){
  const p=f?.properties||{},g=f?.geometry,io=p['pers:interior_orientation']||{};
- if(g?.type!=='Point'||!Array.isArray(g.coordinates)||!g.coordinates.slice(0,2).every(Number.isFinite)||g.coordinates.length<2)return null;
+ if(g?.type!=='Point'||!Array.isArray(g.coordinates)||g.coordinates.length<2||!g.coordinates.slice(0,2).every(Number.isFinite)||Math.abs(g.coordinates[0])>180||Math.abs(g.coordinates[1])>85.05112878)return null;
  if(io.projection_type!=='equirectangular'&&p['view:projection']!=='equirectangular'&&io.field_of_view!==360)return null;
  const heading=p['view:azimuth'],pitch=p['pers:pitch']??0,roll=p['pers:roll']??0,accuracy=p['quality:horizontal_accuracy'];
  if(!Number.isFinite(heading)||!Number.isFinite(pitch)||!Number.isFinite(roll)||Math.abs(pitch)>3||Math.abs(roll)>3||Number.isFinite(accuracy)&&accuracy>4)return null;
- const license=(f.links||[]).find(l=>l.rel==='license')?.href||'';
+ const license=(Array.isArray(f.links)?f.links:[]).find(l=>l?.rel==='license')?.href||'';
  let l;try{l=new URL(license);}catch{return null;}
  const open=(l.hostname==='www.etalab.gouv.fr'||l.hostname==='etalab.gouv.fr')&&/licence-ouverte|open-licen/i.test(l.pathname)||l.hostname==='creativecommons.org'&&/^\/licenses\/(by|by-sa)\/4\.0\/?$/.test(l.pathname);
- if(!open)return null;
- const author=p['geovisio:producer']||p.providers?.map(x=>x.name).filter(Boolean).join(', ')||f.providers?.map(x=>x.name).filter(Boolean).join(', ');
- if(typeof author!=='string'||!author.trim()||typeof p.datetime!=='string'||typeof f.id!=='string')return null;
- const assets=Object.values(f.assets||{}).filter(a=>['image/jpeg','image/webp'].includes(a.type)&&a.roles?.some(r=>r==='visual'||r==='data'));
+ if(!open||!['https:','http:'].includes(l.protocol)||l.username||l.password)return null;
+ const providers=Array.isArray(p.providers)?p.providers:Array.isArray(f.providers)?f.providers:[];const author=p['geovisio:producer']||providers.map(x=>x?.name).filter(Boolean).join(', ');
+ if(typeof author!=='string'||!author.trim()||typeof p.datetime!=='string'||!Number.isFinite(Date.parse(p.datetime))||typeof f.id!=='string')return null;
+ const assets=Object.values(f.assets||{}).filter(a=>a&&['image/jpeg','image/webp'].includes(a.type)&&Array.isArray(a.roles)&&a.roles.some(r=>r==='visual'||r==='data'));
  const asset=assets.find(a=>a.roles.includes('visual'))||assets[0];if(!asset)return null;
  let url;try{url=new URL(asset.href);if(url.protocol!=='https:'||url.username||url.password)return null;}catch{return null;}
  return {id:f.id,lon:g.coordinates[0],lat:g.coordinates[1],heading,pitch,roll,url:url.href,license:l.href,author:author.slice(0,140),date:p.datetime};
@@ -45,7 +45,22 @@ export function projectWall(w,camera,img,width=128,height=128){
  const data=new Uint8ClampedArray(width*height*4);
  for(let j=0;j<height;j++)for(let i=0;i<width;i++){const u=(i+.5)/width,v=(j+.5)/height,x=w.a[0]+(w.c[0]-w.a[0])*u,z=w.a[1]+(w.c[1]-w.a[1])*u,y=w.b.y+w.height*(1-v);
  const [s,t]=panoUV(x-camera.x,y-camera.y,z-camera.z,camera.heading,camera.pitch,camera.roll);
- const ix=clamp(Math.floor(s*img.width),0,img.width-1),iy=clamp(Math.floor(t*img.height),0,img.height-1),src=(iy*img.width+ix)*4,dst=(j*width+i)*4;
- data.set(img.data.subarray(src,src+4),dst);}
+ const sx=s*img.width-.5,sy=clamp(t*img.height-.5,0,img.height-1),x0=Math.floor(sx),y0=Math.floor(sy),x1=x0+1,y1=Math.min(img.height-1,y0+1),fx=sx-x0,fy=sy-y0,dst=(j*width+i)*4;
+ const index=(x,y)=>(y*img.width+((x%img.width+img.width)%img.width))*4;
+ const a=index(x0,y0),b=index(x1,y0),c=index(x0,y1),d=index(x1,y1);
+ for(let k=0;k<4;k++)data[dst+k]=(img.data[a+k]*(1-fx)+img.data[b+k]*fx)*(1-fy)+(img.data[c+k]*(1-fx)+img.data[d+k]*fx)*fy;}
  return {data,width,height};
 }
+
+// Independent photo per facade; greedily cover new walls, not simply most walls in one image.
+export function planWallViews(cameras,maxViews=3,maxWalls=24){
+ const remaining=cameras.filter(c=>c?.walls?.length),used=new Map(),out=[];let total=0;
+ while(remaining.length&&out.length<maxViews&&total<maxWalls){
+ const fresh=c=>c.walls.filter(w=>!used.get(w.b)?.has(w.i));
+ remaining.sort((a,b)=>{const score=c=>fresh(c).reduce((s,w)=>s+1/Math.max(1,w.score),0);return score(b)-score(a);});
+ const c=remaining.shift(),walls=fresh(c).slice(0,maxWalls-total);if(!walls.length)continue;
+ for(const w of walls){if(!used.has(w.b))used.set(w.b,new Set());used.get(w.b).add(w.i);}total+=walls.length;out.push({camera:c.camera,walls});
+ }return out;
+}
+export function wallTextureSize(w,eco=false){const length=Math.hypot(w.c[0]-w.a[0],w.c[1]-w.a[1]),density=eco?12:24,limit=eco?192:384;return [Math.max(32,Math.min(limit,Math.round(length*density))),Math.max(32,Math.min(limit,Math.round(w.height*density)))];}
+export function validWallLayer(layer,buildings,x,z,radius=85){return buildings.includes(layer.wall.b)&&layer.y===layer.wall.b.y&&layer.h===layer.wall.b.h&&Math.hypot((layer.wall.a[0]+layer.wall.c[0])/2-x,(layer.wall.a[1]+layer.wall.c[1])/2-z)<=radius;}
