@@ -8,6 +8,8 @@ import { Walker } from "./Walker";
 import { Atmosphere } from "./Atmosphere";
 import { ContactPatch } from "./ContactPatch";
 import { Traffic } from "./Traffic";
+import { RemoteAvatars } from "./RemoteAvatars";
+import type { RemotePlayer } from "./connect";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
@@ -99,6 +101,7 @@ export class Engine {
   private atmosphere: Atmosphere;
   private contactPatch:ContactPatch;
   private traffic:Traffic;
+  private remotes:RemoteAvatars;
   private cloudCover=.32;
   private sunSprite: THREE.Sprite;
   private weatherFx: WeatherFx;
@@ -210,6 +213,7 @@ export class Engine {
     this.atmosphere=new Atmosphere(this.renderer,this.scene,this.coarse);
     this.contactPatch=new ContactPatch(this.scene);
     this.traffic=new Traffic(this.scene);
+    this.remotes=new RemoteAvatars(this.scene);
     const sunCanvas = document.createElement("canvas");
     sunCanvas.width = sunCanvas.height = 128;
     const g = sunCanvas.getContext("2d")!;
@@ -268,7 +272,7 @@ export class Engine {
     this.moveListeners.clear();
     this.overlays.dispose();
     this.weatherFx.dispose();
-    this.atmosphere.dispose();this.contactPatch.dispose();this.traffic.dispose();
+    this.atmosphere.dispose();this.contactPatch.dispose();this.traffic.dispose();this.remotes.clear();
     const sunMat=this.sunSprite.material as THREE.SpriteMaterial;sunMat.map?.dispose();sunMat.dispose();
     this.streetMesh.dispose();
     this.survey.dispose();
@@ -328,6 +332,7 @@ export class Engine {
     }
   }
 
+  setRemotePlayers(players:RemotePlayer[]){this.remotes.set(players);}
   setTraffic(enabled:boolean){this.traffic.setEnabled(enabled);this.publish(true);}
   setStreetMesh(enabled:boolean) { this.streetMesh.setEnabled(enabled); this.publish(true); }
 
@@ -905,6 +910,7 @@ export class Engine {
       this.adaptQuality();
     }
     this.traffic.update(dt,this.tiles,p.x,p.z,this.agl,this.mode==="car",this.coarse,this.quality,!this.busy&&this.mode!=="fly"&&!this.flight);
+    this.remotes.update(this.tiles.origin,p.x,p.z,dt,(x,z)=>this.tiles.heightAt(x,z));
     this.publish(false);
     // Render vehicle independently from the collision/player camera.
     const driving=this.mode==="car"&&!this.busy;

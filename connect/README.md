@@ -1,0 +1,2 @@
+# NIKO Connect
+Private invitation-only virtual world rooms, 8 members, 2h expiry, bearer session token hashed in PostgreSQL, 90s inactivity, 2.5s polling, 50 most recent messages, text only, block, host close. No GPS. No public player directory. Database secret DATABASE_URL only on server. Expired room cleanup on join (not a guaranteed deletion deadline). Free capacity bounded to 50 simultaneous rooms; anonymous room creation can exhaust capacity. No E2EE or public moderation service; invitation-only pilot. Run integration tests before public release.

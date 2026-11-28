@@ -1,0 +1,36 @@
+import {useEffect,useRef,useState} from "react";
+import type {Engine,HudState} from "@/viewer/Engine";
+import {connectRequest,type RoomSession,type RemotePlayer,type RoomMessage} from "@/viewer/connect";
+export default function ConnectPanel({engine,hud}:{engine:{current:Engine|null};hud:HudState|null}){
+ const [nick,setNick]=useState(""),[invite,setInvite]=useState(""),[consent,setConsent]=useState(false),[session,setSession]=useState<RoomSession|null>(null),[people,setPeople]=useState<RemotePlayer[]>([]),[messages,setMessages]=useState<RoomMessage[]>([]),[draft,setDraft]=useState(""),[status,setStatus]=useState(""),[busy,setBusy]=useState(false);
+ const latest=useRef(hud);latest.current=hud;const current=useRef<RoomSession|null>(null);const active=useRef(true);
+ useEffect(()=>{active.current=true;return()=>{active.current=false;const s=current.current;current.current=null;engine.current?.setRemotePlayers([]);if(s)void connectRequest("/leave",{},s.token).catch(()=>{});};},[engine]);
+ const stop=()=>{current.current=null;setSession(null);setPeople([]);setMessages([]);engine.current?.setRemotePlayers([]);};
+ async function join(create:boolean){
+  if(!consent||busy||!nick.trim())return;setBusy(true);setStatus("Connexion…");
+  try{const s=await connectRequest<RoomSession>("/join",{nick:nick.trim(),room:create?null:invite.trim().toLowerCase()});if(!active.current){void connectRequest("/leave",{},s.token).catch(()=>{});return;}current.current=s;setSession(s);setStatus("Salon privé connecté");}catch(e){setStatus(e instanceof Error?e.message:"Connexion impossible");}finally{setBusy(false);}
+ }
+ useEffect(()=>{if(!session)return;let live=true,timer:ReturnType<typeof setTimeout>,ctrl:AbortController|null=null;
+  async function poll(){if(!live||!session)return;
+   if(document.hidden||!latest.current){timer=setTimeout(poll,3000);return;}
+   const h=latest.current;ctrl=new AbortController();const timeout=setTimeout(()=>ctrl?.abort(),10000);
+   try{const data=await connectRequest<{players:RemotePlayer[];messages:RoomMessage[]}>("/sync",{lat:h.lat,lon:h.lon,heading:h.heading,mode:h.mode},session.token,ctrl.signal);if(!live||current.current!==session)return;setPeople(data.players);setMessages(data.messages);engine.current?.setRemotePlayers(data.players);setStatus("Connecté · positions du jeu");}
+   catch(e){if(!live)return;if((e as {status?:number}).status===401){stop();setStatus("Salon ou session expiré");return;}setStatus("Réseau temporairement indisponible");engine.current?.setRemotePlayers([]);}
+   finally{clearTimeout(timeout);if(live)timer=setTimeout(poll,2500);}
+  }
+  timer=setTimeout(poll,1400);return()=>{live=false;clearTimeout(timer);ctrl?.abort();engine.current?.setRemotePlayers([]);};
+ },[session,engine]);
+ async function leave(close=false){const s=current.current;if(!s)return;stop();setStatus("Déconnecté");try{await connectRequest(close?"/close":"/leave",{},s.token);}catch{setStatus("Déconnecté localement · présence expire automatiquement");}}
+ async function send(){const s=current.current;if(!s||!draft.trim()||busy)return;setBusy(true);try{await connectRequest("/chat",{body:draft.trim()},s.token);setDraft("");}catch(e){setStatus(e instanceof Error?e.message:"Message non envoyé");}finally{setBusy(false);}}
+ async function block(id:string){const s=current.current;if(!s)return;try{await connectRequest("/block",{member:id},s.token);const list=people.filter(p=>p.id!==id);setPeople(list);setMessages(m=>m.filter(x=>x.sender!==id));engine.current?.setRemotePlayers(list);}catch(e){setStatus(e instanceof Error?e.message:"Blocage impossible");}}
+ return <details className="niko-connect" data-testid="niko-connect"><summary>Multijoueur {session?"· "+(people.length+1):""}</summary><div className="niko-connect-panel">
+ {!session?<><p>Salon privé, 8 joueurs maximum. Positions du jeu uniquement, pas de GPS physique. Invitation secrète, salon 2 h.</p><label>Pseudo<input maxLength={24} value={nick} onChange={e=>setNick(e.target.value)}/></label><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> Je souhaite partager mon avatar et mes messages avec les invités du salon. Je joue à l’arrêt ou en tant que passager.</label><button disabled={!consent||!nick.trim()||busy} onClick={()=>void join(true)}>Créer un salon</button><label>Code d’invitation<input maxLength={32} value={invite} onChange={e=>setInvite(e.target.value)}/></label><button disabled={!consent||!nick.trim()||invite.trim().length!==32||busy} onClick={()=>void join(false)}>Rejoindre</button></>:<>
+ <div className="niko-room-code"><span>Invitation privée</span><input readOnly value={session.room} aria-label="Code du salon" onFocus={e=>e.target.select()}/><button onClick={()=>{void navigator.clipboard.writeText(session.room).then(()=>setStatus("Invitation copiée")).catch(()=>setStatus("Sélectionne et copie le code."));}}>Copier</button></div>
+ <div>{people.length+1}/8 joueurs · salon temporaire</div>
+ <div className="niko-players">{people.map(p=><div key={p.id}><span>{p.nick} · {p.mode==="car"?"voiture":p.mode==="fly"?"survol":"à pied"}</span><button onClick={()=>{void engine.current?.goTo(p.lat,p.lon,{label:"Rejoindre "+p.nick});}}>Rejoindre</button><button onClick={()=>void block(p.id)}>Masquer</button></div>)}</div>
+ <div className="niko-chat" role="log" aria-label="Messages du salon">{messages.map(m=><p key={m.id}><strong>{m.nick}</strong> : {m.body}</p>)}</div>
+ <form onSubmit={e=>{e.preventDefault();void send();}}><input aria-label="Message" value={draft} maxLength={300} onChange={e=>setDraft(e.target.value)} placeholder="Écrire un message"/><button disabled={!draft.trim()||busy}>Envoyer</button></form>
+ <button onClick={()=>void leave()}>Quitter</button>{session.owner&&<button onClick={()=>void leave(true)}>Fermer le salon</button>}</>}
+ <small role="status">{status}</small><small>Messages non chiffrés de bout en bout ; ne partage pas d’informations sensibles. La présence expire après 90 s. Le serveur efface les salons expirés lors des nouvelles connexions.</small>
+ </div></details>;
+}
