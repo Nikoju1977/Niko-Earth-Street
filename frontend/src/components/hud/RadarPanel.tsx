@@ -11,12 +11,12 @@ function save(t:Trail){try{localStorage.setItem(STORAGE,JSON.stringify({cells:t.
 export default function RadarPanel({hud,players}:{hud:HudState|null;players:RemotePlayer[]}){
  const [trail,setTrail]=useState(load),[running,setRunning]=useState(false),[status,setStatus]=useState("Inactif"),[accuracy,setAccuracy]=useState<number|null>(null),[online,setOnline]=useState(navigator.onLine),[sensor,setSensor]=useState<string>("Non activé");
  const [radius,setRadius]=useState(250),[consent,setConsent]=useState(false);
- const watch=useRef<number|null>(null),current=useRef(trail),generation=useRef(0);current.current=trail;
+ const watch=useRef<number|null>(null),current=useRef(trail),generation=useRef(0);
  const stop=()=>{generation.current++;if(watch.current!==null){navigator.geolocation?.clearWatch(watch.current);watch.current=null;}setRunning(false);setAccuracy(null);};
  useEffect(()=>{const visibility=()=>{if(document.hidden){stop();setStatus("Arrêt automatique : application en arrière-plan");}};const network=()=>setOnline(navigator.onLine);document.addEventListener("visibilitychange",visibility);window.addEventListener("online",network);window.addEventListener("offline",network);return()=>{generation.current++;if(watch.current!==null)navigator.geolocation?.clearWatch(watch.current);document.removeEventListener("visibilitychange",visibility);window.removeEventListener("online",network);window.removeEventListener("offline",network);};},[]);
  function start(){
   if(!consent||running)return;if(!window.isSecureContext||!navigator.geolocation){setStatus("GPS indisponible sur ce navigateur");return;}
-  const token=++generation.current;current.current={...current.current,last:null};setRunning(true);setStatus("Autorisation GPS requise…");
+  const token=++generation.current;current.current={...current.current,last:null};setTrail(current.current);setRunning(true);setStatus("Autorisation GPS requise…");
   try{watch.current=navigator.geolocation.watchPosition(p=>{
    if(token!==generation.current)return;
    setAccuracy(p.coords.accuracy);
