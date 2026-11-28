@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {driveStep,cameraBob,chaseEye,vehicleMesh} from '../native/game.mjs';
+test('vehicle accelerates, steers and brakes without teleporting',()=>{let d={speed:0,yaw:0};for(let i=0;i<60;i++)d=driveStep(d.speed,d.yaw,1,0,false,1/60);assert.ok(d.speed>5.9&&d.speed<6.1);assert.ok(d.vz<0);const t=driveStep(d.speed,d.yaw,1,1,false,.05);assert.ok(t.yaw<0);for(let i=0;i<60;i++)d=driveStep(d.speed,d.yaw,1,0,true,1/60);assert.equal(d.speed,0);});
+test('reverse steering changes sign and stationary steering does not rotate',()=>{assert.equal(driveStep(0,0,0,1,false,.1).yaw,0);assert.ok(driveStep(-3,0,-1,1,false,.1).yaw>0);});
+test('chase camera stops before walls and respects terrain',()=>{const c=chaseEye(0,0,0,0,(_x,_z,_nx,nz)=>nz>=2,()=>5);assert.equal(c.distance,1.75);assert.equal(c.eye[1],7.7);});
+test('walk bob is bounded and stationary camera has no offset',()=>{assert.equal(cameraBob(1,0,.1).offset,0);assert.ok(Math.abs(cameraBob(1,10,.1).offset)<=.045);});
+test('vehicle geometry is finite and indexed within bounds',()=>{const m=vehicleMesh(3,4,5,.4);assert.ok(m.vertices.every(Number.isFinite));assert.ok(m.indices.every(i=>i<m.vertices.length/5));assert.equal(m.indices.length,216);});
