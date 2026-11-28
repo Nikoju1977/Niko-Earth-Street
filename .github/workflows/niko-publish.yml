@@ -139,6 +139,8 @@ jobs:
             assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),true);
             await page.getByRole('button',{name:'Fermer le panneau'}).click();
             assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),false);
+            // Wait for the real terrain load to finish, rather than entering during teleport.
+            await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
             // Inject only a synthetic nearby building fixture; no real private interior is inferred.
             const interior=await page.evaluate(()=>{const e=window.__france3d,original=e.tiles.buildingAt;try{e.tiles.buildingAt=()=>({r:3,cx:0,cz:0});return e.toggleInterior();}finally{e.tiles.buildingAt=original;}});
             assert(interior);
