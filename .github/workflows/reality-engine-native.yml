@@ -36,6 +36,21 @@ jobs:
         run: python3 photoreal/fetch_avatar.py
       - run: npm ci
         working-directory: frontend
+      - name: Validate downloaded reference avatar
+        run: |
+          node --experimental-strip-types --input-type=module -e 'import {readFileSync} from "node:fs"; import {inspectAvatarGLB} from "./frontend/src/viewer/avatarGLB.ts"; const b=readFileSync("frontend/public/avatars/casual-walker.glb"); console.log(inspectAvatarGLB(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),true));'
+      - name: Audit production and development dependencies
+        working-directory: frontend
+        run: |
+          npm audit --omit=dev --json > "$RUNNER_TEMP/npm-audit-production.json" || true
+          npm audit --json > "$RUNNER_TEMP/npm-audit-full.json" || true
+          node -e 'const fs=require("fs"); for(const name of ["production","full"]){const d=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/npm-audit-"+name+".json","utf8"));console.log(name,JSON.stringify(d.metadata??d.error));for(const [pkg,v] of Object.entries(d.vulnerabilities??{}))console.log(pkg,JSON.stringify({severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via}));}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit
+          path: ${{ runner.temp }}/npm-audit-*.json
+          if-no-files-found: error
+          retention-days: 7
       - run: npm run build
         working-directory: frontend
       - uses: actions/upload-artifact@v4
