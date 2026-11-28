@@ -7,7 +7,9 @@ export class CameraReadback{
  private location:number;
  private sampler:WebGLUniformLocation;
  private w=0;private h=0;
- constructor(private gl:WebGLRenderingContext){
+ private gl:WebGLRenderingContext;
+ constructor(gl:WebGLRenderingContext){
+  this.gl=gl;
   const shader=(type:number,source:string)=>{const s=gl.createShader(type);if(!s)throw Error("Camera shader");gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const e=gl.getShaderInfoLog(s);gl.deleteShader(s);throw Error(e??"Camera shader");}return s;};
   const vs=shader(gl.VERTEX_SHADER,"attribute vec2 p; varying vec2 uv; void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}");
   const fs=shader(gl.FRAGMENT_SHADER,"precision mediump float; varying vec2 uv; uniform sampler2D camera; void main(){gl_FragColor=texture2D(camera,uv);}");
