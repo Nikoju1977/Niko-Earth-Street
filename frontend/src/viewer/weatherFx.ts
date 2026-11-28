@@ -97,6 +97,8 @@ export class WeatherFx {
     scene.add(this.group);
   }
 
+  setSpriteClouds(show:boolean){for(const c of this.clouds)c.sprite.visible=show;}
+
   apply(w: LiveWeather | null) {
     if (!w) {
       this.precip = "none";

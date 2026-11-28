@@ -147,13 +147,13 @@ export function createMaterials(aniso: number): Materials {
     new THREE.MeshStandardMaterial({ map, bumpMap:map===tMajor||map===tMinor?roadHeight:null,bumpScale:.012,roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
   const m: Materials = {
-    walls: new THREE.MeshStandardMaterial({ map: tFacade, bumpMap: facadeHeight, bumpScale: 0.035, roughnessMap:facadeRoughness,vertexColors: true, roughness: 0.95, metalness: 0 }),
+    walls: new THREE.MeshStandardMaterial({ map: tFacade, bumpMap: facadeHeight, bumpScale: 0.035, roughnessMap:facadeRoughness,vertexColors: true, roughness: 0.84, metalness: 0,envMapIntensity:.35 }),
     stone: new THREE.MeshStandardMaterial({ map: tPlaster, vertexColors: true, roughness: 0.9 }),
     roofs: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
     ground: new THREE.MeshStandardMaterial({ map: groundTex, color: "#97a771", roughness: 1 }),
     roads: { major: road(tMajor), minor: road(tMinor), gravel: road(tGravel), paving: road(tPaving), rail: road(tRail) },
     trunk: new THREE.MeshStandardMaterial({ color: "#5a4334", roughness: 1 }),
-    leaves: new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9, flatShading: true }),
+    leaves: new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.94, flatShading: false,envMapIntensity:.22 }),
     dispose: () => {
       textures.forEach((t) => t.dispose());
       Object.values(m.roads).forEach((r) => r.dispose());

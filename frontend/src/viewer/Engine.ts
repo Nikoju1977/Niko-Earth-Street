@@ -5,6 +5,8 @@ import { driveCar, initialDrive } from "./car";
 import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
 import { Walker } from "./Walker";
+import { Atmosphere } from "./Atmosphere";
+import { ContactPatch } from "./ContactPatch";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
@@ -91,7 +93,9 @@ export class Engine {
   private streetMesh: StreetLayer;
   private sun = new THREE.DirectionalLight();
   private hemi = new THREE.HemisphereLight();
-  private skyDome: THREE.Mesh;
+  private atmosphere: Atmosphere;
+  private contactPatch:ContactPatch;
+  private cloudCover=.32;
   private sunSprite: THREE.Sprite;
   private weatherFx: WeatherFx;
   private timeMode: TimeOfDay = "live";
@@ -194,15 +198,13 @@ export class Engine {
     const sc = this.sun.shadow.camera;
     sc.left = -120; sc.right = 120; sc.top = 120; sc.bottom = -120; sc.near = 1; sc.far = 900;
     this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.2;
+    this.sun.shadow.normalBias = 0.075;
+    this.sun.shadow.radius=2;
     this.scene.add(this.sun, this.sun.target, this.hemi);
 
     // Sky dome + sun disc
-    const skyGeo = new THREE.SphereGeometry(7000, 32, 20);
-    skyGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(skyGeo.attributes.position.count * 3), 3));
-    this.skyDome = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
-    this.skyDome.renderOrder = -1;
-    this.scene.add(this.skyDome);
+    this.atmosphere=new Atmosphere(this.renderer,this.scene,this.coarse);
+    this.contactPatch=new ContactPatch(this.scene);
     const sunCanvas = document.createElement("canvas");
     sunCanvas.width = sunCanvas.height = 128;
     const g = sunCanvas.getContext("2d")!;
@@ -216,7 +218,7 @@ export class Engine {
     const sunTex = new THREE.CanvasTexture(sunCanvas);
     sunTex.colorSpace = THREE.SRGBColorSpace;
     this.sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, fog: false, depthWrite: false, transparent: true }));
-    this.sunSprite.scale.set(900, 900, 1);
+    this.sunSprite.scale.set(230, 230, 1);
     this.scene.add(this.sunSprite);
 
     // Ground
@@ -228,6 +230,7 @@ export class Engine {
 
     this.scene.fog = new THREE.Fog("#c3dbef", 180, 1700);
     this.weatherFx = new WeatherFx(this.scene);
+    this.weatherFx.setSpriteClouds(false);
     // 6 lumières chaudes recyclées sur les lampadaires les plus proches de la caméra la nuit
     for (let i = 0; i < 6; i++) {
       const pl = new THREE.PointLight("#ffb65c", 0, 32, 1.5);
@@ -260,6 +263,8 @@ export class Engine {
     this.moveListeners.clear();
     this.overlays.dispose();
     this.weatherFx.dispose();
+    this.atmosphere.dispose();this.contactPatch.dispose();
+    const sunMat=this.sunSprite.material as THREE.SpriteMaterial;sunMat.map?.dispose();sunMat.dispose();
     this.streetMesh.dispose();
     this.survey.dispose();
     this.tiles.dispose();
@@ -449,6 +454,8 @@ export class Engine {
       return;
     }
     this.fogFactor = 1;
+    this.cloudCover=.32;
+    this.setWetness(0);
     this.weatherFx.apply(null);
     this.applySkyPreset(TIMES[t]);
     this.publish(true);
@@ -473,6 +480,8 @@ export class Engine {
       : w.elev < 32 ? TIMES.morning
       : TIMES.noon;
     const overcast = w.clouds;
+    this.cloudCover=THREE.MathUtils.clamp(overcast,0,1);
+    this.setWetness(w.precip==="rain"?.35+.55*w.precipIntensity:0);
     const isNight = w.elev < -4;
     const cloudTop = new THREE.Color(isNight ? "#0d1322" : "#788596");
     const cloudHor = new THREE.Color(isNight ? "#161e30" : "#b8c2cc");
@@ -499,6 +508,10 @@ export class Engine {
     this.weatherFx.apply(w);
   }
 
+  private setWetness(wet:number){
+    const w=THREE.MathUtils.clamp(wet,0,1);
+    for(const road of [this.mats.roads.major,this.mats.roads.minor,this.mats.roads.paving]){road.roughness=.95-.68*w;road.color.setScalar(1-.24*w);road.envMapIntensity=.65+.5*w;}
+  }
   private applySkyPreset(c: SkyPreset, showSun = c.elev > -2) {
     this.lastSky = { preset: c, showSun };
     const grade = WORLD_LOOKS[this.worldLook];
@@ -518,17 +531,7 @@ export class Engine {
     this.renderer.toneMappingExposure = c.exposure;
     (this.scene.fog as THREE.Fog | null)?.color.set(c.horizon);
     this.scene.background = new THREE.Color(c.horizon);
-    const top = new THREE.Color(c.top), hor = new THREE.Color(c.horizon), low = new THREE.Color(c.horizon).multiplyScalar(0.85);
-    const pos = this.skyDome.geometry.attributes.position as THREE.BufferAttribute;
-    const col = this.skyDome.geometry.attributes.color as THREE.BufferAttribute;
-    const tmp = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      const h = pos.getY(i) / 7000;
-      if (h >= 0) tmp.copy(hor).lerp(top, Math.pow(h, 0.55));
-      else tmp.copy(hor).lerp(low, Math.min(1, -h * 4));
-      col.setXYZ(i, tmp.r, tmp.g, tmp.b);
-    }
-    col.needsUpdate = true;
+    this.atmosphere.update(c.top,c.horizon,c.gnd,c.sun,this.sunDir,this.cloudCover,c.lantern<4,this.worldLook);
     this.sunSprite.visible = showSun;
     (this.sunSprite.material as THREE.SpriteMaterial).color.set(c.sun);
     this.nightStrength = Math.max(0, Math.min(1, (c.lantern - 0.5) / 4.2));
@@ -820,9 +823,9 @@ export class Engine {
     this.camera.rotation.set(this.pitch, this.yaw, 0);
 
     // Sky, sun and shadow frustum follow the camera
-    this.skyDome.position.copy(p);
+    this.atmosphere.mesh.position.copy(p);
     this.sunSprite.position.copy(p).addScaledVector(this.sunDir, 6000);
-    const snap = 4;
+    const snap = .5;
     const cx = Math.round(p.x / snap) * snap, cz = Math.round(p.z / snap) * snap;
     const reach = THREE.MathUtils.clamp(this.agl * 1.2, 0, 400);
     // Le plan de fond doit rester SOUS le point le plus bas de toutes les tuiles chargées :
@@ -830,8 +833,10 @@ export class Engine {
     // la vallée derrière soi (et cache tout ce qui est en contrebas quand on fait demi-tour).
     const floor = this.tiles.minHeight();
     this.groundPlane.position.y = (floor !== null ? Math.min(floor, this.ground) : this.ground) - 40;
-    const fx = cx - Math.sin(this.yaw) * Math.min(60, reach * 0.3 + 40);
-    const fz = cz - Math.cos(this.yaw) * Math.min(60, reach * 0.3 + 40);
+    const shadowExtent=this.agl>35?120:48;
+    if(this.sun.shadow.camera.right!==shadowExtent){const sc=this.sun.shadow.camera;sc.left=-shadowExtent;sc.right=shadowExtent;sc.top=shadowExtent;sc.bottom=-shadowExtent;sc.updateProjectionMatrix();}
+    const fx = cx - Math.sin(this.yaw) * Math.min(60, reach * 0.3 + (this.agl>35?40:18));
+    const fz = cz - Math.cos(this.yaw) * Math.min(60, reach * 0.3 + (this.agl>35?40:18));
     this.sun.target.position.set(fx, this.ground, fz);
     this.sun.position.set(fx + this.sunDir.x * 400, this.ground + this.sunDir.y * 400, fz + this.sunDir.z * 400);
     this.weatherFx.update(dt, p, this.ground);
@@ -896,17 +901,22 @@ export class Engine {
     const driving=this.mode==="car"&&!this.busy;
     const walking=this.mode==="walk"&&!this.busy&&this.walkThirdPerson;
     this.walker.group.visible=walking;
+    if(driving||walking)this.contactPatch.update(p.x,p.z,this.yaw,driving,this.flight?Math.max(0,this.flight.y-this.ground):0,this.nightStrength,(x,z)=>this.tiles.heightAt(x,z));else this.contactPatch.hide();
     this.muscleCar.group.visible=driving;
     if(driving){
       const carY=this.flight?.y??this.ground;
       this.muscleCar.update(p.x,carY,p.z,this.yaw,this.carSpeed,this.carSteer,dt,this.keys.has("Space")||this.analog.y<-.1,this.nightStrength>.1,!!this.flight&&this.flight.phase!=="jump");
       if(this.chaseView){
         const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw);
-        let distance=this.flight?8:6.2;
+        const velocity=THREE.MathUtils.clamp(Math.abs(this.carSpeed)/61.4,0,1);
+        let distance=this.flight?8+velocity:6.2+velocity*1.2;
+        const fov=65+velocity*9;
+        if(Math.abs(this.chaseCamera.fov-fov)>.1){this.chaseCamera.fov=THREE.MathUtils.lerp(this.chaseCamera.fov,fov,damping(dt,5));this.chaseCamera.updateProjectionMatrix();}
         // Pull the chase camera in if the sampled path crosses a building.
-        for(let d=1;d<=6.2;d+=.5){if(!this.flight&&this.tiles.buildingAt(p.x+sy*d,p.z+cy*d)){distance=Math.max(1.2,d-.6);break;}}
+        for(let d=1;d<=distance;d+=.5){if(!this.flight&&this.tiles.buildingAt(p.x+sy*d,p.z+cy*d)){distance=Math.max(1.2,d-.6);break;}}
         this.chaseDesired.set(p.x+sy*distance,carY+(this.flight?4.1:3.1),p.z+cy*distance);
-        if(!this.chaseReady){this.chaseCamera.position.copy(this.chaseDesired);this.chaseReady=true;}
+        const camGround=this.tiles.heightAt(this.chaseDesired.x,this.chaseDesired.z);if(camGround!==null)this.chaseDesired.y=Math.max(this.chaseDesired.y,camGround+.65);
+        if(!this.chaseReady||distance<3||this.chaseCamera.position.distanceTo(this.chaseDesired)>20){this.chaseCamera.position.copy(this.chaseDesired);this.chaseReady=true;}
         else this.chaseCamera.position.lerp(this.chaseDesired,damping(dt,9));
         this.chaseTarget.set(p.x-sy*4,carY+1.0,p.z-cy*4);
         this.chaseCamera.lookAt(this.chaseTarget);
