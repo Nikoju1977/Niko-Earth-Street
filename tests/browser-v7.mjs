@@ -97,8 +97,8 @@ try{
  assert.equal(await page.locator('#chase-toggle').getAttribute('aria-pressed'),'true');
  await page.keyboard.down('w');await page.waitForTimeout(1200);await page.keyboard.up('w');
  await page.waitForFunction(()=>Number(document.querySelector('#game-kmh').textContent)>0);
- await page.locator('#game-photo').click();await page.waitForURL('**/local-splat.html?**');
- assert.ok(new URL(page.url()).searchParams.has('lat'));
+ await page.locator('#game-photo').click();await page.waitForURL('**/reality.html?**');
+ assert.ok(new URL(page.url()).searchParams.has('lat'));assert.equal(new URL(page.url()).searchParams.get('mode'),'auto');
  assert.deepEqual(errors,[]);
  console.log('PASS automatic game driving HUD and anchored local scene handoff');
  console.log('PASS mobile controls, WebGL pixel, Google link, automatic fallback');

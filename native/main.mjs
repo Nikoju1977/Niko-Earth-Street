@@ -132,7 +132,7 @@ function clearVehicle(){if(vehicle)renderer.remove(vehicle);vehicle=null;vehicle
 function syncGame(){const active=gameMode&&mode!=='fly'&&!satellite;$('game-toggle').setAttribute('aria-pressed',String(gameMode));$('game-toggle').textContent=gameMode?'Auto jeu : actif':'Mode jeu auto';$('chase-toggle').disabled=!active||mode!=='drive';$('chase-toggle').setAttribute('aria-pressed',String(chase));$('chase-toggle').textContent=chase?'Caméra : suivi':'Caméra : subjective';document.body.classList.toggle('game-active',active);$('game-speed').hidden=!active;$('game-help').textContent=mode==='drive'?'Joystick : accélérer / tourner · − ou Ctrl : frein':'Joystick : marcher · glisser : regarder';if(!active||mode!=='drive'||!chase)clearVehicle();}
 $('game-toggle').onclick=()=>{gameMode=!gameMode;driveSpeed=0;vx=vz=0;if(gameMode&&mode==='fly')document.querySelector('[data-mode=walk]').click();if(gameMode){if(!showRoads)$('roads').click();if(!showTrees)$('trees').click();}syncGame();};
 $('chase-toggle').onclick=()=>{chase=!chase;syncGame();};
-$('game-photo').onclick=()=>{const [la,lo]=position(origin,px,pz);navigateReality('local-splat.html?'+new URLSearchParams({lat:String(la),lon:String(lo)}));};
+$('game-photo').onclick=()=>{const [la,lo]=position(origin,px,pz);navigateReality('reality.html?'+new URLSearchParams({mode:'auto',lat:String(la),lon:String(lo),heading:String(-yaw*180/Math.PI),pitch:String(pitch*180/Math.PI)}));};
 for(const b of document.querySelectorAll('[data-mode],#hybrid,#satellite'))b.addEventListener('click',()=>{driveSpeed=0;vx=vz=0;syncGame();});
 addEventListener('blur',()=>{driveSpeed=0;});document.addEventListener('visibilitychange',()=>{driveSpeed=0;});
 

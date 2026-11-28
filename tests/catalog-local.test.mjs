@@ -1,3 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {anchor,readAnchor,distance,localSceneURL,captureURL} from '../reality/catalog.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {anchor,readAnchor,distance,localSceneURL,captureURL,nearbyScene} from '../reality/catalog.mjs';
 test('explicit anchor validation and no implicit zero',()=>{assert.equal(readAnchor(new URLSearchParams('lat=&lon=2')),null);assert.equal(readAnchor(new URLSearchParams('lat=90&lon=2')),null);assert.deepEqual(anchor(48,2),{lat:48,lon:2});assert.equal(anchor('48',2),null);});
 test('distance across antimeridian and local URL',()=>{assert.ok(distance(anchor(0,179.999),anchor(0,-179.999))<230);assert.equal(localSceneURL(anchor(48,2)),'local-splat.html?lat=48&lon=2');assert.equal(captureURL(null),'capture.html');});
+
+test('auto selection only uses close, valid local scenes',()=>{const p=anchor(48,2),r={id:'near',where:anchor(48.00005,2),bytes:8192,format:'Splat'};assert.equal(nearbyScene([r,{...r,id:'far',where:anchor(49,2)},{...r,id:'bad',bytes:0}],p).id,'near');assert.equal(nearbyScene([r],anchor(47,2)),null);assert.equal(nearbyScene([r],null),null);});
