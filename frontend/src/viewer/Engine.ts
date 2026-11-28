@@ -13,6 +13,8 @@ import { RemoteAvatars } from "./RemoteAvatars";
 import { Interior } from "./Interior";
 import {validHome,type HomeModel} from "./homeModel";
 import {validLocalMesh,type LocalMesh} from "./localMesh";
+import {appendMeasuredPatch} from "./MeasuredPatch";
+import type {Pose} from "./meshStitch";
 import {validAppearance,type LocalAppearance} from "./photoMesh";
 import {validFix,validPhotos,type Fix,type Photos} from "./realityFix";
 import {footprint,validCalibration,horizontalDistance,type Calibration} from "./realityGeoref";
@@ -401,6 +403,12 @@ export class Engine {
    const phoneX=anchor?anchor.cal.phoneX:r.spawn[0],phoneZ=anchor?anchor.cal.phoneZ:r.spawn[2];
    const offsetX=-(cs*phoneX+sn*phoneZ),offsetZ=-(-sn*phoneX+cs*phoneZ);
    this.scene.add(object);this.worldScan={lat:ll.lat,lon:ll.lon,yaw,offsetX,offsetZ,object,key:"",floorOffset:anchor?.cal.floorOffset,accuracy:anchor?.fix.accuracy};this.leaveInterior();this.updateWorldScan();this.publish(true);return true;}
+  appendMeasuredScan(pose:Pose){
+   const s=this.worldScan,r=this.lastMeasured;
+   if(!s||!r?.mesh||this.busy||this.mode!=="walk")throw Error("Placez d’abord un premier maillage, puis ouvrez le relevé suivant.");
+   const result=appendMeasuredPatch(s.object,r.mesh,r.appearance,pose);
+   this.leaveInterior();this.updateWorldScan();this.publish(true);return result;
+  }
   clearWorldScan(){const s=this.worldScan;if(!s)return;this.scene.remove(s.object);s.object.traverse(child=>{if(child instanceof THREE.Mesh||child instanceof THREE.Points){child.geometry.dispose();for(const m of (Array.isArray(child.material)?child.material:[child.material])){const t=(m as THREE.MeshBasicMaterial).map;t?.dispose();m.dispose();}}});this.worldScan=null;this.publish(true);}
   eraseMeasuredScan(){this.clearWorldScan();this.lastMeasured=null;if(this.depthRoom)this.leaveInterior();}
   private updateWorldScan(){const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=this.tiles.heightAt(anchor.x,anchor.z);if(y===null||!Number.isFinite(y)){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y+(s.floorOffset??0),anchor.z+s.offsetZ);s.object.visible=true;}
