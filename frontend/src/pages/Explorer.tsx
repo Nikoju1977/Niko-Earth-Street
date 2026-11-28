@@ -36,6 +36,8 @@ export default function Explorer() {
   const [walkSpeed,setWalkSpeed]=useState(1.8);
   const [fov,setFov]=useState(70);
   const [headBob,setHeadBob]=useState(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [chase,setChase]=useState(true);
+  const [carColor,setCarColor]=useState("#202c34");
   const [survey,setSurvey] = useState(false);
   const [streetMesh,setStreetMesh] = useState(false);
   const [routeMode, setRouteMode] = useState(false);
@@ -296,6 +298,7 @@ export default function Explorer() {
         </div>}
       </>}
 
+      {!splash && mode==="car" && !immersive && <div className="world-car-options"><button type="button" onClick={()=>{const v=!chase;setChase(v);engine.current?.setCarView(v);}}>{chase?"Vue capot":"Vue poursuite"}</button><label>Carrosserie <input aria-label="Couleur carrosserie" type="color" value={carColor} onChange={ev=>{setCarColor(ev.target.value);engine.current?.setCarColor(ev.target.value);}}/></label></div>}
       {!splash && mode==="car" && hud && <div className="world-speedometer" data-testid="car-speedometer" aria-label="Vitesse voiture"><strong>{Math.round(hud.speedKmh)}</strong><span>KM/H · CONDUITE</span></div>}
       {!splash && mode==="fly" && hud && <div className="world-speedometer" data-testid="flight-instruments"><strong>{Math.round(hud.altitude)}</strong><span>M AGL · {Math.round(hud.speedKmh)} KM/H</span></div>}
       {!splash && !immersive && (routeMode || route) && <aside className="aaa-route" aria-live="polite" data-testid="world-route">

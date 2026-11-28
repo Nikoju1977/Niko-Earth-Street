@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { stick, damping, renderBudget, type GraphicsMode } from "./motion";
 import { driveCar } from "./car";
+import { MuscleCar } from "./MuscleCar";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
@@ -115,6 +116,12 @@ export class Engine {
   private pitch = 0;
   private vel = new THREE.Vector3();
   private mode: Mode = "walk";
+  private muscleCar=new MuscleCar();
+  private chaseCamera=new THREE.PerspectiveCamera(65,1,.2,14000);
+  private chaseReady=false;
+  private chaseView=true;
+  private chaseTarget=new THREE.Vector3();
+  private chaseDesired=new THREE.Vector3();
   private carSpeed=0;
   private carSteer=0;
   private targetY = EYE; // desired height above ground (fly)
@@ -158,6 +165,8 @@ export class Engine {
     this.camera = new THREE.PerspectiveCamera(this.viewFov, Math.max(1,container.clientWidth) / Math.max(1,container.clientHeight), 0.2, 14000);
     this.camera.rotation.order = "YXZ";
     this.camera.position.set(0, EYE, 0);
+    this.chaseCamera.aspect=this.camera.aspect;this.chaseCamera.updateProjectionMatrix();
+    this.scene.add(this.muscleCar.group);
 
     this.mats = createMaterials(this.renderer.capabilities.getMaxAnisotropy());
 
@@ -236,6 +245,7 @@ export class Engine {
     this.streetMesh.dispose();
     this.survey.dispose();
     this.tiles.dispose();
+    this.muscleCar.dispose();
     this.mats.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -300,6 +310,8 @@ export class Engine {
   setWalkSpeed(v:number){ if(Number.isFinite(v))this.walkSpeed=THREE.MathUtils.clamp(v,1,3.2); }
   setViewFov(v:number){ if(Number.isFinite(v)){this.viewFov=THREE.MathUtils.clamp(v,50,90);this.camera.fov=this.viewFov;this.camera.updateProjectionMatrix();} }
   setHeadBob(v:boolean){this.bobEnabled=v;}
+  setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
+  setCarColor(hex:string){this.muscleCar.setColor(hex);}
   setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget(); }
   private resetInput(){this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;}
 
@@ -348,6 +360,7 @@ export class Engine {
   setMode(mode: Mode) {
     if (mode === this.mode) return;
     this.mode = mode;
+    this.chaseReady=false;
     this.resetInput();
     const p = this.camera.position;
     if (mode === "fly") {
@@ -485,6 +498,7 @@ export class Engine {
   async teleport(lat: number, lon: number, label: string, instant = false) {
     if (this.busy) return;
     this.busy = true;
+    this.chaseReady=false;
     this.resetInput();
     const p = this.camera.position;
     try {
@@ -609,6 +623,7 @@ export class Engine {
       this.applyRenderBudget();
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      this.chaseCamera.aspect=w/h;this.chaseCamera.updateProjectionMatrix();
     };
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
@@ -806,7 +821,26 @@ export class Engine {
       this.adaptQuality();
     }
     this.publish(false);
-    this.renderer.render(this.scene, this.camera);
+    // Render vehicle independently from the collision/player camera.
+    const driving=this.mode==="car"&&!this.busy;
+    this.muscleCar.group.visible=driving;
+    if(driving){
+      this.muscleCar.update(p.x,this.ground,p.z,this.yaw,this.carSpeed,this.carSteer,dt,this.keys.has("Space")||this.analog.y<-.1,this.nightStrength>.1);
+      if(this.chaseView){
+        const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw);
+        let distance=6.2;
+        // Pull the chase camera in if the sampled path crosses a building.
+        for(let d=1;d<=6.2;d+=.5){if(this.tiles.buildingAt(p.x+sy*d,p.z+cy*d)){distance=Math.max(1.2,d-.6);break;}}
+        this.chaseDesired.set(p.x+sy*distance,this.ground+3.1,p.z+cy*distance);
+        if(!this.chaseReady){this.chaseCamera.position.copy(this.chaseDesired);this.chaseReady=true;}
+        else this.chaseCamera.position.lerp(this.chaseDesired,damping(dt,9));
+        this.chaseTarget.set(p.x-sy*4,this.ground+1.0,p.z-cy*4);
+        this.chaseCamera.lookAt(this.chaseTarget);
+        this.renderer.render(this.scene,this.chaseCamera);
+      }else{
+        this.renderer.render(this.scene,this.camera);
+      }
+    }else{this.chaseReady=false;this.renderer.render(this.scene,this.camera);}
   };
 
   /** Keep motion fluid on any device: trade resolution and shadows for frame rate. */
