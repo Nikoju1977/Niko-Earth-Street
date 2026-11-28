@@ -13,6 +13,7 @@ import { Interior } from "./Interior";
 import {validHome,type HomeModel} from "./homeModel";
 import {validLocalMesh,type LocalMesh} from "./localMesh";
 import {validFix,validPhotos,type Fix,type Photos} from "./realityFix";
+import {footprint,validCalibration,horizontalDistance,type Calibration} from "./realityGeoref";
 import type { RemotePlayer } from "./connect";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
@@ -113,6 +114,9 @@ export class Engine {
   private privateHome=false;
   private photoRoom=false;
   private photoFix:Fix|null=null;
+  private geoFootprint:{fix:Fix;calibration:Calibration;width:number;depth:number;height:number}|null=null;
+  private geoOutline:THREE.LineLoop|null=null;
+  private geoOutlineKey="";
   private outsideLook:{yaw:number;pitch:number}|null=null;
   private cloudCover=.32;
   private sunSprite: THREE.Sprite;
@@ -284,7 +288,7 @@ export class Engine {
     this.moveListeners.clear();
     this.overlays.dispose();
     this.weatherFx.dispose();
-    this.atmosphere.dispose();this.contactPatch.dispose();this.traffic.dispose();this.remotes.clear();this.interior?.dispose();this.interior=null;
+    this.atmosphere.dispose();this.contactPatch.dispose();this.traffic.dispose();this.remotes.clear();this.interior?.dispose();this.interior=null;this.clearPrivateFootprint();
     const sunMat=this.sunSprite.material as THREE.SpriteMaterial;sunMat.map?.dispose();sunMat.dispose();
     this.streetMesh.dispose();
     this.survey.dispose();
@@ -355,6 +359,10 @@ export class Engine {
   openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
   openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
   getPhotoFix(){return this.photoFix?{...this.photoFix}:null;}
+  setPrivateFootprint(fix:Fix,calibration:Calibration,model:HomeModel){if(!validFix(fix)||Math.abs(fix.lat)>85||fix.accuracy>5||!validHome(model)||!validCalibration(calibration,model.width,model.depth,model.height))return false;this.clearPrivateFootprint();this.geoFootprint={fix:{...fix},calibration:{...calibration},width:model.width,depth:model.depth,height:model.height};this.updatePrivateFootprint();return true;}
+  clearPrivateFootprint(){if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();this.geoOutline=null;}this.geoFootprint=null;this.geoOutlineKey="";}
+  private updatePrivateFootprint(){const a=this.geoFootprint;if(!a)return;const p=this.camera.position,o=this.tiles.origin;if(horizontalDistance(a.fix,worldToLonLat(o,p.x,p.z))>200){if(this.geoOutline)this.geoOutline.visible=false;return;}const center=lonLatToWorld(o,a.fix.lat,a.fix.lon);const ground=this.tiles.heightAt(center.x,center.z);if(ground===null){if(this.geoOutline)this.geoOutline.visible=false;return;}const key=[o.gx0,o.gy0,ground.toFixed(2)].join(":");if(this.geoOutline&&this.geoOutlineKey===key){this.geoOutline.visible=true;return;}if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();}const positions=footprint(a.fix,a.calibration,a.width,a.depth).flatMap(q=>{const v=lonLatToWorld(o,q.lat,q.lon);return[v.x,ground+a.calibration.floorOffset+.1,v.z]});const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));this.geoOutline=new THREE.LineLoop(geo,new THREE.LineBasicMaterial({color:0x70ffcb,transparent:true,opacity:.9,depthTest:false}));this.geoOutline.renderOrder=90;this.scene.add(this.geoOutline);this.geoOutlineKey=key;}
+
   leaveInterior(){if(!this.interior)return;this.privateHome=false;this.photoRoom=false;this.photoFix=null;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.publish(true);}
   scanInterior(){return this.privateHome?null:this.interior?.scan()??null;}
   setRemotePlayers(players:RemotePlayer[]){this.remotes.set(players);}
@@ -899,6 +907,7 @@ export class Engine {
     if (now - this.lastStream > 200) {
       this.lastStream = now;
       this.tiles.update(p, this.vel, this.agl, this.yaw, (this.mode === "fly"||!!this.flight));
+      this.updatePrivateFootprint();
       const st=this.tiles.tileAt(p.x,p.z);this.survey.update(st.tx,st.ty,this.tiles.origin);
       this.streetMesh.update(this.tiles.origin,p.x,p.z);
       if (this.timeMode === "live") {
