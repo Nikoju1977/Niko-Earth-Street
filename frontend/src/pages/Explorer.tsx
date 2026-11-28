@@ -18,6 +18,8 @@ import ConnectPanel from "@/components/hud/ConnectPanel";
 import RadarPanel from "@/components/hud/RadarPanel";
 import HomePanel from "@/components/hud/HomePanel";
 import RealityDirect from "@/components/hud/RealityDirect";
+import AvatarEditor from "@/components/hud/AvatarEditor";
+import {LanguageSelect,useLanguage} from "@/lib/language";
 import type {RemotePlayer} from "@/viewer/connect";
 import SceneLabels from "@/components/hud/SceneLabels";
 import TownSign from "@/components/hud/TownSign";
@@ -28,6 +30,7 @@ import { WORLD_LOOKS, type WorldLook } from "@/viewer/worldLook";
 import { fetchWorldRoute } from "@/viewer/worldRoute";
 
 export default function Explorer() {
+  const {t}=useLanguage();
   const mount = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const [origin, setOrigin] = useState<{ lat: number; lon: number; label: string } | null>(null);
@@ -233,10 +236,10 @@ export default function Explorer() {
                 <p className="truncate text-[11px] text-slate-300 drop-shadow" data-testid="hud-current-place">{place}</p>
               </div>
             </div>
-            <details className="niko-destination"><summary>Changer de lieu</summary><SearchBar onGo={r=>{onSearch(r);closePanels();}}/></details>
+            <details className="niko-destination"><summary>{t("Changer de lieu")}</summary><SearchBar onGo={r=>{onSearch(r);closePanels();}}/></details>
           </div>
           <div className="flex flex-col items-end gap-2">
-          <details className="world-options"><summary>Réglages du monde</summary>
+          <details className="world-options"><summary>{t("Réglages du monde")}</summary><LanguageSelect/><AvatarEditor engine={engine} onPreview={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");setWalkThird(true);engine.current?.setWalkView(true);}}/>
           <div className="niko-settings-section"><h3>Ambiance et aide</h3><ControlsBar mode={mode} onMode={onMode} time={time} onTime={onTime} weatherLabel={hud?.weatherLabel} onHelp={() => setHelp(true)} /></div>
           <h3 className="niko-settings-heading">Conduite et fluidité</h3>
           <div className="world-settings"><label><input type="checkbox" checked={traffic} onChange={ev=>{setTraffic(ev.target.checked);engine.current?.setTraffic(ev.target.checked);}}/> Circulation et piétons simulés</label><label>Qualité <select value={graphics} onChange={ev=>{const v=ev.target.value as GraphicsMode;setGraphics(v);engine.current?.setGraphicsMode(v);}}><option value="auto">Automatique</option><option value="smooth">Fluidité</option><option value="detail">Détails</option></select></label>
@@ -308,23 +311,23 @@ export default function Explorer() {
       </div>
 
       {!splash && <>
-        <nav className="niko-dock" aria-label="Commandes rapides" data-testid="niko-dock">
-          <button type="button" aria-label="À pied" aria-pressed={mode==="walk"&&!hud?.indoors} onClick={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");}}><Footprints/><span>À pied</span></button>
-          <button type="button" aria-label="Voiture" aria-pressed={mode==="car"} onClick={()=>{closePanels();onMode("car");}}><Car/><span>Voiture</span></button>
-          <button type="button" aria-label="Survol" aria-pressed={mode==="fly"} disabled={!!hud?.carFlight} onClick={()=>{closePanels();onMode("fly");}}><Plane/><span>Survol</span></button>
-          <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?"Sortir":"Intérieur"}</span></button>
-          <button type="button" aria-label="Scanner le décor réel" aria-expanded={quickPanel==="capture"} onClick={()=>{if(hud?.carFlight){toast.error("Atterrissez avant de scanner.");return;}if(mode!=="walk")onMode("walk");togglePanel("capture");}}><Camera/><span>Scanner</span></button>
-          <button type="button" aria-label="Propriété privée" aria-expanded={quickPanel==="home"} onClick={()=>togglePanel("home")}><House/><span>Privé</span></button>
+        <nav className="niko-dock" aria-label={t("Commandes rapides")} data-testid="niko-dock">
+          <button type="button" aria-label={t("À pied")} aria-pressed={mode==="walk"&&!hud?.indoors} onClick={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");}}><Footprints/><span>{t("À pied")}</span></button>
+          <button type="button" aria-label={t("Voiture")} aria-pressed={mode==="car"} onClick={()=>{closePanels();onMode("car");}}><Car/><span>{t("Voiture")}</span></button>
+          <button type="button" aria-label={t("Survol")} aria-pressed={mode==="fly"} disabled={!!hud?.carFlight} onClick={()=>{closePanels();onMode("fly");}}><Plane/><span>{t("Survol")}</span></button>
+          <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?t("Sortir"):t("Intérieur")}</span></button>
+          <button type="button" aria-label={t("Scanner le décor réel")} aria-expanded={quickPanel==="capture"} onClick={()=>{if(hud?.carFlight){toast.error("Atterrissez avant de scanner.");return;}if(mode!=="walk")onMode("walk");togglePanel("capture");}}><Camera/><span>{t("Scanner")}</span></button>
+          <button type="button" aria-label={t("Propriété privée")} aria-expanded={quickPanel==="home"} onClick={()=>togglePanel("home")}><House/><span>{t("Privé")}</span></button>
           <i aria-hidden="true"/>
-          <button type="button" aria-label="Amis" aria-expanded={quickPanel==="social"} onClick={()=>togglePanel("social")}><Users/><span>Amis{roomPlayers.length?` (${roomPlayers.length})`:""}</span></button>
-          <button type="button" aria-label="Radar" aria-expanded={quickPanel==="radar"} onClick={()=>togglePanel("radar")}><Radar/><span>Radar</span></button>
-          <button type="button" aria-label="Radio" aria-expanded={quickPanel==="radio"} onClick={()=>togglePanel("radio")}><Music2/><span>Radio</span></button>
-          <button type="button" aria-label="Destination" aria-expanded={quickPanel==="destination"} onClick={()=>togglePanel("destination")}><Search/><span>Lieu</span></button>
-          <button type="button" aria-label="Réglages" aria-expanded={quickPanel==="settings"} onClick={()=>togglePanel("settings")}><Settings2/><span>Options</span></button>
-          <button type="button" aria-label="Mode cinéma" aria-pressed={immersive} onClick={()=>{closePanels();setImmersive(v=>!v);}}><Eye/><span>Vue</span></button>
+          <button type="button" aria-label={t("Amis")} aria-expanded={quickPanel==="social"} onClick={()=>togglePanel("social")}><Users/><span>{t("Amis")}{roomPlayers.length?` (${roomPlayers.length})`:""}</span></button>
+          <button type="button" aria-label={t("Radar")} aria-expanded={quickPanel==="radar"} onClick={()=>togglePanel("radar")}><Radar/><span>{t("Radar")}</span></button>
+          <button type="button" aria-label={t("Radio")} aria-expanded={quickPanel==="radio"} onClick={()=>togglePanel("radio")}><Music2/><span>{t("Radio")}</span></button>
+          <button type="button" aria-label={t("Destination")} aria-expanded={quickPanel==="destination"} onClick={()=>togglePanel("destination")}><Search/><span>{t("Lieu")}</span></button>
+          <button type="button" aria-label={t("Réglages")} aria-expanded={quickPanel==="settings"} onClick={()=>togglePanel("settings")}><Settings2/><span>{t("Options")}</span></button>
+          <button type="button" aria-label={t("Mode cinéma")} aria-pressed={immersive} onClick={()=>{closePanels();setImmersive(v=>!v);}}><Eye/><span>{t("Vue")}</span></button>
         </nav>
         <div className="niko-mode-strip" data-testid="niko-mode-strip"><strong>{hud?.depthRoom?"Reconstruction réelle":hud?.photoRoom?"Décor photo":hud?.indoors?"Visite intérieure":hud?.worldScanVisible?"Monde + relevé privé":mode==="car"?"Conduite":mode==="fly"?"Survol":"Exploration à pied"}</strong><span>{hud?.depthRoom?"Surfaces mesurées · local":hud?.photoRoom?"Projection · local":hud?.indoors?"Intérieur privé ou simulé":mode==="car"?`${Math.round(hud?.speedKmh??0)} km/h`:mode==="fly"?`${Math.round(hud?.altitude??0)} m AGL`:hud?.worldScanVisible?"Placement virtuel · non GPS":"Monde 3D · carte"}</span></div>
-        {quickPanel&&<button type="button" className="niko-close-panel" aria-label="Fermer le panneau" onClick={closePanels}><X/></button>}
+        {quickPanel&&<button type="button" className="niko-close-panel" aria-label={t("Fermer le panneau")} onClick={closePanels}><X/></button>}
         <button type="button" className="world-focus" data-testid="world-focus" aria-pressed={immersive}
           onClick={() => setImmersive(v => !v)}>{immersive ? "Afficher le HUD" : "Mode cinéma"}</button>
         {hud && !hud.indoors && traffic && !immersive && <div className="niko-traffic-status" data-testid="traffic-status">{traffic?`${hud.trafficCars??0} voitures · ${hud.trafficPeople??0} piétons simulés`:"Circulation désactivée"}</div>}
@@ -337,12 +340,12 @@ export default function Explorer() {
 
       {!splash && <RadioPanel hud={hud} immersive={immersive}/>}
       {!splash && <RadarPanel hud={hud} players={roomPlayers} engine={engine}/>}
-      {!splash && hud?.indoors && <div className="niko-interior-notice" data-testid="interior-notice">{hud.depthRoom?"Relevé de profondeur · données mesurées":hud.photoRoom?"Projection photo locale · géométrie approximative":hud.privateHome?"Reconstruction privée · mesures déclarées":"Intérieur fictif · non relevé"} {!hud.privateHome&&<button type="button" onClick={()=>togglePanel("radar")}>Scanner</button>}{hud.depthRoom&&<button type="button" data-testid="place-world-scan" onClick={()=>{if(!engine.current?.placeMeasuredAroundPlayer())toast.error("Attendez le chargement du terrain et passez à pied.");}}>Placer autour de moi</button>}<button type="button" onClick={()=>engine.current?.leaveInterior()}>Sortir</button></div>}
-      {!splash&&!hud?.indoors&&hud?.worldScan&&<div className="niko-world-scan-control"><small>Relevé privé · placement virtuel, sans recalage GPS</small><button type="button" onClick={()=>engine.current?.eraseMeasuredScan()}>Retirer</button></div>}
+      {!splash && hud?.indoors && <div className="niko-interior-notice" data-testid="interior-notice">{hud.depthRoom?"Relevé de profondeur · données mesurées":hud.photoRoom?"Projection photo locale · géométrie approximative":hud.privateHome?"Reconstruction privée · mesures déclarées":"Intérieur fictif · non relevé"} {!hud.privateHome&&<button type="button" onClick={()=>togglePanel("radar")}>{t("Scanner")}</button>}{hud.depthRoom&&<button type="button" data-testid="place-world-scan" onClick={()=>{if(!engine.current?.placeMeasuredAroundPlayer())toast.error("Attendez le chargement du terrain et passez à pied.");}}>Placer autour de moi</button>}<button type="button" onClick={()=>engine.current?.leaveInterior()}>{t("Sortir")}</button></div>}
+      {!splash&&!hud?.indoors&&hud?.worldScan&&<div className="niko-world-scan-control"><small>Relevé privé · placement virtuel, sans recalage GPS</small><button type="button" onClick={()=>engine.current?.eraseMeasuredScan()}>{t("Retirer")}</button></div>}
       {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers} onSession={setSocialToken}/>}
       {!splash && <HomePanel engine={engine} session={socialToken}/>}
       {!splash && <RealityDirect engine={engine} onPreview={closePanels}/>}
-      {!splash && mode==="walk" && !hud?.indoors && !quickPanel && !immersive && <button type="button" className="world-walk-camera" data-testid="walk-view-toggle" aria-pressed={walkThird} onClick={()=>{const v=!walkThird;setWalkThird(v);engine.current?.setWalkView(v);}}>{walkThird?"Vue subjective":"Vue personnage"}</button>}
+      {!splash && mode==="walk" && !hud?.indoors && !quickPanel && !immersive && <button type="button" className="world-walk-camera" data-testid="walk-view-toggle" aria-pressed={walkThird} onClick={()=>{const v=!walkThird;setWalkThird(v);engine.current?.setWalkView(v);}}>{walkThird?t("Vue subjective"):t("Vue personnage")}</button>}
       {!splash && mode==="car" && !quickPanel && !immersive && <div className="world-car-options"><button type="button" data-testid="car-flight-toggle" onClick={()=>engine.current?.toggleCarFlight()}>{hud?.carFlight==="landing"?"Annuler descente":hud?.carFlight==="jump"?"Décoller":hud?.carFlight?"Atterrir":"Décoller"}</button>{!hud?.carFlight&&<button type="button" onClick={()=>engine.current?.jumpCar()}>Saut</button>}<button type="button" onClick={()=>{const v=!chase;setChase(v);engine.current?.setCarView(v);}}>{chase?"Vue capot":"Vue poursuite"}</button><details className="niko-car-extra"><summary>Plus</summary><label>Carrosserie <input aria-label="Couleur carrosserie" type="color" value={carColor} onChange={ev=>{setCarColor(ev.target.value);engine.current?.setCarColor(ev.target.value);}}/></label></details></div>}
       {!splash && mode==="car" && hud && <div className="world-speedometer" data-testid="car-speedometer" aria-label="Vitesse voiture"><strong>{Math.round(hud.speedKmh)}</strong><span>KM/H · {hud.carFlight?"VOL":"V8 7.0"}</span>{hud.carFlight&&<span className="world-flight-readout">{Math.round(hud.carFlightHeight??0)} M · {hud.carFlight==="landing"?"DESCENTE":hud.carFlight==="takeoff"?"DÉCOLLAGE":hud.carFlight==="jump"?"SAUT":"HOVER"}</span>}<div className="world-rpm"><i style={{width:Math.min(100,(hud.engineRpm??850)/6500*100)+"%"}}/></div><span>{hud.gear===-1?"R":hud.gear??1} · {Math.round(hud.engineRpm??850)} TR/MIN{(hud.tractionSlip??0)>.2?" · TCS":""}</span></div>}
       {!splash && mode==="fly" && hud && <div className="world-speedometer" data-testid="flight-instruments"><strong>{Math.round(hud.altitude)}</strong><span>M AGL · {Math.round(hud.speedKmh)} KM/H</span></div>}
@@ -350,7 +353,7 @@ export default function Explorer() {
         <strong>{route?.label ?? "Itinéraire routier"}</strong>
         <p>{!route ? "Rechercher une destination pour calculer un trajet, sans téléportation." : route.error ?? (route.distance === undefined ? "Calcul en cours…" : `${(route.distance / 1000).toFixed(1)} km · ${Math.round((route.duration ?? 0) / 60)} min estimées`)}</p>
         <p>OSRM / OpenStreetMap · tracé indicatif, pas de guidage vocal.</p>
-        <button type="button" onClick={() => {clearRoute();setRouteMode(false);}}>Fermer</button>
+        <button type="button" onClick={() => {clearRoute();setRouteMode(false);}}>{t("Fermer")}</button>
       </aside>}
       {/* Travel overlay */}
       <AnimatePresence>
@@ -434,13 +437,13 @@ export default function Explorer() {
                 <p className="mt-4 font-heading text-sm tracking-[0.2em] text-emerald-200/80 uppercase">
                   EARTH STREET · STUDIO NIKO
                 </p>
-                <p className="world-tagline">Le monde, à votre échelle.</p>
+                <p className="world-tagline">{t("Le monde, à votre échelle.")}</p><div className="mt-3"><LanguageSelect/></div>
                 <p className="mt-2 text-sm text-slate-400">
                   Monde 3D en temps réel · OpenStreetMap · Relief · Météo live
                 </p>
                 <div className="mt-8 text-left">
                   <SearchBar onGo={onSearch} autoFocus />
-                  <button type="button" className="mt-3 rounded-xl border border-white/30 bg-slate-950/80 px-4 py-3 text-white" onClick={()=>goTo(47.559508,-1.401836,"La Meilleraye-de-Bretagne")}>Explorer la zone pilote</button>
+                  <button type="button" className="mt-3 rounded-xl border border-white/30 bg-slate-950/80 px-4 py-3 text-white" onClick={()=>goTo(47.559508,-1.401836,"La Meilleraye-de-Bretagne")}>{t("Explorer la zone pilote")}</button>
                 </div>
                 <p className="mt-4 font-mono text-[11px] text-slate-500">
                   Saisissez une adresse, une ville ou un lieu partout dans le monde pour démarrer.
