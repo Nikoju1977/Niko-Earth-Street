@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '355c49a86d4462b0fc79f496633250dff871779a'
+          ref: '0b9797e1d8e97fc69dfb371da80f21d4fbd5c98a'
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -54,3 +54,42 @@ jobs:
           VITE_PUBLIC_BASE: /Niko-Earth-Street/
           VITE_API_BASE: https://raus-photoreal-v6.vercel.app/api
         run: npm run build
+      - name: Verify public Connect API with two temporary test sessions
+        run: |
+          python - <<'PY'
+          import json, time, urllib.request, urllib.error
+          base="https://niko-connect.vercel.app/api"
+          def call(path, body=None, session=None):
+              headers={"Origin":"https://nikoju1977.github.io","Content-Type":"application/json"}
+              if session: headers["Authorization"]="Bearer "+session["token"]
+              req=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),headers=headers)
+              with urllib.request.urlopen(req,timeout=20) as r:
+                  assert r.headers.get("access-control-allow-origin")=="https://nikoju1977.github.io", "CORS mismatch"
+                  return json.load(r)
+          for attempt in range(12):
+              try:
+                  ping=call("/ping")
+                  health=call("/health")
+                  if ping["version"]=="connect-1.1" and health["ok"] and health["version"]=="connect-1.1": break
+              except (OSError,ValueError,KeyError) as e:
+                  print("Public API not ready:",type(e).__name__)
+              time.sleep(8)
+          else: raise SystemExit("Public health check failed")
+          a=b=None
+          try:
+              a=call("/join",{"nick":"CI_A","room":None})
+              b=call("/join",{"nick":"CI_B","room":a["room"]})
+              time.sleep(1.2)
+              p={"lat":0.001,"lon":0.001,"heading":0,"mode":"walk"}
+              call("/sync",p,a)
+              result=call("/sync",{**p,"mode":"car"},b)
+              assert result["players"][0]["id"]==a["id"]
+              call("/chat",{"body":"NIKO automated synthetic check"},a)
+              time.sleep(1.2)
+              assert call("/sync",p,b)["messages"][0]["body"]=="NIKO automated synthetic check"
+              print("Public API, two sessions, chat and CORS verified")
+          finally:
+              if a:
+                  try: call("/close",{},a)
+                  except Exception: print("Test room cleanup failed; expiration applies")
+          PY
