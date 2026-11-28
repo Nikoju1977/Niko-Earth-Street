@@ -2,7 +2,7 @@ import type {Point} from "./depthCloud";
 import type {HomeModel} from "./homeModel";
 import type {LocalMesh} from "./localMesh";
 type Cell={p:Point;n:number;last:number};
-export type ScanResult={model:HomeModel;mesh:LocalMesh;spawn:Point;confirmed?:boolean};
+export type ScanResult={model:HomeModel;mesh:LocalMesh;spawn:Point;confirmed?:boolean;origin?:[number,number]};
 const dist=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 function valid(p:Point|null):p is Point{return !!p&&p.length===3&&p.every(Number.isFinite)&&Math.abs(p[0])<=20&&Math.abs(p[2])<=20&&p[1]>=-.2&&p[1]<=6;}
 export class DepthSurface{
@@ -51,6 +51,6 @@ export class DepthSurface{
   const vertices=coords.map(local),indices=new Map(used.map((id,i)=>[id,i]));
   const faces=kept.map(f=>f.map(id=>indices.get(id)!));
   const stride=Math.max(1,Math.ceil(vertices.length/1500)),points=vertices.filter((_,i)=>i%stride===0);
-  return {model:{width,depth,height,points},mesh:{vertices,faces},spawn:pos?local(pos):[0,1.65,0],confirmed:this.confirmed().length>=kept.length*.8};
+  return {model:{width,depth,height,points},mesh:{vertices,faces},spawn:pos?local(pos):[0,1.65,0],confirmed:this.confirmed().length>=kept.length*.8,origin:[cx,cz]};
  }
 }
