@@ -1,3 +1,4 @@
+import { API_BASE } from "@/lib/api";
 import { useEffect, useRef, useState } from "react";
 
 /** Mini-plan GPS circulaire (160×160), orienté selon le cap, boussole N, thème auto jour/nuit.
@@ -52,7 +53,7 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
     if (txCur === null || tyCur === null) return;
     let annule = false;
     const store = large ? flyTiles.current : walkTiles.current;
-    const endpoint = large ? "/api/overview" : "/api/tiles";
+    const endpoint = `${API_BASE}/${large ? "overview" : "tiles"}`;
     (async () => {
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {

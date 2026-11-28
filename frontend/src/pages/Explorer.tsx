@@ -1,3 +1,4 @@
+import { API_BASE } from "@/lib/api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GraphicsMode } from "@/viewer/motion";
 import { AnimatePresence, motion } from "motion/react";
@@ -68,7 +69,7 @@ export default function Explorer() {
     const cached = revCache.current.get(cellKey);
     if (cached) { setGeoInfo(cached); return; }
     let cancelled = false;
-    fetch(`/api/reverse?lat=${hud.lat.toFixed(5)}&lon=${hud.lon.toFixed(5)}`)
+    fetch(`${API_BASE}/reverse?lat=${hud.lat.toFixed(5)}&lon=${hud.lon.toFixed(5)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { city?: string; country?: string; road?: string } | null) => {
         if (!d || cancelled) return;
@@ -213,7 +214,7 @@ export default function Explorer() {
                 <Compass className="size-5 text-signal" />
               </div>
               <div className="min-w-0">
-                <img src="/raus-logo.svg" alt="RAUS" className="h-4 w-auto drop-shadow" />
+                <img src={`${import.meta.env.BASE_URL}raus-logo.svg`} alt="RAUS" className="h-4 w-auto drop-shadow" />
                 <p className="truncate text-[11px] text-slate-300 drop-shadow" data-testid="hud-current-place">{place}</p>
               </div>
             </div>
@@ -386,7 +387,7 @@ export default function Explorer() {
                   LIVE MODEL
                 </div>
                 <img
-                  src="/raus-logo-green.svg"
+                  src={`${import.meta.env.BASE_URL}raus-logo-green.svg`}
                   alt="RAUS — Réseau Actif d'Utilité Sociale"
                   className="mx-auto mt-5 h-20 w-auto max-w-full drop-shadow-[0_0_38px_rgba(34,224,106,0.55)] sm:h-28"
                 />

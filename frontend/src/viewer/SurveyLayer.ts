@@ -33,10 +33,10 @@ export class SurveyLayer {
     const timer=setTimeout(()=>ctrl.abort(),30000);
     const stale=()=>this.job!==ctrl||ctrl.signal.aborted||!this.enabled;
     void (async()=>{
-      const res=await fetch(`/survey/${x}-${y}.json`,{signal:ctrl.signal});if(!res.ok)throw new Error('Relevé absent');
+      const res=await fetch(`${import.meta.env.BASE_URL}survey/${x}-${y}.json`,{signal:ctrl.signal});if(!res.ok)throw new Error('Relevé absent');
       const m=readSurveyManifest(await res.json(),x,y);
       if(window.matchMedia("(pointer: coarse)").matches && m.grid>513)throw new Error("Maillage trop dense pour le profil mobile");
-      const file=await fetch(`/survey/${m.model}`,{signal:ctrl.signal});if(!file.ok)throw new Error('Maillage absent');
+      const file=await fetch(`${import.meta.env.BASE_URL}survey/${m.model}`,{signal:ctrl.signal});if(!file.ok)throw new Error('Maillage absent');
       const bytes=await file.arrayBuffer();if(bytes.byteLength>40*1024*1024)throw new Error('Maillage trop lourd');
       if(stale())return;
       const {scene:model}=await new GLTFLoader().parseAsync(bytes,'');

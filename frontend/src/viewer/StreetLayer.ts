@@ -31,10 +31,10 @@ export class StreetLayer {
     this.status='Chargement du modèle de rue';
     const stale=()=>this.ctrl!==ctrl||ctrl.signal.aborted||!this.enabled;
     void(async()=>{
-      const res=await fetch('/street/street.json',{signal:ctrl.signal});if(!res.ok)throw Error('Manifeste absent');const m=await res.json();
+      const res=await fetch(`${import.meta.env.BASE_URL}street/street.json`,{signal:ctrl.signal});if(!res.ok)throw Error('Manifeste absent');const m=await res.json();
       if(m.version!==1||m.kind!=='street-photogrammetry'||m.status!=='calibrated-preview'||m.model!=='street.glb'||!Number.isFinite(m.lat)||!Number.isFinite(m.lon)||Math.abs(m.lat-47.559508)>.03||Math.abs(m.lon+1.401836)>.05||typeof m.source!=='string'||!m.source.trim()||typeof m.datum!=='string'||!m.datum.trim()||!Number.isInteger(m.checkCount)||m.checkCount<3||!Number.isFinite(m.checkMaxM)||m.checkMaxM<0||m.checkMaxM>2||!Number.isFinite(m.fitMaxM)||m.fitMaxM<0||m.fitMaxM>2||!Number.isInteger(m.triangles)||m.triangles<=0||m.triangles>2000000||!/^[a-f0-9]{64}$/.test(m.sha256))throw Error('Manifeste invalide');
       if(window.matchMedia('(pointer:coarse)').matches&&m.triangles>250000)throw Error('Modèle trop dense pour mobile');
-      const r=await fetch('/street/street.glb',{signal:ctrl.signal});if(!r.ok||!r.body)throw Error('GLB absent');
+      const r=await fetch(`${import.meta.env.BASE_URL}street/street.glb`,{signal:ctrl.signal});if(!r.ok||!r.body)throw Error('GLB absent');
       const reader=r.body.getReader(), chunks:Uint8Array[]=[];let total=0;
       try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>MAX){await reader.cancel();throw Error('GLB trop lourd');}chunks.push(value);}}finally{reader.releaseLock();}
       const bytes=new Uint8Array(total);let at=0;for(const c of chunks){bytes.set(c,at);at+=c.length;}

@@ -6,6 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 // Configuration locale : plus aucune dépendance à l'outillage Emergent
 // (@emergentbase/visual-edits, @emergentbase/overlay) ni au proxy de leur preview.
 export default defineConfig({
+  base: process.env.VITE_PUBLIC_BASE || "/",
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: [

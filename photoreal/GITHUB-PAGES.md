@@ -1,0 +1,2 @@
+# GitHub Pages
+Frontend statique sur https://nikoju1977.github.io/RAUS-Earth-Street/ ; API publique existante https://raus-photoreal-v6.vercel.app/api. Aucun nouveau déploiement Vercel requis. Le workflow teste les WAV, les emprises WMS, les en-têtes CORS et la compilation avant publication. Settings > Pages > Source : GitHub Actions doit être sélectionné. Si l'environnement github-pages restreint les branches, autoriser photoreal/v6-integration. La branche main reste intacte. version.txt expose le SHA compilé. Aucun secret ajouté.
