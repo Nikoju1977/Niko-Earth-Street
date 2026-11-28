@@ -5,7 +5,7 @@ import { driveCar, initialDrive } from "./car";
 import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
 import { Walker } from "./Walker";
-import { loadAvatar, type AvatarProfile } from "./avatarProfile";
+import { loadAvatar, normalizeAvatar, type AvatarProfile } from "./avatarProfile";
 import { Atmosphere } from "./Atmosphere";
 import { ContactPatch } from "./ContactPatch";
 import { Traffic } from "./Traffic";
@@ -169,6 +169,10 @@ export class Engine {
   private walkCamera=new THREE.PerspectiveCamera(65,1,.1,14000);
   private walkDesired=new THREE.Vector3();
   private walkTarget=new THREE.Vector3();
+  private walkLook=new THREE.Vector3();
+  private walkDistance=3.6;
+  private avatarHeight=1.75;
+  private walkShoulder=0.45;
   private chaseCamera=new THREE.PerspectiveCamera(65,1,.2,14000);
   private chaseReady=false;
   private chaseView=true;
@@ -221,7 +225,7 @@ export class Engine {
     this.camera.position.set(0, EYE, 0);
     this.chaseCamera.aspect=this.camera.aspect;this.chaseCamera.updateProjectionMatrix();
     this.walkCamera.aspect=this.camera.aspect;this.walkCamera.updateProjectionMatrix();
-    this.walker.setProfile(loadAvatar());
+    const avatar=loadAvatar();this.walker.setProfile(avatar);this.avatarHeight=avatar.height;
     this.scene.add(this.muscleCar.group,this.walker.group);
 
     this.mats = createMaterials(this.renderer.capabilities.getMaxAnisotropy());
@@ -431,7 +435,8 @@ export class Engine {
     for(const [a,b] of [[2.4,0],[-2.4,0],[0,2.4],[0,-2.4]]){const h=this.tiles.heightAt(x+a,z+b);if(h===null||Math.abs(h-center)>.65)return false;}
     return true;
   }
-  setAvatarProfile(profile:AvatarProfile){this.walker.setProfile(profile);}
+  setAvatarProfile(profile:AvatarProfile){const p=normalizeAvatar(profile);this.walker.setProfile(p);this.avatarHeight=p.height;}
+  setWalkShoulder(side:number){this.walkShoulder=Number.isFinite(side)?THREE.MathUtils.clamp(side,-.45,.45):0;}
   setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;}
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
@@ -1026,17 +1031,29 @@ export class Engine {
       this.chaseReady=false;
       this.walker.update(p.x,this.ground,p.z,this.yaw,this.vel.x,this.vel.z,dt);
       const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw);
-      // Pull camera inward when a building or tree intersects the view corridor.
-      let distance=3.6;
-      for(let d=.55;d<=3.6;d+=.22){if(this.blocked(p.x+sy*d,p.z+cy*d)){distance=Math.max(.35,d-.28);break;}}
-      const y=this.ground+2.25+Math.sin(-this.pitch)*Math.min(distance,2);
-      this.walkDesired.set(p.x+sy*distance,y,p.z+cy*distance);
+      // Cinematic shoulder camera: speed-responsive framing, quick obstruction
+      // avoidance, gradual recovery and independently damped look target.
+      const speed=Math.hypot(this.vel.x,this.vel.z),run=THREE.MathUtils.clamp((speed-1.6)/3,0,1);
+      const desiredDistance=3.45+run*.85;
+      let clearDistance=desiredDistance;
+      const shoulder=this.walkShoulder;
+      for(let d=.55;d<=desiredDistance;d+=.22){
+        const q=shoulder*Math.min(1,d/2);
+        if(this.blocked(p.x+sy*d+cy*q,p.z+cy*d-sy*q)){clearDistance=Math.max(.35,d-.32);break;}
+      }
+      this.walkDistance=!this.walkCameraReady?clearDistance:clearDistance<this.walkDistance?clearDistance:THREE.MathUtils.lerp(this.walkDistance,clearDistance,damping(dt,3.8));
+      const distance=this.walkDistance,q=shoulder*Math.min(1,distance/2);
+      const y=this.ground+this.avatarHeight+.5+Math.sin(-this.pitch)*Math.min(distance,2);
+      this.walkDesired.set(p.x+sy*distance+cy*q,y,p.z+cy*distance-sy*q);
       const floor=this.tiles.heightAt(this.walkDesired.x,this.walkDesired.z);
       if(floor!==null)this.walkDesired.y=Math.max(this.walkDesired.y,floor+.45);
-      if(!this.walkCameraReady||this.walkCamera.position.distanceTo(this.walkDesired)>12||distance<1.6){this.walkCamera.position.copy(this.walkDesired);this.walkCameraReady=true;}
-      else this.walkCamera.position.lerp(this.walkDesired,damping(dt,12));
-      this.walkTarget.set(p.x-sy*.6,this.ground+1.35+Math.sin(this.pitch)*1.6,p.z-cy*.6);
-      this.walkCamera.lookAt(this.walkTarget);
+      this.walkTarget.set(p.x-sy*.65+cy*q*.4,this.ground+this.avatarHeight*.77+Math.sin(this.pitch)*1.6,p.z-cy*.65-sy*q*.4);
+      const reset=!this.walkCameraReady||this.walkCamera.position.distanceTo(this.walkDesired)>12;
+      if(reset){this.walkCamera.position.copy(this.walkDesired);this.walkLook.copy(this.walkTarget);this.walkCameraReady=true;}
+      else {if(clearDistance<desiredDistance)this.walkCamera.position.copy(this.walkDesired);else this.walkCamera.position.lerp(this.walkDesired,damping(dt,9));this.walkLook.lerp(this.walkTarget,damping(dt,12));}
+      const fov=64+run*7;
+      if(Math.abs(this.walkCamera.fov-fov)>.08){this.walkCamera.fov=THREE.MathUtils.lerp(this.walkCamera.fov,fov,damping(dt,5));this.walkCamera.updateProjectionMatrix();}
+      this.walkCamera.lookAt(this.walkLook);
       this.walker.group.visible=distance>.75;
       this.renderer.render(this.scene,this.walkCamera);
     }else{this.chaseReady=false;this.walkCameraReady=false;this.renderer.render(this.scene,this.camera);}
