@@ -1,4 +1,4 @@
-name: Publish NIKO Reality — Adaptive World
+name: Publish NIKO Reality — RGB Photographic World
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '5d54cde453a065e34f16a12e0cfea1e78f8f1680'
+          ref: '37f2fb4d93538304f4db8f7b36ef917e056e02f4'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -299,7 +299,7 @@ jobs:
                 const pose=new Float32Array(I);pose[13]=1.5;
                 const inverse=new Float32Array(I);inverse[13]=-1.5;
                 const projection=new Float32Array(I);projection[0]=1.5;projection[5]=1.5;
-                const view={projectionMatrix:projection,transform:{matrix:pose,inverse:{matrix:inverse}}};
+                const view={camera:{width:128,height:128},projectionMatrix:projection,transform:{matrix:pose,inverse:{matrix:inverse}}};
                 class FakeSession extends EventTarget{
                   ended=false;
                   async requestReferenceSpace(){return new EventTarget();}
@@ -309,6 +309,16 @@ jobs:
                 }
                 Object.defineProperty(navigator,'xr',{configurable:true,value:{isSessionSupported:async()=>true,requestSession:async()=>new FakeSession()}});
                 Object.defineProperty(window,'XRWebGLLayer',{configurable:true,value:class{framebuffer=null;constructor(s,gl){this.gl=gl;}getViewport(){return{x:0,y:0,width:this.gl.drawingBufferWidth,height:this.gl.drawingBufferHeight};}}});
+                // Synthetic, nonuniform RGBA texture. Tests the real camera readback and UV pipeline, not phone hardware.
+                Object.defineProperty(window,'XRWebGLBinding',{configurable:true,value:class{
+                  constructor(session,gl){this.gl=gl;this.texture=null;}
+                  getCameraImage(){if(this.texture)return this.texture;const g=this.gl,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);
+                    const bytes=new Uint8Array(128*128*4);
+                    for(let y=0;y<128;y++)for(let x=0;x<128;x++){const i=(y*128+x)*4,k=((x>>4)+(y>>4))%2;bytes[i]=k?210:60;bytes[i+1]=k?145:90;bytes[i+2]=k?80:170;bytes[i+3]=255;}
+                    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,128,128,0,g.RGBA,g.UNSIGNED_BYTE,bytes);
+                    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
+                    g.bindTexture(g.TEXTURE_2D,null);this.texture=t;return t;}
+                }});
                 Object.defineProperty(WebGLRenderingContext.prototype,'makeXRCompatible',{configurable:true,value:async function(){}});
               });
               const xrPage=await xrContext.newPage();xrPage.setDefaultTimeout(90000);
@@ -319,16 +329,24 @@ jobs:
               await xrPage.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
               const scanner=xrPage.getByTestId('niko-reality-direct');
               await scanner.getByText('J’autorise la session AR de profondeur.',{exact:false}).click();
+              await scanner.getByText('Mode photoréaliste : exiger les vraies images RGB synchronisées',{exact:false}).click();
               await scanner.getByRole('button',{name:'Ouvrir la caméra AR · scanner en direct',exact:true}).click();
+              await xrPage.waitForFunction(()=>/vues RGB nettes conservées/.test(document.querySelector('[data-testid=scan-rgb-status]')?.textContent??''),null,{timeout:30000});
               await xrPage.waitForFunction(()=>{const s=document.querySelector('[data-testid=depth-status]')?.textContent??'';const m=s.match(/(\d+) triangles confirmés/);return m&&Number(m[1])>=20;},null,{timeout:20000});
               await scanner.getByRole('button',{name:'Terminer · ouvrir mon décor',exact:true}).click();
               await xrPage.waitForFunction(()=>window.__france3d?.depthRoom===true&&window.__france3d.interior?.reconstructed?.geometry?.index?.count>=60,null,{timeout:45000});
+              const rgb=await xrPage.evaluate(()=>{const e=window.__france3d,m=e.interior?.reconstructed;const mats=Array.isArray(m?.material)?m.material:[m?.material];return {uv:m?.geometry?.attributes?.uv?.count??0,maps:mats.filter(x=>x?.map?.image?.width===128).length,material:mats.some(x=>x?.isMeshBasicMaterial)};});
+              assert(rgb.uv>=3&&rgb.maps>=1&&rgb.material,JSON.stringify(rgb));
+              console.log('Synchronized synthetic RGB camera readback and UV mesh rendering verified',JSON.stringify(rgb));
               assert.equal(await xrPage.evaluate(()=>window.__france3d.scanPaused),false);
               assert.equal(await xrPage.evaluate(()=>window.__france3d.interior.surfaces.length),0);
               await xrPage.getByTestId('place-world-scan').click();
               await xrPage.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
               await xrPage.waitForFunction(()=>{const e=window.__france3d;return e.worldScan?.object?.visible&&e.worldScan.object.parent===e.scene&&e.worldScan.object.children[0]?.geometry?.index?.count>=60;},null,{timeout:30000});
               assert.equal(await xrPage.evaluate(()=>window.__france3d.scanDiagnostics().mapping.worldScanVisible),true);
+              const overlay=await xrPage.evaluate(()=>{const g=window.__france3d.worldScan.object;return g.children.some(m=>m.geometry?.attributes?.uv?.count>0&&(Array.isArray(m.material)?m.material:[m.material]).some(t=>t?.map?.image?.width===128));});
+              assert(overlay,'Photographic UV texture lost during placement');
+              console.log('Synchronized synthetic RGB UV texture preserved in geographic world');
               await xrPage.getByRole('button',{name:'Retirer',exact:true}).click();
               await xrPage.waitForFunction(()=>window.__france3d.worldScan===null,null,{timeout:20000});
               console.log('Private measured mesh placed into the main geographic scene and removed on request; synthetic data only');
@@ -438,7 +456,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=5d54cde453a065e34f16a12e0cfea1e78f8f1680")" = '5d54cde453a065e34f16a12e0cfea1e78f8f1680'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=37f2fb4d93538304f4db8f7b36ef917e056e02f4")" = '37f2fb4d93538304f4db8f7b36ef917e056e02f4'; then exit 0; fi
             sleep 3
           done
           exit 1
