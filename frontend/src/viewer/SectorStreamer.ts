@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import {listSectors,loadSector,selectNearbySectors,sectorInfo,type SectorInfo} from "./sceneArchive";
+import {texturePlan,type TextureLevel} from "./sectorLod";
 import {restoreGroup,disposeArchiveGroup} from "./SceneArchiveRender";
-type Frame={lat:number;lon:number;position:(a:SectorInfo["anchor"])=>THREE.Vector3|null;active:boolean};
+type Frame={lat:number;lon:number;position:(a:SectorInfo["anchor"])=>THREE.Vector3|null;active:boolean;mobile:boolean;fps:number};
 export class SectorStreamer{
  private scene:THREE.Scene;
- private catalog:SectorInfo[]=[];private loaded=new Map<string,{group:THREE.Group;meta:SectorInfo}>();
- private desired=new Set<string>();private failed=new Set<string>();
+ private catalog:SectorInfo[]=[];private loaded=new Map<string,{group:THREE.Group;meta:SectorInfo;level:TextureLevel}>();
+ private desired=new Map<string,TextureLevel>();private failed=new Set<string>();
  private enabled=false;private generation=0;private next=0;private busy=false;
  constructor(scene:THREE.Scene){this.scene=scene;}
  get active(){return this.enabled;}
@@ -18,22 +19,22 @@ export class SectorStreamer{
   if(!this.enabled||f.active){this.desired.clear();this.unloadAll();this.next=0;return;}
   if(now>=this.next){
    this.next=now+1000;const plan=selectNearbySectors(this.catalog,f.lat,f.lon);
-   this.desired=new Set(plan.map(s=>s.id));
+   this.desired=texturePlan(plan,f.lat,f.lon,f.mobile,f.fps,new Map([...this.loaded].map(([id,s])=>[id,s.level])));
    for(const id of this.loaded.keys())if(!this.desired.has(id))this.unload(id);
    for(const id of this.failed)if(!this.desired.has(id))this.failed.delete(id);
   }
   for(const s of this.loaded.values()){const p=f.position(s.meta.anchor);s.group.visible=!!p;if(p)s.group.position.copy(p);}
   if(this.busy)return;
-  const meta=this.catalog.find(s=>this.desired.has(s.id)&&!this.loaded.has(s.id)&&!this.failed.has(s.id));if(!meta)return;
+  const meta=this.catalog.find(s=>this.desired.has(s.id)&&this.loaded.get(s.id)?.level!==this.desired.get(s.id)&&!this.failed.has(s.id));if(!meta)return;
   // At most one asynchronous texture decoding job, even when streaming is toggled.
-  this.busy=true;const id=this.generation;
+  this.busy=true;const id=this.generation,level=this.desired.get(meta.id)!;
   void (async()=>{try{const archive=await loadSector(meta.id);if(!archive)throw Error("Secteur absent");
    const actual=sectorInfo(archive,meta.id);
    if(actual.saved!==meta.saved||actual.triangles!==meta.triangles||actual.bytes!==meta.bytes||JSON.stringify(actual.anchor)!==JSON.stringify(meta.anchor)||(meta.bounds&&JSON.stringify(actual.bounds)!==JSON.stringify(meta.bounds)))throw Error("Secteur modifié : actualisez la bibliothèque.");
-   if(id!==this.generation||!this.enabled||!this.desired.has(meta.id))return;
-   const group=await restoreGroup(archive,1024);
-   if(id!==this.generation||!this.enabled||!this.desired.has(meta.id)){disposeArchiveGroup(group);return;}
-   group.visible=false;this.scene.add(group);this.loaded.set(meta.id,{meta,group});
+   if(id!==this.generation||!this.enabled||this.desired.get(meta.id)!==level)return;
+   const group=await restoreGroup(archive,level);
+   if(id!==this.generation||!this.enabled||this.desired.get(meta.id)!==level){disposeArchiveGroup(group);return;}
+   const old=this.loaded.get(meta.id);if(old){group.position.copy(old.group.position);group.visible=old.group.visible;}else group.visible=false;this.unload(meta.id);this.scene.add(group);this.loaded.set(meta.id,{meta,group,level});
   }catch{if(id===this.generation&&this.desired.has(meta.id))this.failed.add(meta.id);}finally{this.busy=false;}})();
  }
 }
