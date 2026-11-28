@@ -1,0 +1,2 @@
+# V4 independent preview
+Original Vercel V4 commit is the parent. Main and existing Vercel production unchanged. BD TOPO and OSM combined with actual Panoramax item/collection metadata, bounded wall projection and attribution. Projection uses ground estimate + 2m camera assumption; not surveyed camera registration. Roof shape approximated. Unlicensed/uncalibrated imagery omitted. Live source probe reports counts, not proof of correct wall registration. Open native.html.
