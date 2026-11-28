@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
-import type {HudState} from "@/viewer/Engine";
+import type {HudState,Engine} from "@/viewer/Engine";
+import CameraScan from "./CameraScan";
 import type {RemotePlayer} from "@/viewer/connect";
 import {acceptFix,emptyTrail,virtualRelative,type Trail} from "@/viewer/radarLogic";
 const STORAGE="niko-radar-local-v1";
@@ -8,7 +9,7 @@ function load():Trail{
  return emptyTrail();
 }
 function save(t:Trail){try{localStorage.setItem(STORAGE,JSON.stringify({cells:t.cells,distance:t.distance,fixes:t.fixes}));return true;}catch{return false;}}
-export default function RadarPanel({hud,players}:{hud:HudState|null;players:RemotePlayer[]}){
+export default function RadarPanel({hud,players,engine}:{hud:HudState|null;players:RemotePlayer[];engine:{current:Engine|null}}){
  const [trail,setTrail]=useState(load),[running,setRunning]=useState(false),[status,setStatus]=useState("Inactif"),[accuracy,setAccuracy]=useState<number|null>(null),[online,setOnline]=useState(navigator.onLine),[sensor,setSensor]=useState<string>("Non activé");
  const [radius,setRadius]=useState(250),[consent,setConsent]=useState(false);
  const watch=useRef<number|null>(null),current=useRef(trail),generation=useRef(0);
@@ -44,6 +45,7 @@ export default function RadarPanel({hud,players}:{hud:HudState|null;players:Remo
  <div className="niko-radar-stats"><span>Zones locales <b data-testid="radar-cells">{trail.cells.length}</b></span><span>Distance estimée <b>{(trail.distance/1000).toFixed(2)} km</b></span><span>Mesures <b>{trail.fixes}</b></span></div>
  <div>Réseau : {online?"en ligne":"hors ligne"}</div><button type="button" onClick={()=>void motion()}>Vérifier l’accéléromètre</button><small>{sensor}</small>
  <button type="button" onClick={()=>{stop();const t=emptyTrail();current.current=t;setTrail(t);try{localStorage.removeItem(STORAGE);}catch{}setStatus("Données locales effacées");}}>Effacer mes mesures</button>
+ <hr/><strong>Relevé de la scène virtuelle</strong><button type="button" disabled={!hud?.indoors} onClick={()=>{const data=engine.current?.scanInterior();if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="niko-interieur-simule.json";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),2000);}}>Scanner l’intérieur (nuage de points JSON)</button><small>Mesure du décor 3D fictif, pas des murs réels. Entrez dans un bâtiment pour activer.</small><CameraScan/>
  <small>Pas de lecture Bluetooth/Wi-Fi/UWB native. Aucun envoi de ces données physiques au serveur. Arrêt automatique en arrière-plan. À utiliser à pied, à l’arrêt ou comme passager.</small>
  </div></details>;
 }

@@ -9,6 +9,7 @@ import { Atmosphere } from "./Atmosphere";
 import { ContactPatch } from "./ContactPatch";
 import { Traffic } from "./Traffic";
 import { RemoteAvatars } from "./RemoteAvatars";
+import { Interior } from "./Interior";
 import type { RemotePlayer } from "./connect";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
@@ -36,6 +37,7 @@ export interface MoveEvent {
 }
 
 export interface HudState {
+  indoors?:boolean;
   engineRpm?:number;
   gear?:number;
   tractionSlip?:number;
@@ -102,6 +104,8 @@ export class Engine {
   private contactPatch:ContactPatch;
   private traffic:Traffic;
   private remotes:RemoteAvatars;
+  private interior:Interior|null=null;
+  private outsideLook:{yaw:number;pitch:number}|null=null;
   private cloudCover=.32;
   private sunSprite: THREE.Sprite;
   private weatherFx: WeatherFx;
@@ -272,7 +276,7 @@ export class Engine {
     this.moveListeners.clear();
     this.overlays.dispose();
     this.weatherFx.dispose();
-    this.atmosphere.dispose();this.contactPatch.dispose();this.traffic.dispose();this.remotes.clear();
+    this.atmosphere.dispose();this.contactPatch.dispose();this.traffic.dispose();this.remotes.clear();this.interior?.dispose();this.interior=null;
     const sunMat=this.sunSprite.material as THREE.SpriteMaterial;sunMat.map?.dispose();sunMat.dispose();
     this.streetMesh.dispose();
     this.survey.dispose();
@@ -332,6 +336,16 @@ export class Engine {
     }
   }
 
+  toggleInterior(){
+    if(this.interior){this.leaveInterior();return true;}
+    if(this.busy||this.mode!=="walk"){this.cb.onError("Passez à pied et attendez la fin du chargement.");return false;}
+    const p=this.camera.position;let near=false;
+    for(const radius of [0,2,4,6,9,12]){for(let i=0;i<12;i++){const a=i*Math.PI/6;if(this.tiles.buildingAt(p.x+radius*Math.cos(a),p.z+radius*Math.sin(a))){near=true;break;}}if(near)break;}
+    if(!near){this.cb.onError("Approchez-vous à moins de 12 m d’un bâtiment chargé.");return false;}
+    this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior();this.publish(true);return true;
+  }
+  leaveInterior(){if(!this.interior)return;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.publish(true);}
+  scanInterior(){return this.interior?.scan()??null;}
   setRemotePlayers(players:RemotePlayer[]){this.remotes.set(players);}
   setTraffic(enabled:boolean){this.traffic.setEnabled(enabled);this.publish(true);}
   setStreetMesh(enabled:boolean) { this.streetMesh.setEnabled(enabled); this.publish(true); }
@@ -416,6 +430,7 @@ export class Engine {
   }
 
   setMode(mode: Mode) {
+    if(this.interior&&mode!=="walk")this.leaveInterior();
     if (mode === this.mode) return;
     if(this.flight){this.cb.onError("Atterrissez avant de changer de mode.");return;}
     this.mode = mode;
@@ -555,6 +570,7 @@ export class Engine {
   /** Fly to any French location. The view lifts off, the new area streams in, then you land on the nearest street. */
   async teleport(lat: number, lon: number, label: string, instant = false) {
     if (this.busy) return;
+    this.leaveInterior();
     this.busy = true;
     this.flight=null;
     this.walkCameraReady=false;
@@ -831,6 +847,7 @@ export class Engine {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, this.clock.getDelta());
+    if(this.interior){const k=this.keys,forward=THREE.MathUtils.clamp((k.has("KeyW")||k.has("ArrowUp")?1:0)-(k.has("KeyS")||k.has("ArrowDown")?1:0)+this.analog.y,-1,1),side=THREE.MathUtils.clamp((k.has("KeyD")||k.has("ArrowRight")?1:0)-(k.has("KeyA")||k.has("ArrowLeft")?1:0)+this.analog.x,-1,1);this.interior.update(dt,this.yaw,this.pitch,forward,side,k.has("ShiftLeft")||k.has("ShiftRight"),this.camera.aspect);this.renderer.render(this.interior.scene,this.interior.camera);this.publish(false);return;}
     this.step(dt);
     const p = this.camera.position;
     this.camera.rotation.set(this.pitch, this.yaw, 0);
@@ -987,6 +1004,7 @@ export class Engine {
     const speedKmh = Math.hypot(this.vel.x, this.vel.z) * 3.6;
     const deg = ((-THREE.MathUtils.radToDeg(this.yaw) % 360) + 360) % 360;
     this.cb.onHud({
+      indoors:!!this.interior,
       lat: ll.lat,
       lon: ll.lon,
       heading: deg,

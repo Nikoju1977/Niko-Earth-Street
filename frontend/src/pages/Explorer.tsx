@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GraphicsMode } from "@/viewer/motion";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Radar, Music2, Settings2, Search, Eye, X } from "lucide-react";
+import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Radar, Music2, Settings2, Search, Eye, X, House } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import SearchBar from "@/components/hud/SearchBar";
 import Telemetry from "@/components/hud/Telemetry";
@@ -306,6 +306,7 @@ export default function Explorer() {
         <nav className="niko-dock" aria-label="Commandes rapides" data-testid="niko-dock">
           <button type="button" aria-label="À pied" aria-pressed={mode==="walk"} onClick={()=>{closePanels();onMode("walk");}}><Footprints/><span>À pied</span></button>
           <button type="button" aria-label="Voiture" aria-pressed={mode==="car"} onClick={()=>{closePanels();onMode("car");}}><Car/><span>Voiture</span></button>
+          <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?"Sortir":"Maison"}</span></button>
           <i aria-hidden="true"/>
           <button type="button" aria-label="Amis" aria-expanded={quickPanel==="social"} onClick={()=>togglePanel("social")}><Users/><span>Amis{roomPlayers.length?` (${roomPlayers.length})`:""}</span></button>
           <button type="button" aria-label="Radar" aria-expanded={quickPanel==="radar"} onClick={()=>togglePanel("radar")}><Radar/><span>Radar</span></button>
@@ -326,7 +327,8 @@ export default function Explorer() {
       </>}
 
       {!splash && <RadioPanel hud={hud} immersive={immersive}/>}
-      {!splash && <RadarPanel hud={hud} players={roomPlayers}/>}
+      {!splash && <RadarPanel hud={hud} players={roomPlayers} engine={engine}/>}
+      {!splash && hud?.indoors && <div className="niko-interior-notice" data-testid="interior-notice">Intérieur fictif · non relevé <button type="button" onClick={()=>togglePanel("radar")}>Scanner</button><button type="button" onClick={()=>engine.current?.leaveInterior()}>Sortir</button></div>}
       {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers}/>}
       {!splash && mode==="walk" && !immersive && <button type="button" className="world-walk-camera" data-testid="walk-view-toggle" aria-pressed={walkThird} onClick={()=>{const v=!walkThird;setWalkThird(v);engine.current?.setWalkView(v);}}>{walkThird?"Vue subjective":"Vue personnage"}</button>}
       {!splash && mode==="car" && !immersive && <div className="world-car-options"><button type="button" data-testid="car-flight-toggle" onClick={()=>engine.current?.toggleCarFlight()}>{hud?.carFlight==="landing"?"Annuler descente":hud?.carFlight==="jump"?"Décoller":hud?.carFlight?"Atterrir":"Décoller"}</button>{!hud?.carFlight&&<button type="button" onClick={()=>engine.current?.jumpCar()}>Saut</button>}<button type="button" onClick={()=>{const v=!chase;setChase(v);engine.current?.setCarView(v);}}>{chase?"Vue capot":"Vue poursuite"}</button><details className="niko-car-extra"><summary>Plus</summary><label>Carrosserie <input aria-label="Couleur carrosserie" type="color" value={carColor} onChange={ev=>{setCarColor(ev.target.value);engine.current?.setCarColor(ev.target.value);}}/></label></details></div>}
