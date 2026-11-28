@@ -21,12 +21,16 @@ export function validateArchive(raw:unknown):SceneArchive{
  if(triangles>120000||bytes>96*1024*1024||photos>24)throw Error("Budget de sauvegarde dépassé (120 000 triangles, 96 Mio, 24 textures)");
  return a;
 }
-export type SectorInfo={id:string;saved:number;anchor:SceneArchive["anchor"];triangles:number;bytes:number};
+export type SectorBounds={minX:number;maxX:number;minZ:number;maxZ:number};
+export type SectorInfo={id:string;saved:number;anchor:SceneArchive["anchor"];triangles:number;bytes:number;bounds?:SectorBounds;photos?:number};
 const DB="niko-private-reconstruction",STORE="scenes",CATALOG="sectors",KEY="latest";
 const MAX_SECTORS=64,MAX_BYTES=512*1024*1024;
 export function sectorInfo(a:SceneArchive,id:string):SectorInfo{
  validateArchive(a);let triangles=0,bytes=0;for(const p of a.parts){triangles+=(p.index?.length??p.position.length/3)/3;bytes+=p.position.byteLength+(p.index?.byteLength??0)+(p.uv?.byteLength??0)+(p.color?.byteLength??0)+p.materials.reduce((n,m)=>n+(m.photo?.size??0),0);}
- return {id,saved:a.saved,anchor:{...a.anchor},triangles,bytes};
+ const g=a.anchor,cs=Math.cos(g.yaw),sn=Math.sin(g.yaw);
+ const bounds:SectorBounds={minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity};let photos=0;
+ for(const p of a.parts){for(let i=0;i<p.position.length;i+=3){const x=cs*p.position[i]+sn*p.position[i+2]+g.offsetX,z=-sn*p.position[i]+cs*p.position[i+2]+g.offsetZ;bounds.minX=Math.min(bounds.minX,x);bounds.maxX=Math.max(bounds.maxX,x);bounds.minZ=Math.min(bounds.minZ,z);bounds.maxZ=Math.max(bounds.maxZ,z);}photos+=p.materials.filter(m=>m.photo!==null).length;}
+ return {id,saved:a.saved,anchor:{...a.anchor},triangles,bytes,bounds,photos};
 }
 export function nearestSector(sectors:SectorInfo[],lat:number,lon:number,radius=120){
  if(![lat,lon,radius].every(Number.isFinite)||Math.abs(lat)>90||Math.abs(lon)>180||radius<=0)return null;
@@ -39,7 +43,7 @@ async function transaction<T>(mode:IDBTransactionMode,run:(s:IDBObjectStore)=>ID
  const db=await openDb();try{return await new Promise<T>((resolve,reject)=>{const tx=db.transaction(store,mode),r=run(tx.objectStore(store));tx.oncomplete=()=>resolve(r.result);tx.onerror=()=>reject(tx.error??Error("Stockage impossible"));tx.onabort=()=>reject(tx.error??Error("Stockage annulé"));});}finally{db.close();}
 }
 export async function listSectors():Promise<SectorInfo[]>{return transaction("readonly",s=>s.getAll(),CATALOG);}
-export async function saveSector(a:SceneArchive,id=crypto.randomUUID()){
+export async function saveSector(a:SceneArchive,id:string=crypto.randomUUID()){
  const meta=sectorInfo(a,id);if(!/^[a-zA-Z0-9-]{1,80}$/.test(id))throw Error("Identifiant invalide");
  const db=await openDb();try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction([STORE,CATALOG],"readwrite"),cat=tx.objectStore(CATALOG),req=cat.getAll();let failure:Error|null=null;
  req.onsuccess=()=>{const others=(req.result as SectorInfo[]).filter(s=>s.id!==id);if(others.length>=MAX_SECTORS||others.reduce((sum,s)=>sum+s.bytes,0)+meta.bytes>MAX_BYTES){failure=Error("Bibliothèque pleine : supprimez un secteur avant d’enregistrer.");tx.abort();return;}tx.objectStore(STORE).put(a,"sector:"+id);cat.put(meta,id);};
