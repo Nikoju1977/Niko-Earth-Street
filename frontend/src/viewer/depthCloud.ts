@@ -22,3 +22,16 @@ export function normalizeCloud(points:Point[],limit=1500){
  if(width>30||depth>30||height>6)return null;
  const step=Math.max(1,Math.ceil(p.length/limit));return {width,depth,height,points:p.filter((_,i)=>i%step===0).map(([x,y,z])=>[Math.round((x-cx)*1000)/1000,y,Math.round((z-cz)*1000)/1000])};
 }
+
+export function cloudPreview(points:Point[],camera:Point|null){
+ const p=points.filter(v=>v.every(Number.isFinite)&&v[1]>=-.2&&v[1]<=6);if(p.length<50)return null;
+ const pos=camera&&camera.every(Number.isFinite)&&Math.abs(camera[0])<=20&&Math.abs(camera[2])<=20&&camera[1]>=0&&camera[1]<=6?camera:null;
+ const extent=pos?[...p,pos]:p;let loX=Infinity,hiX=-Infinity,loZ=Infinity,hiZ=-Infinity,hiY=2.2;
+ for(const [x,y,z] of extent){loX=Math.min(loX,x);hiX=Math.max(hiX,x);loZ=Math.min(loZ,z);hiZ=Math.max(hiZ,z);hiY=Math.max(hiY,y);}
+ const width=Math.max(2,Math.ceil((hiX-loX+.6)*100)/100),depth=Math.max(2,Math.ceil((hiZ-loZ+.6)*100)/100),height=Math.ceil(hiY*100)/100;
+ if(width>30||depth>30||height>6)return null;
+ const cx=(loX+hiX)/2,cz=(loZ+hiZ)/2;
+ const local=([x,y,z]:Point):Point=>[Math.round((x-cx)*1000)/1000,y,Math.round((z-cz)*1000)/1000];
+ const stride=Math.max(1,Math.ceil(p.length/1500)),model={width,depth,height,points:p.filter((_,i)=>i%stride===0).map(local)};
+ return {model,spawn:pos?local(pos):[0,1.65,0] as Point};
+}

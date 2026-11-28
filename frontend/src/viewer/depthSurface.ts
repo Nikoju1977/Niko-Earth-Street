@@ -18,7 +18,7 @@ export class DepthSurface{
  constructor(spacing=.04,maxVertices=30000,maxFaces=60000){if(!Number.isFinite(spacing)||spacing<=0||!Number.isInteger(maxVertices)||maxVertices<3||maxVertices>30000||!Number.isInteger(maxFaces)||maxFaces<1||maxFaces>60000)throw Error("Invalid surface bounds");this.spacing=spacing;this.maxVertices=maxVertices;this.maxFaces=maxFaces;}
  get size(){return this.faces.length;}
  private confirmed(){return this.faces.filter(f=>f.every(i=>this.cells[i].n>=2)&&Math.max(dist(this.cells[f[0]].p,this.cells[f[1]].p),dist(this.cells[f[1]].p,this.cells[f[2]].p),dist(this.cells[f[2]].p,this.cells[f[0]].p))<=.55);}
- private supportedFaces(){const confirmed=this.confirmed();return confirmed.length>=20||!this.measuredDepth?confirmed:this.faces.filter(f=>Math.max(dist(this.cells[f[0]].p,this.cells[f[1]].p),dist(this.cells[f[1]].p,this.cells[f[2]].p),dist(this.cells[f[2]].p,this.cells[f[0]].p))<=.55);}
+ private supportedFaces(){const confirmed=this.confirmed();return !this.measuredDepth||confirmed.length>=this.faces.length*.8?confirmed:this.faces.filter(f=>Math.max(dist(this.cells[f[0]].p,this.cells[f[1]].p),dist(this.cells[f[1]].p,this.cells[f[2]].p),dist(this.cells[f[2]].p,this.cells[f[0]].p))<=.55);}
  // Raw local-floor coordinates; never recenter during an immersive scan.
  liveGeometry(){return {positions:new Float32Array(this.cells.flatMap(c=>c.p)),indices:new Uint16Array(this.confirmed().flat())};}
  addGrid(grid:(Point|null)[],width:number,height:number,depths?:number[]){
@@ -49,6 +49,6 @@ export class DepthSurface{
   const vertices=coords.map(local),indices=new Map(used.map((id,i)=>[id,i]));
   const faces=kept.map(f=>f.map(id=>indices.get(id)!));
   const stride=Math.max(1,Math.ceil(vertices.length/1500)),points=vertices.filter((_,i)=>i%stride===0);
-  return {model:{width,depth,height,points},mesh:{vertices,faces},spawn:pos?local(pos):[0,1.65,0],confirmed:this.confirmed().length>=20};
+  return {model:{width,depth,height,points},mesh:{vertices,faces},spawn:pos?local(pos):[0,1.65,0],confirmed:this.confirmed().length>=kept.length*.8};
  }
 }
