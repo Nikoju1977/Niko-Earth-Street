@@ -38,3 +38,6 @@ test("lossless archive compression preserves every geometry byte, UV and photogr
 
 import {texturePlan,sectorDistance} from "../frontend/src/viewer/sectorLod.ts";
 test("adaptive texture levels use measured footprint distance, preserve mobile budget and hysteresis",()=>{const a:SectorInfo={id:"near",saved:1,triangles:100,bytes:1024,photos:2,anchor:{lat:0,lon:0,yaw:0,offsetX:0,offsetZ:0,accuracy:2},bounds:{minX:-10,maxX:10,minZ:-10,maxZ:10}};assert.equal(sectorDistance(a,0,0),0);assert.equal(texturePlan([a],0,0,false,60,new Map()).get("near"),2048);assert.equal(texturePlan([a],0,0,true,60,new Map()).get("near"),1024);assert.equal(texturePlan([a],0,0,false,15,new Map()).get("near"),512);assert.equal(texturePlan([a],0,80/111195,false,60,new Map()).get("near"),512);assert.equal(texturePlan([a],0,29/111195,false,60,new Map([["near",2048]])).get("near"),2048);const b={...a,id:"heavy",photos:24};assert.equal(texturePlan([b],0,0,true,60,new Map()).get("heavy"),512);});
+
+import {cameraFrameScore} from "../frontend/src/viewer/scanPhoto.ts";
+test("RGB quality accepts genuine smooth well-lit walls but rejects dark or transparent frames",()=>{assert(cameraFrameScore(128,0,1)>0);assert(cameraFrameScore(128,100,1)>cameraFrameScore(128,0,1));assert(cameraFrameScore(0,100,1)<0);assert(cameraFrameScore(128,100,0)<0);assert(cameraFrameScore(250,100,1)<0);});
