@@ -1,0 +1,2 @@
+export function stepPosition(lat,lon,heading,forward,side,speed,dt){const d=Math.min(.1,Math.max(0,dt))*speed,rad=heading*Math.PI/180,n=forward*Math.cos(rad)-side*Math.sin(rad),e=forward*Math.sin(rad)+side*Math.cos(rad);return {lat:lat+n*d/111195,lon:lon+e*d/(111195*Math.max(.08,Math.cos(lat*Math.PI/180)))};}
+export function groundAllowed(current,next,distance){return Number.isFinite(current)&&Number.isFinite(next)&&Math.abs(next-current)<=Math.max(.5,distance*.7);}

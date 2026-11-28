@@ -155,7 +155,7 @@ function enableImmersion(event){
  if(mobile&&event)document.querySelector('.search').open=false;
  notice(lite?'Immersion 3D légère · photos de murs désactivées en mode secours.':'Immersion 3D continue · textures réelles selon disponibilité · jamais de basculement panoramique.');
 }
-$('game-photo').onclick=enableImmersion;
+$('game-photo').onclick=enableImmersion;$('photoreal').onclick=()=>{const [la,lo]=position(origin,px,pz),u=new URL('photo-world.html',location.href);u.searchParams.set('lat',la);u.searchParams.set('lon',lo);u.searchParams.set('travel',mode);u.searchParams.set('heading',-yaw*180/Math.PI);navigateReality(u.href);};
 for(const b of document.querySelectorAll('[data-mode],#hybrid,#satellite'))b.addEventListener('click',()=>{driveSpeed=0;vx=vz=0;syncGame();});
 addEventListener('blur',()=>{driveSpeed=0;});document.addEventListener('visibilitychange',()=>{driveSpeed=0;});
 
