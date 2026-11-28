@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '1192e79f9e36581fd93f9dcd6b56f4040fbe3431'
+          ref: '6e49df57f0a74253c23296370ed1645c993f5c20'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -199,6 +199,43 @@ jobs:
             await page.getByRole('button',{name:'Fermer le panneau'}).click();
             await page.setViewportSize({width:640,height:480});
             console.log('Quick dock, mobile viewport, interior raycast and exit verified',cloud.points.length);
+            // Test navigation and image rendering with deterministic provider fixtures.
+            await page.setViewportSize({width:390,height:844});
+            await page.getByTestId('niko-dock').getByRole('button',{name:'Mode d’emploi',exact:true}).click();
+            const guide=page.getByTestId('controls-help-dialog');
+            await guide.getByText('Démarrage rapide',{exact:true}).waitFor();
+            await page.keyboard.press('Escape');
+            await guide.waitFor({state:'hidden'});
+            const mapPng=Buffer.from(await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#374d31';g.fillRect(0,0,256,256);g.fillStyle='#d2c49a';g.fillRect(32,32,128,64);return c.toDataURL('image/png').split(',')[1];}),'base64');
+            const tileHandler=route=>route.fulfill({status:200,contentType:'image/png',body:mapPng});
+            await page.route('https://gibs.earthdata.nasa.gov/**',tileHandler);
+            await page.route('https://data.geopf.fr/wmts?**',tileHandler);
+            await page.getByRole('button',{name:'Mode satellite',exact:true}).click();
+            const sat=page.getByTestId('satellite-view');await sat.waitFor();
+            await sat.getByRole('button',{name:'Monde entier',exact:true}).click();
+            await page.waitForFunction(()=>{const s=document.querySelector('[data-testid="satellite-view"] [role="status"]');return /^[1-9][0-9]*\//.test(s?.textContent??'');},null,{timeout:30000});
+            await sat.getByRole('button',{name:'Zoomer',exact:true}).click();
+            await page.waitForFunction(()=>document.querySelector('[data-testid="satellite-view"] [role="status"]')?.textContent?.includes('zoom 2'));
+            await sat.getByRole('button',{name:'IGN France',exact:true}).click();
+            await sat.getByRole('button',{name:'Recentrer',exact:true}).click();
+            await page.waitForFunction(()=>{const s=document.querySelector('[data-testid="satellite-view"] [role="status"]');return /^[1-9][0-9]*\//.test(s?.textContent??'');},null,{timeout:30000});
+            await sat.getByRole('button',{name:'Retour 3D',exact:true}).click();
+            await sat.waitFor({state:'hidden'});
+            await page.unroute('https://gibs.earthdata.nasa.gov/**',tileHandler);
+            await page.unroute('https://data.geopf.fr/wmts?**',tileHandler);
+            const fixtureStreet=route=>{const b=new URL(route.request().url()).searchParams.get('bbox').split(',').map(Number);return route.fulfill({json:{features:[{id:'d112ce3a-04d0-4528-be0d-da5dfa095213',geometry:{type:'Point',coordinates:[(b[0]+b[2])/2,(b[1]+b[3])/2]},properties:{license:'CC-BY-SA-4.0',datetime:'2018-05-07T14:31:11Z','view:azimuth':15,'geovisio:visibility':'anyone'},providers:[{name:'Test contributor',roles:['producer']}],assets:{sd:{href:'https://panoramax.openstreetmap.fr/derivates/test/sd.jpg'}}}]}});};
+            await page.route('https://api.panoramax.xyz/api/search?**',fixtureStreet);
+            await page.route('https://panoramax.openstreetmap.fr/derivates/test/sd.jpg',tileHandler);
+            await page.getByRole('button',{name:'Photos de rue Panoramax',exact:true}).click();
+            const street=page.getByTestId('street-photos');
+            await street.getByText(/Test contributor/).waitFor({timeout:30000});
+            await page.waitForFunction(()=>{const i=document.querySelector('[data-testid="street-photos"] img');return i?.complete&&i.naturalWidth===256;});
+            await street.getByRole('link',{name:'CC-BY-SA-4.0'}).waitFor();
+            await street.getByRole('button',{name:'Retour 3D'}).click();
+            await page.unroute('https://api.panoramax.xyz/api/search?**',fixtureStreet);
+            await page.unroute('https://panoramax.openstreetmap.fr/derivates/test/sd.jpg',tileHandler);
+            await page.setViewportSize({width:640,height:480});
+            console.log('Mobile guide, satellite zoom and recenter, Panoramax attribution and return to 3D verified with synthetic provider responses');
             await page.getByRole('button',{name:'Propriété privée',exact:true}).click();
             const homePanel=page.getByTestId('niko-home');
             await homePanel.getByRole('button',{name:'Aperçu de la reconstruction'}).click();
@@ -486,6 +523,19 @@ jobs:
               // Two foreground simulated clients even if a headless browser throttles background tabs.
               await page.bringToFront();
               await p1.getByText('Test Bob · à pied',{exact:true}).waitFor({timeout:90000});
+              assert.match(await p1.getByTestId('room-player-count').textContent(),/2\/8/);
+              await page.route('https://gibs.earthdata.nasa.gov/**',tileHandler);
+              await p1.getByRole('button',{name:'Carte du monde · joueurs',exact:true}).click();
+              const worldMap=page.getByTestId('satellite-view');
+              await worldMap.getByText('Carte du monde · multijoueur',{exact:true}).waitFor();
+              await worldMap.getByText(/2 joueurs visibles dans le salon/).waitFor();
+              await worldMap.getByRole('button',{name:'Recentrer',exact:true}).click();
+              await worldMap.locator('[aria-label="Test Bob"]').waitFor({timeout:20000});
+              await worldMap.getByRole('button',{name:'Retour 3D',exact:true}).click();
+              await page.unroute('https://gibs.earthdata.nasa.gov/**',tileHandler);
+              await page.getByRole('button',{name:'Amis',exact:true}).click();
+              await p1.getByLabel('Code du salon').waitFor();
+              console.log('Live two-player room count and virtual player world map verified');
               await second.bringToFront();
               await p2.getByText('Test Alice · à pied',{exact:true}).waitFor({timeout:90000});
               await second.waitForFunction(()=>window.__france3d.remotes.avatars.size===1,null,{timeout:15000});
@@ -541,7 +591,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=1192e79f9e36581fd93f9dcd6b56f4040fbe3431")" = '1192e79f9e36581fd93f9dcd6b56f4040fbe3431'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=6e49df57f0a74253c23296370ed1645c993f5c20")" = '6e49df57f0a74253c23296370ed1645c993f5c20'; then exit 0; fi
             sleep 3
           done
           exit 1
