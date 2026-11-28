@@ -16,6 +16,7 @@ export class RiggedAvatar{
  private disposed=false;
  private locomotion:"idle"|"walk"|"run"="idle";
  private baseHeight:number;
+ readonly measuredHeight:number|null;
  private model:THREE.Object3D;
  static async load(bytes:ArrayBuffer,mobile:boolean,renderer:THREE.WebGLRenderer){
   inspectAvatarGLB(bytes,mobile);
@@ -39,7 +40,7 @@ export class RiggedAvatar{
   if(![size.x,size.y,size.z,center.x,center.y,center.z].every(Number.isFinite)||size.y<.01||size.y>1000)throw Error("Dimensions avatar invalides");
   model.position.sub(new THREE.Vector3(center.x,box.min.y,center.z));
   const pivot=new THREE.Group();pivot.rotation.y=Math.PI;pivot.add(model);this.group.add(pivot);
-  this.baseHeight=size.y;this.setSize(1.75,1);
+  this.baseHeight=size.y;let measured=false;model.traverse(o=>{if(o.userData?.source==="Niko Earth Street RGB-D"&&o.userData?.measured===true&&o.userData?.rigged===true&&o.userData?.complete===true)measured=true;});this.measuredHeight=measured&&size.y>=1.1&&size.y<=2.3?size.y:null;this.setSize(this.measuredHeight??1.75,1);
   const find=(r:RegExp)=>clips.find(c=>r.test(c.name)&&c.duration>0&&Number.isFinite(c.duration));
   const idle=find(/(^|[ _|.-])idle([ _|.-]|$)/i),walk=find(/(^|[ _|.-])walk([ _|.-]|$)/i),run=find(/(^|[ _|.-])run([ _|.-]|$)/i);
   if(!idle||!walk)throw Error("Animations Idle et Walk requises (sur place)");

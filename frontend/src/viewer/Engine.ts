@@ -492,9 +492,9 @@ export class Engine {
     for(const [a,b] of [[2.4,0],[-2.4,0],[0,2.4],[0,-2.4]]){const h=this.tiles.heightAt(x+a,z+b);if(h===null||Math.abs(h-center)>.65)return false;}
     return true;
   }
-  setAvatarProfile(profile:AvatarProfile){const p=normalizeAvatar(profile);this.walker.setProfile(p);this.avatarHeight=p.height;}
-  async importAvatar(bytes:ArrayBuffer){this.referenceAvatarRequest++;this.referenceAvatarChoice="manual";return this.walker.importRig(bytes,this.coarse,this.renderer);}
-  clearImportedAvatar(){this.referenceAvatarRequest++;this.referenceAvatarChoice="procedural";this.referenceAvatarReady=false;this.walker.clearRig();}
+  setAvatarProfile(profile:AvatarProfile){const p=normalizeAvatar(profile);this.walker.setProfile(p);this.avatarHeight=this.walker.measuredHeight??p.height;}
+  async importAvatar(bytes:ArrayBuffer){this.referenceAvatarRequest++;this.referenceAvatarChoice="manual";const ok=await this.walker.importRig(bytes,this.coarse,this.renderer);if(ok)this.avatarHeight=this.walker.measuredHeight??loadAvatar().height;return ok;}
+  clearImportedAvatar(){this.referenceAvatarRequest++;this.referenceAvatarChoice="procedural";this.referenceAvatarReady=false;this.walker.clearRig();this.walker.setProfile(loadAvatar());this.avatarHeight=loadAvatar().height;}
   private async ensureReferenceAvatar(){if(this.disposed||this.referenceAvatarChoice!=="auto"||this.referenceAvatarReady||this.referenceAvatarLoading)return;const id=++this.referenceAvatarRequest;this.referenceAvatarLoading=true;try{const res=await fetch(import.meta.env.BASE_URL+"avatars/casual-walker.glb",{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("reference avatar");const bytes=await res.arrayBuffer();if(this.disposed||id!==this.referenceAvatarRequest||this.referenceAvatarChoice!=="auto")return;this.referenceAvatarReady=await this.walker.importRig(bytes,this.coarse,this.renderer);}catch{/* original procedural avatar remains available */}finally{this.referenceAvatarLoading=false;}}
 
   setWalkShoulder(side:number){this.walkShoulder=Number.isFinite(side)?THREE.MathUtils.clamp(side,-.45,.45):0;}

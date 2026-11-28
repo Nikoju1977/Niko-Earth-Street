@@ -115,7 +115,8 @@ export class Walker {
   this.setProfile(defaultAvatar);
   this.group.visible=false;
  }
- setProfile(value:AvatarProfile){const p=normalizeAvatar(value);this.profile=p;for(const k of ['skin','jacket','trousers','boots','hair'] as const)this.palette[k].color.set(p[k]);const s=p.height/1.75;this.group.scale.set(s*p.build,s,s*p.build);this.shortHair.visible=p.hairstyle==='short';this.longHair.visible=p.hairstyle==='long';this.rig?.setSize(1.75,1);}
+ get measuredHeight(){return this.rig?.measuredHeight??null;}
+ setProfile(value:AvatarProfile){const p=normalizeAvatar(value);this.profile=p;for(const k of ['skin','jacket','trousers','boots','hair'] as const)this.palette[k].color.set(p[k]);const s=p.height/1.75;if(this.measuredHeight!==null)this.group.scale.set(1,1,1);else this.group.scale.set(s*p.build,s,s*p.build);this.shortHair.visible=p.hairstyle==='short';this.longHair.visible=p.hairstyle==='long';this.rig?.setSize(this.measuredHeight??1.75,1);}
  async importRig(bytes:ArrayBuffer,mobile:boolean,renderer:THREE.WebGLRenderer){const id=++this.revision;const next=await RiggedAvatar.load(bytes,mobile,renderer);if(this.disposed||id!==this.revision){next.dispose();return false;}this.rig?.dispose();this.rig=next;this.group.add(next.group);this.pelvis.visible=false;this.setProfile(this.profile);return true;}
  clearRig(){this.revision++;this.rig?.dispose();this.rig=null;this.pelvis.visible=true;}
  update(x:number,y:number,z:number,cameraYaw:number,vx:number,vz:number,dt:number){
