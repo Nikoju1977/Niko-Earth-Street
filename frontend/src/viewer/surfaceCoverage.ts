@@ -24,7 +24,8 @@ function record(p:Triangle):RecordFace|null{
 export class SurfaceCoverage{
  private buckets=new Map<string,number[]>();private faces:RecordFace[]=[];
  public rejected=0;
- constructor(private tolerance=.025,private bin=.16){}
+ private tolerance:number;private bin:number;
+ constructor(tolerance=.025,bin=.16){this.tolerance=tolerance;this.bin=bin;}
  private keys(f:RecordFace,pad:number){const lo=f.min.map(v=>Math.floor((v-pad)/this.bin)),hi=f.max.map(v=>Math.floor((v+pad)/this.bin));const keys:string[]=[];for(let x=lo[0];x<=hi[0];x++)for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++)keys.push(x+":"+y+":"+z);return keys;}
  accept(p:Triangle){
   const f=record(p);if(!f)return false;const seen=new Set<number>(),a=f.p.map(v=>project(v,f.axis)),area=Math.abs(area2(a[0],a[1],a[2]))*.5;
