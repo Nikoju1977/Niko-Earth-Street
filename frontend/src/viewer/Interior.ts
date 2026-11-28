@@ -17,15 +17,15 @@ export class Interior {
  private reconstructed:THREE.Mesh|null=null;
  private photoTextures:THREE.Texture[]=[];
  private photoPlanes:THREE.Mesh[]=[];
- constructor(model:HomeModel|null=null,localMesh?:LocalMesh,photos?:Photos){
+ constructor(model:HomeModel|null=null,localMesh?:LocalMesh,photos?:Photos,scanSpawn?:[number,number,number]){
   this.model=model;
   this.scene.background=new THREE.Color(0x302a26);
   const material=(color:number,roughness=.85)=>{const m=new THREE.MeshStandardMaterial({color,roughness});this.mats.push(m);return m;};
   const plaster=material(0xd0c3ad),floor=material(0x87664a),wood=material(0x664c39),fabric=material(0x555d5b),white=material(0xe5ddd2),metal=material(0x343d42,.3),glass=material(0x738b94,.25);
   const box=(x:number,y:number,z:number,w:number,h:number,l:number,mat:THREE.Material,scan=true)=>{const m=new THREE.Mesh(this.geometry,mat);m.position.set(x,y,z);m.scale.set(w,h,l);this.scene.add(m);if(scan)this.surfaces.push(m);return m;};
   if(model){
-   const {width:w,depth:d,height:h}=model;this.pos.set(0,1.65,d/2-.65);box(0,-.08,0,w+.2,.16,d+.2,floor);box(0,h+.07,0,w+.2,.14,d+.2,white);
-   for(const side of [-1,1]){box(side*(w/2+.08),h/2,0,.16,h,d+.2,plaster);box(0,h/2,side*(d/2+.08),w+.2,h,.16,plaster);}
+   const {width:w,depth:d,height:h}=model;this.pos.set(0,1.65,d/2-.65);if(scanSpawn){this.pos.set(THREE.MathUtils.clamp(scanSpawn[0],-w/2+.28,w/2-.28),1.65,THREE.MathUtils.clamp(scanSpawn[2],-d/2+.28,d/2-.28));this.scene.background=new THREE.Color(0x121a24);}else{box(0,-.08,0,w+.2,.16,d+.2,floor);box(0,h+.07,0,w+.2,.14,d+.2,white);
+   for(const side of [-1,1]){box(side*(w/2+.08),h/2,0,.16,h,d+.2,plaster);box(0,h/2,side*(d/2+.08),w+.2,h,.16,plaster);}}
    if(photos){const add=(key:Side,x:number,z:number,rotation:number,width:number)=>{const image=photos[key];if(!image)return;const texture=new THREE.CanvasTexture(image);texture.colorSpace=THREE.SRGBColorSpace;this.photoTextures.push(texture);const mat=new THREE.MeshBasicMaterial({map:texture});this.mats.push(mat);const plane=new THREE.Mesh(new THREE.PlaneGeometry(width,h),mat);plane.position.set(x,h/2,z);plane.rotation.y=rotation;this.scene.add(plane);this.photoPlanes.push(plane);};add("north",0,-d/2+.012,0,w);add("south",0,d/2-.012,Math.PI,w);add("east",w/2-.012,0,-Math.PI/2,d);add("west",-w/2+.012,0,Math.PI/2,d);}
    if(localMesh){const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(localMesh.vertices.flat(),3));geo.setIndex(localMesh.faces.flat());geo.computeVertexNormals();if(localMesh.colors){const colors:number[]=[];const c=new THREE.Color();for(const [r,g,b] of localMesh.colors){c.setRGB(r/255,g/255,b/255,THREE.SRGBColorSpace);colors.push(c.r,c.g,c.b);}geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));}const m=new THREE.MeshStandardMaterial({color:localMesh.colors?0xffffff:0xc2bbb0,vertexColors:!!localMesh.colors,roughness:.85,side:THREE.DoubleSide});this.reconstructed=new THREE.Mesh(geo,m);this.scene.add(this.reconstructed);}
    if(model.points.length&&!localMesh){const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(model.points.flat(),3));const mat=new THREE.PointsMaterial({color:0x70e2c7,size:.035,sizeAttenuation:true});this.cloud=new THREE.Points(geo,mat);this.scene.add(this.cloud);}

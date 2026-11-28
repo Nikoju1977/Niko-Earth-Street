@@ -44,6 +44,7 @@ export interface HudState {
   indoors?:boolean;
   privateHome?:boolean;
   photoRoom?:boolean;
+  depthRoom?:boolean;
   engineRpm?:number;
   gear?:number;
   tractionSlip?:number;
@@ -113,6 +114,7 @@ export class Engine {
   private interior:Interior|null=null;
   private privateHome=false;
   private photoRoom=false;
+  private depthRoom=false;
   private photoFix:Fix|null=null;
   private geoFootprint:{fix:Fix;calibration:Calibration;width:number;depth:number;height:number}|null=null;
   private geoOutline:THREE.LineLoop|null=null;
@@ -356,6 +358,7 @@ export class Engine {
     if(!near){this.cb.onError("Approchez-vous à moins de 12 m d’un bâtiment chargé.");return false;}
     this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior();this.publish(true);return true;
   }
+  openDepthRoom(model:HomeModel,mesh:LocalMesh,spawn:[number,number,number]){if(!validHome(model)||!validLocalMesh(mesh,model)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh,undefined,spawn);this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
   openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
   openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
   getPhotoFix(){return this.photoFix?{...this.photoFix}:null;}
@@ -363,7 +366,7 @@ export class Engine {
   clearPrivateFootprint(){if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();this.geoOutline=null;}this.geoFootprint=null;this.geoOutlineKey="";}
   private updatePrivateFootprint(){const a=this.geoFootprint;if(!a)return;const p=this.camera.position,o=this.tiles.origin;if(horizontalDistance(a.fix,worldToLonLat(o,p.x,p.z))>200){if(this.geoOutline)this.geoOutline.visible=false;return;}const center=lonLatToWorld(o,a.fix.lat,a.fix.lon);const ground=this.tiles.heightAt(center.x,center.z);if(ground===null){if(this.geoOutline)this.geoOutline.visible=false;return;}const key=[o.gx0,o.gy0,ground.toFixed(2)].join(":");if(this.geoOutline&&this.geoOutlineKey===key){this.geoOutline.visible=true;return;}if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();}const positions=footprint(a.fix,a.calibration,a.width,a.depth).flatMap(q=>{const v=lonLatToWorld(o,q.lat,q.lon);return[v.x,ground+a.calibration.floorOffset+.1,v.z]});const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));this.geoOutline=new THREE.LineLoop(geo,new THREE.LineBasicMaterial({color:0x70ffcb,transparent:true,opacity:.9,depthTest:false}));this.geoOutline.renderOrder=90;this.scene.add(this.geoOutline);this.geoOutlineKey=key;}
 
-  leaveInterior(){if(!this.interior)return;this.privateHome=false;this.photoRoom=false;this.photoFix=null;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.publish(true);}
+  leaveInterior(){if(!this.interior)return;this.privateHome=false;this.photoRoom=false;this.depthRoom=false;this.photoFix=null;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.publish(true);}
   scanInterior(){return this.privateHome?null:this.interior?.scan()??null;}
   setRemotePlayers(players:RemotePlayer[]){this.remotes.set(players);}
   setTraffic(enabled:boolean){this.traffic.setEnabled(enabled);this.publish(true);}
@@ -1024,7 +1027,7 @@ export class Engine {
     const speedKmh = Math.hypot(this.vel.x, this.vel.z) * 3.6;
     const deg = ((-THREE.MathUtils.radToDeg(this.yaw) % 360) + 360) % 360;
     this.cb.onHud({
-      indoors:!!this.interior,privateHome:this.privateHome,photoRoom:this.photoRoom,
+      indoors:!!this.interior,privateHome:this.privateHome,photoRoom:this.photoRoom,depthRoom:this.depthRoom,
       lat: ll.lat,
       lon: ll.lon,
       heading: deg,

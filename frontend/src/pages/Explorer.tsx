@@ -333,7 +333,7 @@ export default function Explorer() {
 
       {!splash && <RadioPanel hud={hud} immersive={immersive}/>}
       {!splash && <RadarPanel hud={hud} players={roomPlayers} engine={engine}/>}
-      {!splash && hud?.indoors && <div className="niko-interior-notice" data-testid="interior-notice">{hud.photoRoom?"Projection photo locale · géométrie approximative":hud.privateHome?"Reconstruction privée · mesures déclarées":"Intérieur fictif · non relevé"} {!hud.privateHome&&<button type="button" onClick={()=>togglePanel("radar")}>Scanner</button>}<button type="button" onClick={()=>engine.current?.leaveInterior()}>Sortir</button></div>}
+      {!splash && hud?.indoors && <div className="niko-interior-notice" data-testid="interior-notice">{hud.depthRoom?"Relevé de profondeur · surfaces mesurées":hud.photoRoom?"Projection photo locale · géométrie approximative":hud.privateHome?"Reconstruction privée · mesures déclarées":"Intérieur fictif · non relevé"} {!hud.privateHome&&<button type="button" onClick={()=>togglePanel("radar")}>Scanner</button>}<button type="button" onClick={()=>engine.current?.leaveInterior()}>Sortir</button></div>}
       {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers} onSession={setSocialToken}/>}
       {!splash && <HomePanel engine={engine} session={socialToken}/>}
       {!splash && <RealityDirect engine={engine} onPreview={closePanels}/>}
