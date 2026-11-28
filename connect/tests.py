@@ -13,6 +13,7 @@ class ConnectTest(unittest.TestCase):
             self.assertEqual(r.status_code,code,r.text)
             return r.json()
         self.assertTrue(a.get("/api/health").json()["ok"])
+        self.assertEqual(a.get("/api/ping").json()["version"],"connect-1.1")
         sa=post(a,"join",{"nick":"Alice","room":None})
         sb=post(b,"join",{"nick":"Bob","room":sa["room"]})
         sc=post(other,"join",{"nick":"Charlie","room":None})

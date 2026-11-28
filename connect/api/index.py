@@ -1,5 +1,8 @@
 """Private, temporary virtual-world rooms. No physical GPS data."""
-import os, re, secrets, hashlib
+import os, re, secrets, hashlib, logging
+from contextlib import contextmanager
+from starlette.responses import JSONResponse
+log=logging.getLogger('niko.connect')
 from fastapi import FastAPI, HTTPException, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict
@@ -22,10 +25,35 @@ async def bounds(request:Request,call_next):
     response.headers["X-Content-Type-Options"]="nosniff"
     return response
 
+def db_error_kind(exc):
+    msg=str(exc).lower()
+    for name,words in [("pool_options",("unsupported startup parameter","unsupported startup","startup parameter")),("authentication",("password authentication failed","authentication failed","sasl","channel binding")),("timeout",("timeout","timed out")),("network",("could not translate host","connection refused","network is unreachable","name or service not known")),("ssl",("ssl","certificate","tls")),("capacity",("quota","too many connections","compute time"))]:
+        if any(w in msg for w in words): return name
+    return "database_error"
+
+@contextmanager
 def db():
     url=os.getenv("DATABASE_URL")
     if not url: raise HTTPException(503,"Serveur social non configuré")
-    return psycopg.connect(url,connect_timeout=8,row_factory=dict_row,options="-c statement_timeout=6000")
+    try:
+        # Neon uses PgBouncer transaction pooling. Avoid startup options and named prepared statements.
+        with psycopg.connect(url,connect_timeout=8,row_factory=dict_row,prepare_threshold=None) as conn:
+            conn.execute("SET LOCAL statement_timeout = '6s'")
+            yield conn
+    except psycopg.Error as exc:
+        kind=db_error_kind(exc)
+        log.error("NIKO database failure type=%s class=%s sqlstate=%s",kind,type(exc).__name__,exc.sqlstate)
+        raise HTTPException(503,"Service social temporairement indisponible") from None
+
+@app.exception_handler(psycopg.Error)
+async def pg_failure(request:Request,exc:psycopg.Error):
+    log.error("NIKO database error type=%s class=%s sqlstate=%s",db_error_kind(exc),type(exc).__name__,exc.sqlstate)
+    return JSONResponse({"detail":"Service social temporairement indisponible"},503,headers={"Cache-Control":"no-store"})
+
+@app.get("/api/ping")
+def ping():
+    return {"ok":True,"version":"connect-1.1"}
+
 
 def digest(token): return hashlib.sha256(token.encode()).hexdigest()
 def clean(s,n):
@@ -54,7 +82,7 @@ def auth(c,authorization,lock=False):
 @app.get("/api/health")
 def health():
     with db() as c: c.execute("SELECT 1")
-    return {"ok":True,"version":"connect-1"}
+    return {"ok":True,"version":"connect-1.1"}
 @app.post("/api/join")
 def join(j:Join):
     nick=clean(j.nick,24)
