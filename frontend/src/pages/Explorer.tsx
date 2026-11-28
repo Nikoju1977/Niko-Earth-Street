@@ -214,7 +214,7 @@ export default function Explorer() {
                 <Compass className="size-5 text-signal" />
               </div>
               <div className="min-w-0">
-                <img src={`${import.meta.env.BASE_URL}raus-logo.svg`} alt="RAUS" className="h-4 w-auto drop-shadow" />
+                <img src={`${import.meta.env.BASE_URL}niko-logo.svg`} alt="NIKO" className="h-4 w-auto drop-shadow" />
                 <p className="truncate text-[11px] text-slate-300 drop-shadow" data-testid="hud-current-place">{place}</p>
               </div>
             </div>
@@ -232,7 +232,7 @@ export default function Explorer() {
             <button type="button" aria-pressed={streetMesh} onClick={()=>{const v=!streetMesh;setStreetMesh(v);engine.current?.setStreetMesh(v);}} data-testid="street-preview-toggle">{streetMesh?"Quitter aperçu":"Aperçu façades 3D"}</button>
             {streetMesh && <span role="status" className="text-xs text-white">{hud?.streetSource ?? "Recherche"} · Superposition de contrôle</span>}
             <button type="button" aria-pressed={survey} onClick={()=>{const v=!survey;setSurvey(v);engine.current?.setSurvey(v);}} data-testid="survey-toggle">{survey?"Quitter relevé 3D":"Relevé 3D"}</button>
-            {survey && <span role="status" className="text-xs text-white" data-testid="survey-status">{hud?.surveySource ?? "Recherche"} · Collisions RAUS indicatives</span>}
+            {survey && <span role="status" className="text-xs text-white" data-testid="survey-status">{hud?.surveySource ?? "Recherche"} · Collisions indicatives</span>}
             <button type="button" aria-pressed={photo} onClick={()=>{const v=!photo;setPhoto(v);engine.current?.setPhotoTerrain(v);}} data-testid="ign-photo-toggle">{photo?"IGN : activé":"Photos IGN (pilote)"}</button>
             <span role="status" className="text-xs text-white" data-testid="ign-photo-source">{hud?.photoSource ?? "Synthétique"}</span>
             <select aria-label="Profil graphique" value={look} onChange={(ev) => {const v = ev.target.value as WorldLook; setLook(v); engine.current?.setWorldLook(v);}}>
@@ -244,7 +244,7 @@ export default function Explorer() {
             className="pointer-events-auto max-w-[440px] text-right font-mono text-[9px] leading-tight text-slate-400/70 [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
             data-testid="hud-attribution"
           >
-            <a href="https://www.lechasseur.art" target="_blank" rel="noopener noreferrer" className="hover:underline">RAUS · lechasseur.art</a>{" · "}
+            <a href="https://www.lechasseur.art" target="_blank" rel="noopener noreferrer" className="hover:underline">Source RAUS · lechasseur.art</a>{" · "}
             <a href="https://cartes.gouv.fr/" target="_blank" rel="noopener noreferrer" className="hover:underline">© IGN · BD ORTHO</a>{" · "}
             <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer" className="hover:text-slate-200 hover:underline">OpenFreeMap</a>
             {" · "}
@@ -387,12 +387,12 @@ export default function Explorer() {
                   LIVE MODEL
                 </div>
                 <img
-                  src={`${import.meta.env.BASE_URL}raus-logo-green.svg`}
-                  alt="RAUS — Réseau Actif d'Utilité Sociale"
+                  src={`${import.meta.env.BASE_URL}niko-logo.svg`}
+                  alt="NIKO — Earth Street"
                   className="mx-auto mt-5 h-20 w-auto max-w-full drop-shadow-[0_0_38px_rgba(34,224,106,0.55)] sm:h-28"
                 />
                 <p className="mt-4 font-heading text-sm tracking-[0.2em] text-emerald-200/80 uppercase">
-                  Réseau Actif d'Utilité Sociale
+                  EARTH STREET · STUDIO NIKO
                 </p>
                 <p className="world-tagline">Le monde, à votre échelle.</p>
                 <p className="mt-2 text-sm text-slate-400">
@@ -406,7 +406,7 @@ export default function Explorer() {
                   Saisissez une adresse, une ville ou un lieu partout dans le monde pour démarrer.
                 </p>
                 <p className="mt-6 font-mono text-[11px] tracking-[0.12em] text-emerald-200/50">
-                  RAUS ·{" "}
+                  Basé sur RAUS ·{" "}
                   <a
                     href="https://www.lechasseur.art"
                     target="_blank"
