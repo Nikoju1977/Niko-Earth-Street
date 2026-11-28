@@ -1,4 +1,4 @@
-name: Publish NIKO Reality Live
+name: Publish NIKO Reality Safe
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: 'c9805175b8d0c0edc731919dc7dd76d94f401918'
+          ref: 'a71551a0276d071a67c3ad58a13523844a309edc'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -247,6 +247,13 @@ jobs:
             },moduleText);
             assert(pixels.dots>0&&pixels.mesh>100&&pixels.error===0,JSON.stringify(pixels));
             console.log('Live overlay point and triangle pixels verified on synthetic geometry',JSON.stringify(pixels));
+            const pause=await page.evaluate(()=>{const e=window.__france3d;e.setScanPaused(true);return e.renderer.info.render.frame;});
+            await page.waitForTimeout(600);
+            assert.equal(await page.evaluate(()=>window.__france3d.renderer.info.render.frame),pause);
+            await page.evaluate(()=>window.__france3d.setScanPaused(false));
+            await page.waitForFunction(n=>window.__france3d.renderer.info.render.frame>n,pause,{timeout:15000});
+            console.log('World render suspension and resumption verified');
+
 
 
 
@@ -342,7 +349,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=c9805175b8d0c0edc731919dc7dd76d94f401918")" = 'c9805175b8d0c0edc731919dc7dd76d94f401918'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=a71551a0276d071a67c3ad58a13523844a309edc")" = 'a71551a0276d071a67c3ad58a13523844a309edc'; then exit 0; fi
             sleep 3
           done
           exit 1
