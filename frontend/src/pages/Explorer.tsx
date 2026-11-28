@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GraphicsMode } from "@/viewer/motion";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Radar, Music2, Settings2, Search, Eye, X, House, Camera, Plane } from "lucide-react";
+import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Radar, Music2, Settings2, Search, Eye, X, House, Camera, Plane, Satellite, BookOpen } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import SearchBar from "@/components/hud/SearchBar";
 import Telemetry from "@/components/hud/Telemetry";
@@ -11,6 +11,7 @@ import PrefetchRadar from "@/components/hud/PrefetchRadar";
 import ControlsBar from "@/components/hud/ControlsBar";
 import HelpDialog from "@/components/hud/HelpDialog";
 import AsciiGlobe from "@/components/AsciiGlobe";
+import SatelliteMap from "@/components/SatelliteMap";
 import Plan2D from "@/components/Plan2D";
 import TouchPad from "@/components/hud/TouchPad";
 import RadioPanel from "@/components/hud/RadioPanel";
@@ -38,6 +39,7 @@ export default function Explorer() {
   const [mode, setModeState] = useState<Mode>("walk");
   const [time, setTime] = useState<TimeOfDay>("live");
   const [help, setHelp] = useState(false);
+  const [satellite,setSatellite]=useState<"local"|"world"|null>(null);
   const [immersive, setImmersive] = useState(false);
   const [look, setLook] = useState<WorldLook>("cinema");
   const [photo, setPhoto] = useState(true);
@@ -165,10 +167,10 @@ export default function Explorer() {
     setModeState(engine.current?.getMode()??m);
   };
   const panelSelectors:Record<string,string>={social:".niko-connect",radar:".niko-radar",radio:".world-radio",settings:".world-options",destination:".niko-destination",home:".niko-home",capture:".niko-reality-direct"};
-  const togglePanel=(name:string)=>{const all=Object.values(panelSelectors);const target=root.current?.querySelector<HTMLDetailsElement>(panelSelectors[name]);const next=!!target&&!target.open;for(const selector of all){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}if(target&&next){target.open=true;setQuickPanel(name);if(document.pointerLockElement)document.exitPointerLock();}else setQuickPanel("");};
+  const togglePanel=(name:string)=>{setSatellite(null);const all=Object.values(panelSelectors);const target=root.current?.querySelector<HTMLDetailsElement>(panelSelectors[name]);const next=!!target&&!target.open;for(const selector of all){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}if(target&&next){target.open=true;setQuickPanel(name);if(document.pointerLockElement)document.exitPointerLock();}else setQuickPanel("");};
   const closePanels=()=>{for(const selector of Object.values(panelSelectors)){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}setQuickPanel("");};
-  useEffect(()=>{const el=root.current;if(!el)return;const changed=(event:Event)=>{const node=event.target;if(!(node instanceof HTMLDetailsElement))return;const entry=Object.entries(panelSelectors).find(([,selector])=>node.matches(selector));if(!entry)return;if(node.open){for(const [name,selector] of Object.entries(panelSelectors)){if(name===entry[0])continue;const other=el.querySelector<HTMLDetailsElement>(selector);if(other)other.open=false;}setQuickPanel(entry[0]);}else setQuickPanel(v=>v===entry[0]?"":v);};el.addEventListener("toggle",changed,true);const escape=(e:KeyboardEvent)=>{if(e.key==="Escape")closePanels();};window.addEventListener("keydown",escape);return()=>{el.removeEventListener("toggle",changed,true);window.removeEventListener("keydown",escape);};},[]);
-  useEffect(()=>{engine.current?.setMenuOpen(!!quickPanel||help);},[quickPanel,help]);
+  useEffect(()=>{const el=root.current;if(!el)return;const changed=(event:Event)=>{const node=event.target;if(!(node instanceof HTMLDetailsElement))return;const entry=Object.entries(panelSelectors).find(([,selector])=>node.matches(selector));if(!entry)return;if(node.open){for(const [name,selector] of Object.entries(panelSelectors)){if(name===entry[0])continue;const other=el.querySelector<HTMLDetailsElement>(selector);if(other)other.open=false;}setQuickPanel(entry[0]);}else setQuickPanel(v=>v===entry[0]?"":v);};el.addEventListener("toggle",changed,true);const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){closePanels();setSatellite(null);}};window.addEventListener("keydown",escape);return()=>{el.removeEventListener("toggle",changed,true);window.removeEventListener("keydown",escape);};},[]);
+  useEffect(()=>{engine.current?.setMenuOpen(!!quickPanel||help||!!satellite);},[quickPanel,help,satellite]);
   const onTime = (t: TimeOfDay) => {
     engine.current?.setTimeOfDay(t);
     setTime(t);
@@ -277,7 +279,7 @@ export default function Explorer() {
         </header>
 
         <div className="absolute bottom-4 left-4 flex flex-col gap-3">
-          {!quickPanel&&!help&&<TouchPad mode={mode} flight={hud?.carFlight} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} onAnalog={(x,y)=>engine.current?.setAnalog(x,y)} />}
+          {!quickPanel&&!help&&!satellite&&<TouchPad mode={mode} flight={hud?.carFlight} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} onAnalog={(x,y)=>engine.current?.setAnalog(x,y)} />}
           {panneaux.position && (
             <div className="pointer-events-auto">
               <Telemetry hud={hud} />
@@ -316,10 +318,12 @@ export default function Explorer() {
           <button type="button" aria-label={t("Voiture")} aria-pressed={mode==="car"} onClick={()=>{closePanels();onMode("car");}}><Car/><span>{t("Voiture")}</span></button>
           <button type="button" aria-label={t("Survol")} aria-pressed={mode==="fly"} disabled={!!hud?.carFlight} onClick={()=>{closePanels();onMode("fly");}}><Plane/><span>{t("Survol")}</span></button>
           <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?t("Sortir"):t("Intérieur")}</span></button>
+          <button type="button" aria-label="Mode satellite" aria-pressed={!!satellite} onClick={()=>{closePanels();if(document.pointerLockElement)document.exitPointerLock();setSatellite(v=>v?null:"local");}}><Satellite/><span>Satellite</span></button>
+          <button type="button" aria-label="Mode d’emploi" onClick={()=>{closePanels();setSatellite(null);setHelp(true);}}><BookOpen/><span>Aide</span></button>
           <button type="button" aria-label={t("Scanner le décor réel")} aria-expanded={quickPanel==="capture"} onClick={()=>{if(hud?.carFlight){toast.error("Atterrissez avant de scanner.");return;}if(mode!=="walk")onMode("walk");togglePanel("capture");}}><Camera/><span>{t("Scanner")}</span></button>
           <button type="button" aria-label={t("Propriété privée")} aria-expanded={quickPanel==="home"} onClick={()=>togglePanel("home")}><House/><span>{t("Privé")}</span></button>
           <i aria-hidden="true"/>
-          <button type="button" aria-label={t("Amis")} aria-expanded={quickPanel==="social"} onClick={()=>togglePanel("social")}><Users/><span>{t("Amis")}{roomPlayers.length?` (${roomPlayers.length})`:""}</span></button>
+          <button type="button" aria-label={t("Amis")} aria-expanded={quickPanel==="social"} onClick={()=>togglePanel("social")}><Users/><span>{t("Amis")}{socialToken?` (${roomPlayers.length+1})`:""}</span></button>
           <button type="button" aria-label={t("Radar")} aria-expanded={quickPanel==="radar"} onClick={()=>togglePanel("radar")}><Radar/><span>{t("Radar")}</span></button>
           <button type="button" aria-label={t("Radio")} aria-expanded={quickPanel==="radio"} onClick={()=>togglePanel("radio")}><Music2/><span>{t("Radio")}</span></button>
           <button type="button" aria-label={t("Destination")} aria-expanded={quickPanel==="destination"} onClick={()=>togglePanel("destination")}><Search/><span>{t("Lieu")}</span></button>
@@ -327,6 +331,7 @@ export default function Explorer() {
           <button type="button" aria-label={t("Mode cinéma")} aria-pressed={immersive} onClick={()=>{closePanels();setImmersive(v=>!v);}}><Eye/><span>{t("Vue")}</span></button>
         </nav>
         <div className="niko-mode-strip" data-testid="niko-mode-strip"><strong>{hud?.depthRoom?"Reconstruction réelle":hud?.photoRoom?"Décor photo":hud?.indoors?"Visite intérieure":hud?.worldScanVisible?"Monde + relevé privé":mode==="car"?"Conduite":mode==="fly"?"Survol":"Exploration à pied"}</strong><span>{hud?.depthRoom?"Surfaces mesurées · local":hud?.photoRoom?"Projection · local":hud?.indoors?"Intérieur privé ou simulé":mode==="car"?`${Math.round(hud?.speedKmh??0)} km/h`:mode==="fly"?`${Math.round(hud?.altitude??0)} m AGL`:hud?.worldScanVisible?(hud.worldScanGeoreferenced?"Recalage GPS/Wi-Fi · estimé":"Placement virtuel · non GPS"):"Monde 3D · carte"}</span></div>
+        {satellite&&hud&&<SatelliteMap key={satellite} lat={hud.lat} lon={hud.lon} heading={hud.heading} players={roomPlayers} room={!!socialToken} world={satellite==="world"} onClose={()=>setSatellite(null)}/>}
         {quickPanel&&<button type="button" className="niko-close-panel" aria-label={t("Fermer le panneau")} onClick={closePanels}><X/></button>}
         <button type="button" className="world-focus" data-testid="world-focus" aria-pressed={immersive}
           onClick={() => setImmersive(v => !v)}>{immersive ? "Afficher le HUD" : "Mode cinéma"}</button>
@@ -342,7 +347,7 @@ export default function Explorer() {
       {!splash && <RadarPanel hud={hud} players={roomPlayers} engine={engine}/>}
       {!splash && hud?.indoors && <div className="niko-interior-notice" data-testid="interior-notice">{hud.depthRoom?(hud.scanPhotoIncomplete?"Relevé partiel · placement bloqué":"Relevé de profondeur · données mesurées"):hud.photoRoom?"Projection photo locale · géométrie approximative":hud.privateHome?"Reconstruction privée · mesures déclarées":"Intérieur fictif · non relevé"} {!hud.privateHome&&<button type="button" onClick={()=>togglePanel("radar")}>{t("Scanner")}</button>}{hud.depthRoom&&!hud.scanPhotoIncomplete&&<button type="button" data-testid="place-world-scan" onClick={()=>{if(!engine.current?.placeMeasuredAroundPlayer())toast.error("Attendez le chargement du terrain et passez à pied.");}}>Placer autour de moi</button>}<button type="button" onClick={()=>engine.current?.leaveInterior()}>{t("Sortir")}</button></div>}
       {!splash&&!hud?.indoors&&hud?.worldScan&&<div className="niko-world-scan-control"><small>{hud.worldScanGeoreferenced?"Relevé privé · recalage estimé ±"+(hud.worldScanAccuracy??0).toFixed(1)+" m":"Relevé privé · placement virtuel, sans recalage GPS"}</small><button type="button" onClick={()=>engine.current?.eraseMeasuredScan()}>{t("Retirer")}</button></div>}
-      {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers} onSession={setSocialToken}/>}
+      {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers} onSession={setSocialToken} onWorldMap={()=>{closePanels();setSatellite("world");}}/>}
       {!splash && <HomePanel engine={engine} session={socialToken}/>}
       {!splash && <RealityDirect engine={engine} onPreview={closePanels}/>}
       {!splash && mode==="walk" && !hud?.indoors && !quickPanel && !immersive && <button type="button" className="world-walk-camera" data-testid="walk-view-toggle" aria-pressed={walkThird} onClick={()=>{const v=!walkThird;setWalkThird(v);engine.current?.setWalkView(v);}}>{walkThird?t("Vue subjective"):t("Vue personnage")}</button>}
@@ -445,6 +450,7 @@ export default function Explorer() {
                   <SearchBar onGo={onSearch} autoFocus />
                   <button type="button" className="mt-3 rounded-xl border border-white/30 bg-slate-950/80 px-4 py-3 text-white" onClick={()=>goTo(47.559508,-1.401836,"La Meilleraye-de-Bretagne")}>{t("Explorer la zone pilote")}</button>
                 </div>
+                <button type="button" className="mt-3 rounded-xl border border-white/30 px-4 py-2 text-white" onClick={()=>setHelp(true)}>Mode d’emploi</button>
                 <p className="mt-4 font-mono text-[11px] text-slate-500">
                   Saisissez une adresse, une ville ou un lieu partout dans le monde pour démarrer.
                 </p>
