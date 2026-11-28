@@ -336,3 +336,5 @@
 .niko-depth-scan:xr-overlay{position:fixed;inset:0;background:transparent!important;border:0;padding:16px;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;pointer-events:none;color:white}.niko-depth-scan:xr-overlay[data-scanning=true]>:not(.niko-finish-scan):not([role=status]){display:none}.niko-depth-scan:xr-overlay [role=status]{background:#10241ce0;padding:12px;border-radius:12px;color:#e5fff2;text-align:center}.niko-depth-scan:xr-overlay .niko-finish-scan{pointer-events:auto;background:#a6efc5;color:#103324;font-size:16px;min-height:54px;margin-bottom:max(16px,env(safe-area-inset-bottom))}
 
 .niko-depth-scan [data-testid=depth-status]{font-variant-numeric:tabular-nums;line-height:1.55}.niko-depth-scan:xr-overlay[data-scanning=true] [data-testid=depth-status]{font-size:14px;color:#dcffea;border:1px solid #6affb580}
+
+.niko-depth-scan label:has(input:checked){color:#d7f5e8}

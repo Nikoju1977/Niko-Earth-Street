@@ -281,6 +281,10 @@ export class Engine {
     void this.syncLiveWeather(start.lat, start.lon);
 
     this.bindInput();
+    const canvas=this.renderer.domElement;
+    const lost=(event:Event)=>{event.preventDefault();this.contextLost=true;this.resetInput();this.cb.onError("Mémoire graphique indisponible. Le rendu est suspendu en attendant sa restauration.");};
+    const restored=()=>{this.contextLost=false;this.renderFailed=false;this.quality=Math.max(this.quality,3);this.applyRenderBudget();this.clock.getDelta();};
+    canvas.addEventListener("webglcontextlost",lost);canvas.addEventListener("webglcontextrestored",restored);this.cleanup.push(()=>{canvas.removeEventListener("webglcontextlost",lost);canvas.removeEventListener("webglcontextrestored",restored);});
     this.loop();
   }
 
@@ -407,6 +411,10 @@ export class Engine {
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
   setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget(); }
+  private scanPaused=false;
+  private contextLost=false;
+  private renderFailed=false;
+  setScanPaused(paused:boolean){if(this.disposed)return;this.scanPaused=paused;this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.clock.getDelta();}
   private menuOpen=false;
   setMenuOpen(open:boolean){if(open===this.menuOpen)return;this.menuOpen=open;this.keys.clear();this.analog={x:0,y:0};this.drag=null;if(open&&document.pointerLockElement===this.renderer.domElement)document.exitPointerLock();}
   private resetInput(){this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
@@ -874,6 +882,10 @@ export class Engine {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, this.clock.getDelta());
+    if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden)return;
+    try{this.renderFrame(dt);}catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
+  };
+  private renderFrame(dt:number){
     if(this.interior){const k=this.keys,forward=THREE.MathUtils.clamp((k.has("KeyW")||k.has("ArrowUp")?1:0)-(k.has("KeyS")||k.has("ArrowDown")?1:0)+this.analog.y,-1,1),side=THREE.MathUtils.clamp((k.has("KeyD")||k.has("ArrowRight")?1:0)-(k.has("KeyA")||k.has("ArrowLeft")?1:0)+this.analog.x,-1,1);this.interior.update(dt,this.yaw,this.pitch,forward,side,k.has("ShiftLeft")||k.has("ShiftRight"),this.camera.aspect);this.renderer.render(this.interior.scene,this.interior.camera);this.publish(false);return;}
     this.step(dt);
     const p = this.camera.position;
