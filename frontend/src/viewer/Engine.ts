@@ -376,7 +376,7 @@ export class Engine {
 
   setPhotoTerrain(enabled:boolean) { this.tiles.setPhotoTerrain(enabled); this.publish(true); }
 
-  setAnalog(x:number,y:number){ this.analog=stick(x,y); }
+  setAnalog(x:number,y:number){ this.analog=this.menuOpen?{x:0,y:0}:stick(x,y); }
   setLookSensitivity(v:number){ if(Number.isFinite(v))this.lookSensitivity=THREE.MathUtils.clamp(v,.45,2); }
   setWalkSpeed(v:number){ if(Number.isFinite(v))this.walkSpeed=THREE.MathUtils.clamp(v,1,3.2); }
   setViewFov(v:number){ if(Number.isFinite(v)){this.viewFov=THREE.MathUtils.clamp(v,50,90);this.camera.fov=this.viewFov;this.camera.updateProjectionMatrix();} }
@@ -405,9 +405,12 @@ export class Engine {
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
   setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget(); }
+  private menuOpen=false;
+  setMenuOpen(open:boolean){if(open===this.menuOpen)return;this.menuOpen=open;this.keys.clear();this.analog={x:0,y:0};this.drag=null;if(open&&document.pointerLockElement===this.renderer.domElement)document.exitPointerLock();}
   private resetInput(){this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
 
   setVirtualKey(code: string, down: boolean) {
+    if(this.menuOpen&&down)return;
     if(down&&!this.keys.has(code)&&code==="KeyF"){this.keys.add(code);this.toggleCarFlight();return;}
     if(down&&!this.keys.has(code)&&code==="KeyJ"){this.keys.add(code);this.jumpCar();return;}
     if (down) this.keys.add(code);
@@ -673,7 +676,7 @@ export class Engine {
       return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "BUTTON" || t.isContentEditable);
     };
     const kd = (e: KeyboardEvent) => {
-      if (isTyping(e)) return;
+      if (this.menuOpen||isTyping(e)) return;
       if(e.code==="KeyF"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.toggleCarFlight();return;}
       if(e.code==="KeyJ"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.jumpCar();return;}
       if (e.code === "KeyV" && !e.repeat) {
@@ -692,10 +695,10 @@ export class Engine {
       this.pitch = THREE.MathUtils.clamp(this.pitch - THREE.MathUtils.clamp(dy,-240,240)*gain, -1.45, 1.45);
     };
     const mm = (e: MouseEvent) => {
-      if (document.pointerLockElement === el) look(e.movementX, e.movementY);
+      if (!this.menuOpen&&document.pointerLockElement === el) look(e.movementX, e.movementY);
     };
     const pd = (e: PointerEvent) => {
-      if(this.drag || (e.pointerType==="mouse" && e.button!==0) || document.pointerLockElement===el)return;
+      if(this.menuOpen||this.drag || (e.pointerType==="mouse" && e.button!==0) || document.pointerLockElement===el)return;
       this.drag = { id:e.pointerId,x: e.clientX, y: e.clientY, moved: 0,type:e.pointerType };
       try {
         el.setPointerCapture(e.pointerId);
