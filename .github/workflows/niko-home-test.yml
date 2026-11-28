@@ -1,0 +1,56 @@
+name: NIKO Private Home security gate
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/niko-home-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: niko
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: niko_connect
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U niko -d niko_connect"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '44efe79b94d955946cff6308d65dd63ed63e259a'
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: PostgreSQL access and revocation tests
+        working-directory: connect
+        env:
+          DATABASE_URL: postgresql://niko:local_ci_only@127.0.0.1:5432/niko_connect
+        run: |
+          pip install -r requirements.txt httpx
+          python tests.py -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Numeric regression tests
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts
+      - name: Compile
+        working-directory: frontend
+        env:
+          VITE_PUBLIC_BASE: /Niko-Earth-Street/
+          VITE_API_BASE: https://raus-photoreal-v6.vercel.app/api
+        run: npm run build
