@@ -1,5 +1,5 @@
 import {quadRoof} from './architecture.mjs';
-export function planTiles(origin,x,z,yaw,vx,vz,radius,baseWanted){const base=baseWanted(origin,x,z,yaw,radius),future=baseWanted(origin,x+vx*Math.min(6,120/Math.max(.1,Math.hypot(vx,vz))),z+vz*Math.min(6,120/Math.max(.1,Math.hypot(vx,vz))),yaw,radius),seen=new Set(base.map(t=>t.key));return base.map(t=>({...t,prefetch:false})).concat(future.filter(t=>!seen.has(t.key)).slice(0,8).map(t=>({...t,p:t.p+radius+2,prefetch:true})));}
+export function planTiles(origin,x,z,yaw,vx,vz,radius,baseWanted){const base=baseWanted(origin,x,z,yaw,radius),future=baseWanted(origin,x+vx*3,z+vz*3,yaw,radius),seen=new Set(base.map(t=>t.key));return base.map(t=>({...t,prefetch:false})).concat(future.filter(t=>!seen.has(t.key)).slice(0,8).map(t=>({...t,p:t.p+radius+2,prefetch:true})));}
 
 export function triangulate(poly){
  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
@@ -14,8 +14,8 @@ export function triangulate(poly){
 export function buildingMesh(poly,h,y,spec=null){
  const n=poly.length;if(n<3||n>250||!Number.isFinite(h)||h<=0||!Number.isFinite(y))return null;
  const roof=triangulate(poly);if(!roof)return null;
- const pitched=quadRoof(poly,spec,h),eave=y+h-(pitched?.rise||0),vertices=[],indices=[],depth=Number.isFinite(spec?.baseDepth)?Math.max(0,Math.min(12,spec.baseDepth)):0;
- for(let i=0;i<n;i++){const a=poly[i],b=poly[(i+1)%n],k=vertices.length/5,len=Math.hypot(b[0]-a[0],b[1]-a[1]);vertices.push(a[0],y-depth,a[1],0,-depth,b[0],y-depth,b[1],len,-depth,a[0],eave,a[1],0,eave-y,b[0],eave,b[1],len,eave-y);indices.push(k,k+1,k+2,k+2,k+1,k+3);}
+ const pitched=quadRoof(poly,spec,h),eave=y+h-(pitched?.rise||0),vertices=[],indices=[];
+ for(let i=0;i<n;i++){const a=poly[i],b=poly[(i+1)%n],k=vertices.length/5,len=Math.hypot(b[0]-a[0],b[1]-a[1]);vertices.push(a[0],y,a[1],0,0,b[0],y,b[1],len,0,a[0],eave,a[1],0,eave-y,b[0],eave,b[1],len,eave-y);indices.push(k,k+1,k+2,k+2,k+1,k+3);}
  if(!pitched){const off=vertices.length/5;for(const [x,z]of poly)vertices.push(x,y+h,z,-1,0);for(const i of roof)indices.push(off+i);}
  else{
   const {q,r0,r1}=pitched,top=y+h;
@@ -31,11 +31,3 @@ export function buildingMesh(poly,h,y,spec=null){
 export function roadWidth(tags={}){const w=Number.parseFloat(tags.width);if(Number.isFinite(w)&&w>=.5&&w<=30&&/^\d+(\.\d+)?\s*(m)?$/.test(String(tags.width)))return w;return ({motorway:12,trunk:9,primary:7,secondary:6,tertiary:5,residential:4.5,service:3,footway:1.5,path:1.2,cycleway:2,pedestrian:3})[tags.highway]??3;}
 
 export function roadMesh(p,width,heights){if(p.length<2||p.length>500||!Number.isFinite(width)||width<=0||heights.length!==p.length)return null;const vertices=[],indices=[];for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<.01)continue;const x=-dz/len*width/2,z=dx/len*width/2,k=vertices.length/5,ya=heights[i-1]+.12,yb=heights[i]+.12;vertices.push(a[0]+x,ya,a[1]+z,0,0,a[0]-x,ya,a[1]-z,1,0,b[0]+x,yb,b[1]+z,0,1,b[0]-x,yb,b[1]-z,1,1);indices.push(k,k+1,k+2,k+2,k+1,k+3);}return indices.length?{vertices:new Float32Array(vertices),indices:new Uint16Array(indices)}:null;}
-
-// Median footprint elevation resists individual corner artefacts; not a new measured DTM.
-export function buildingGround(poly,read){const points=poly.map(p=>read(...p)).filter(Number.isFinite).sort((a,b)=>a-b);if(!points.length)return null;return points[Math.floor(points.length/2)];}
-export function densifyRoad(poly,spacing=4,limit=500){if(poly.length<2||poly.length>limit)return poly;let total=0;for(let i=1;i<poly.length;i++)total+=Math.hypot(poly[i][0]-poly[i-1][0],poly[i][1]-poly[i-1][1]);const step=Math.max(spacing,total/Math.max(1,limit-poly.length)),out=[poly[0]];for(let i=1;i<poly.length;i++){const a=poly[i-1],b=poly[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/step));for(let j=1;j<=n;j++)out.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);}return out.length<=limit?out:poly;}
-
-export function terrainRoadMesh(p,width,heights){if(p.length<2||p.length!==heights.length)return null;const vertices=[],indices=[];let start=0;while(start<p.length){while(start<p.length&&!Number.isFinite(heights[start]))start++;let end=start;while(end<p.length&&Number.isFinite(heights[end]))end++;if(end-start>=2){const g=roadMesh(p.slice(start,end),width,heights.slice(start,end));if(g){const off=vertices.length/5;for(const v of g.vertices)vertices.push(v);for(const i of g.indices)indices.push(i+off);}}start=end+1;}return indices.length?{vertices:new Float32Array(vertices),indices:new Uint16Array(indices)}:null;}
-
-export function buildingFoundation(poly,read){const points=poly.map(p=>read(...p)).filter(Number.isFinite).sort((a,b)=>a-b);if(!points.length)return null;const y=points[Math.floor(points.length/2)];return {y,depth:Math.min(12,Math.max(0,y-points[0]+.15))};}

@@ -20,4 +20,4 @@ export async function villageInventory(fetcher=fetch){
  if(!promise)promise=(async()=>{const r=await fetcher(new URL('../data/meilleraye-buildings.json',import.meta.url),{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Cadastre HTTP '+r.status);return readVillage(await r.json());})().catch(e=>{promise=null;throw e;});
  return promise;
 }
-export function villageURL(page='index.html',lat=VILLAGE.lat,lon=VILLAGE.lon){return page+'?'+new URLSearchParams({lat:String(lat),lon:String(lon),village:'1',pilot:'1',game:'1',immersive:'1'});}
+export function villageURL(page='index.html',lat=VILLAGE.lat,lon=VILLAGE.lon){return page+'?'+new URLSearchParams({lat:String(lat),lon:String(lon),village:'1',view:'hybrid'});}

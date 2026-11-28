@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {planTiles,triangulate,buildingMesh,roadWidth,roadMesh,buildingGround,densifyRoad,terrainRoadMesh} from '../native/urban.mjs';import {frame,wanted} from '../geo.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {planTiles,triangulate,buildingMesh,roadWidth,roadMesh} from '../native/urban.mjs';import {frame,wanted} from '../geo.mjs';
 test('predictive prefetch is bounded and unique',()=>{const f=frame(0,0),base=wanted(f,0,0,0,2),p=planTiles(f,0,0,0,0,-45,2,wanted);assert.ok(p.length>base.length&&p.length<=base.length+8);assert.equal(new Set(p.map(x=>x.key)).size,p.length);assert.equal(p.filter(x=>!x.prefetch).length,base.length);});
 test('idle avoids extra requests',()=>{assert.equal(planTiles(frame(48,2),0,0,0,0,0,2,wanted).length,25);});
 const poly=[[0,0],[4,0],[4,4],[2,2],[0,4]];
@@ -7,6 +7,3 @@ test('reject degenerate roof',()=>assert.equal(triangulate([[0,0],[1,1],[2,2]]),
 test('walls and roof indices fit vertex count',()=>{const b=buildingMesh(poly,8,2);assert.equal(b.indices.length,39);assert.ok(Math.max(...b.indices)<b.vertices.length/5);assert.equal(b.vertices.at(-4),10);});
 test('road strip follows endpoint elevation',()=>{const r=roadMesh([[0,0],[10,0]],4,[1,2]);assert.equal(r.indices.length,6);assert.ok(Math.abs(r.vertices[1]-1.12)<1e-5);assert.ok(Math.abs(r.vertices[11]-2.12)<1e-5);assert.equal(r.vertices[2],2);});
 test('width tag and class fallback',()=>{assert.equal(roadWidth({width:'5 m',highway:'footway'}),5);assert.equal(roadWidth({width:'5 ft',highway:'footway'}),1.5);});
-
-test('terrain anchors use multiple footprint vertices',()=>assert.equal(buildingGround([[0,0],[1,0],[2,0],[3,0]],x=>[80,10,11,12][x]),12));test('road tessellation preserves endpoints and bounds',()=>{const p=densifyRoad([[0,0],[20,0],[20,8]]);assert.deepEqual(p[0],[0,0]);assert.deepEqual(p.at(-1),[20,8]);assert.ok(p.length>3&&p.length<=500);});
-test('roads omit unknown-height segments rather than dropping to zero',()=>{const p=[[0,0],[4,0],[8,0],[12,0],[16,0]];const g=terrainRoadMesh(p,4,[20,21,null,22,23]);assert.equal(g.indices.length,12);for(let i=1;i<g.vertices.length;i+=5)assert.ok(g.vertices[i]>20);assert.equal(terrainRoadMesh(p,4,[null,null,20,null,null]),null);});

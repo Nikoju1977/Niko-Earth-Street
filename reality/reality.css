@@ -6,5 +6,3 @@
 #current-position{font-variant-numeric:tabular-nums;color:#a7f6ce;font-size:11px;margin-top:5px}#stage>iframe,#stage>pnx-viewer,#stage>.cesium-host{animation:reality-in .25s ease-out}@keyframes reality-in{from{opacity:.35}to{opacity:1}}@media(prefers-reduced-motion:reduce){#stage>*{animation:none!important}}
 
 select{font:inherit;color:inherit;background:#20383e;border:1px solid #537078;border-radius:8px;padding:8px;max-width:100%}#gpu-info,#stream-info{font-size:11px;color:#b9d5cf}#controls details{margin-top:5px}
-
-#stage>.karta-photo{width:100%;height:100%;object-fit:contain;display:block;background:#071219}#karta-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}

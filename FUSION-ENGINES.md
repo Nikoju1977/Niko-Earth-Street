@@ -1,6 +1,0 @@
-# RAUS Fusion — navigation and streaming
-Reference audit:
-- World Explorer https://github.com/axieyangb/world-explorer (MIT, commit c224d1f05ffc6b5a32343c2ecace2f6d5db36e7d). Its atlas pipeline describes AI-generated orthographic facades; not location-specific photographic evidence. 
-- EarthDrive https://github.com/vaibhav-rau/earth-drive (MIT): georeferenced vehicle, chase view, Google/Cesium token required in its setup.
-- GeoRacr https://github.com/prmarshall/georacr (no license identified): architecture reference only, no code copied.
-This patch implements original RAUS code: predictive tile streaming up to 6 seconds/120 m; swept circle and three-circle vehicle footprint; photo-mesh driving acceleration, steering, braking and optional follow camera. No upstream code or imagery copied. The photo world uses existing open datasets; it is not full per-triangle collision physics, which remains a separate integration. No change to source licensing or global photogrammetry coverage. Physical device rendering remains unverified.

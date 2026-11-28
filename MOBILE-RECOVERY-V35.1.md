@@ -1,2 +1,0 @@
-# V35.1 mobile recovery
-Boot errors and frame exceptions visible; recovery link retains current coordinates and forces WebGL eco. Lite mode disables photo-wall and lidar requests to isolate graphics/network problems. Mobile pixel budget reduced; image decode fallback for browsers lacking createImageBitmap; local cadastre fallback when OSM unavailable near La Meilleraye. Mobile landscape layout and touch-based GPS movement tests. Real satellite imagery still depends on external servers. No claim of physical phone validation.

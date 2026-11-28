@@ -1,2 +1,0 @@
-# RAUS World V36.2
-Default home and explicit immersive mode use a simplified interface. Search, GPS, local village shortcut, walk/drive/fly, joystick and camera controls. Settings reveal legacy diagnostics and external photo viewers. World status distinguishes loaded aerial photo, geometry count and actual projected facade count. No automatic external viewer opening. The prior 3D renderer and license restrictions are unchanged. Physical device and photoreal coverage not guaranteed.
