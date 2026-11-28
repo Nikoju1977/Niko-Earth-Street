@@ -15,7 +15,8 @@ export function restrictHumanDepth(values:number[],columns:number,rows:number,ma
 type PoseResult={landmarks?:unknown[][];segmentationMasks?:{width:number;height:number;getAsFloat32Array():Float32Array}[]};
 type PoseModel={detect(image:HTMLCanvasElement,callback:(r:PoseResult)=>void):void;close():void};
 export class HumanSegmenter{
- private constructor(private model:PoseModel){}
+ private model:PoseModel;
+ private constructor(model:PoseModel){this.model=model;}
  static async load(){
   const cdn="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
   const {FilesetResolver,PoseLandmarker}=await import(/* @vite-ignore */ cdn+"/+esm");
