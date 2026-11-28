@@ -1,3 +1,4 @@
+import { readBridge,metrologyUrl } from "@/viewer/realityBridge";
 import { API_BASE } from "@/lib/api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GraphicsMode } from "@/viewer/motion";
@@ -33,6 +34,7 @@ import { fetchWorldRoute } from "@/viewer/worldRoute";
 
 export default function Explorer() {
   const {t}=useLanguage();
+  const [bridgeTarget,setBridgeTarget]=useState(()=>readBridge(window.location.hash));
   const mount = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const [origin, setOrigin] = useState<{ lat: number; lon: number; label: string } | null>(null);
@@ -322,6 +324,7 @@ export default function Explorer() {
           <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?t("Sortir"):t("Intérieur")}</span></button>
           <button type="button" aria-label="Mode satellite" aria-pressed={!!satellite} onClick={()=>{closePanels();setStreetPhotos(false);if(document.pointerLockElement)document.exitPointerLock();setSatellite(v=>v?null:"local");}}><Satellite/><span>Satellite</span></button>
           <button type="button" aria-label="Photos de rue Panoramax" aria-pressed={streetPhotos} onClick={()=>{closePanels();setSatellite(null);if(document.pointerLockElement)document.exitPointerLock();setStreetPhotos(v=>!v);}}><Camera/><span>Rue réelle</span></button>
+          <button type="button" aria-label="Métrologie NIKO" disabled={!hud||hud.indoors} onClick={()=>{if(!hud||hud.indoors)return;const url=metrologyUrl(hud.lat,hud.lon);if(url)window.open(url,"_blank","noopener,noreferrer");}}><Crosshair/><span>Métrologie</span></button>
           <button type="button" aria-label="Mode d’emploi" onClick={()=>{closePanels();setSatellite(null);setStreetPhotos(false);setHelp(true);}}><BookOpen/><span>Aide</span></button>
           <button type="button" aria-label={t("Scanner le décor réel")} aria-expanded={quickPanel==="capture"} onClick={()=>{if(hud?.carFlight){toast.error("Atterrissez avant de scanner.");return;}if(mode!=="walk")onMode("walk");togglePanel("capture");}}><Camera/><span>{t("Scanner")}</span></button>
           <button type="button" aria-label={t("Propriété privée")} aria-expanded={quickPanel==="home"} onClick={()=>togglePanel("home")}><House/><span>{t("Privé")}</span></button>
@@ -452,6 +455,7 @@ export default function Explorer() {
                 </p>
                 <div className="mt-8 text-left">
                   <SearchBar onGo={onSearch} autoFocus />
+                  {bridgeTarget&&<section data-testid="niko-reality-bridge" className="mt-3 rounded-xl border border-emerald-500/60 bg-slate-950/90 p-3 text-white text-sm"><strong>Cible NIKO Reality · estimation cartographique</strong><p>{bridgeTarget.lat.toFixed(6)}, {bridgeTarget.lon.toFixed(6)}</p><p>Altitude DEM : {bridgeTarget.altitude===null?"inconnue":bridgeTarget.altitude.toFixed(1)+" m"} · Hauteur : {bridgeTarget.height===null?"inconnue":bridgeTarget.height.toFixed(1)+" m"}</p><p>Emprise : {bridgeTarget.area===null?"inconnue":bridgeTarget.area.toFixed(1)+" m²"} · données transmises non vérifiées, aucun maillage importé.</p><button type="button" className="mt-2 rounded-lg border px-3 py-2" onClick={()=>{const target=bridgeTarget;setBridgeTarget(null);history.replaceState(null,"",location.pathname+location.search);goTo(target.lat,target.lon,"Cible NIKO Reality");}}>Explorer la cible NIKO</button><button type="button" className="ml-2 mt-2 rounded-lg border px-3 py-2" onClick={()=>{setBridgeTarget(null);history.replaceState(null,"",location.pathname+location.search);}}>Ignorer</button></section>}
                   <button type="button" className="mt-3 rounded-xl border border-white/30 bg-slate-950/80 px-4 py-3 text-white" onClick={()=>goTo(47.559508,-1.401836,"La Meilleraye-de-Bretagne")}>{t("Explorer la zone pilote")}</button>
                 </div>
                 <button type="button" className="mt-3 rounded-xl border border-white/30 px-4 py-2 text-white" onClick={()=>setHelp(true)}>Mode d’emploi</button>

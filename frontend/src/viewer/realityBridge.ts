@@ -1,0 +1,6 @@
+// NIKO Reality Bridge v1: explicit, read-only cartographic handoff. No private scan data.
+export type BridgeTarget={lat:number;lon:number;area:number|null;height:number|null;altitude:number|null};
+export const METROLOGY_ORIGIN="https://niko-reality-engine.vercel.app/";
+function finite(v:string|null,min:number,max:number):number|null{if(v===null||!/^[-+]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(v)||v.length>24)return null;const n=Number(v);return Number.isFinite(n)&&n>=min&&n<=max?n:null;}
+export function readBridge(hash:string):BridgeTarget|null{if(hash.length>400)return null;const p=new URLSearchParams(hash.replace(/^#/,""));if(p.get("niko")!=="1"||p.getAll("lat").length!==1||p.getAll("lon").length!==1)return null;const lat=finite(p.get("lat"),-85,85),lon=finite(p.get("lon"),-180,180);if(lat===null||lon===null)return null;return {lat,lon,area:finite(p.get("area"),0,1e8),height:finite(p.get("height"),0,10000),altitude:finite(p.get("alt"),-12000,12000)};}
+export function metrologyUrl(lat:number,lon:number):string|null{if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)return null;const url=new URL(METROLOGY_ORIGIN);url.hash=new URLSearchParams({niko:"1",lat:lat.toFixed(6),lon:lon.toFixed(6)}).toString();return url.href;}
