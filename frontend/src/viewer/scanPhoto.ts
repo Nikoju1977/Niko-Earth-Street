@@ -6,13 +6,20 @@ export function projectMeasured(p:Point,f:Pick<PhotoFrame,"view"|"projection"|"d
  const m=f.view,q=f.projection;
  const x=m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],y=m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13],z=m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14];
  const d=-z;if(!Number.isFinite(d)||d<.25||d>8)return null;
- const uu=(q[0]*x/d-q[8]+1)/2,vv=(1-q[5]*y/d+q[9])/2;
+ const uu=(1+(q[0]*x+q[4]*y+q[8]*z+q[12])/d)/2,vv=(1-(q[1]*x+q[5]*y+q[9]*z+q[13])/d)/2;
  if(!Number.isFinite(uu)||!Number.isFinite(vv)||uu<0||vv<0||uu>1||vv>1)return null;
  const u=uu,v=vv;
  const mask=(f as PhotoFrame).alphaMask;if(mask){const mx=Math.min(mask.width-1,Math.floor(u*mask.width)),my=Math.min(mask.height-1,Math.floor(v*mask.height));if(!mask.valid[my*mask.width+mx])return null;}
  const i=Math.min(f.columns-1,Math.floor(u*f.columns)),j=Math.min(f.rows-1,Math.floor(v*f.rows));
- const observed=f.depth[j*f.columns+i];
- if(!Number.isFinite(observed)||Math.abs(observed-d)>Math.max(.05,d*.035))return null;
+ const observed=f.depth[j*f.columns+i],tolerance=Math.max(.035,d*.025);
+ if(!Number.isFinite(observed)||Math.abs(observed-d)>tolerance)return null;
+ // Sub-pixel interpolation only within one consistent depth layer. Never blend across an occlusion.
+ const px=u*f.columns-.5,py=v*f.rows-.5,x0=Math.max(0,Math.min(f.columns-1,Math.floor(px))),y0=Math.max(0,Math.min(f.rows-1,Math.floor(py))),x1=Math.min(f.columns-1,x0+1),y1=Math.min(f.rows-1,y0+1),tx=Math.max(0,Math.min(1,px-x0)),ty=Math.max(0,Math.min(1,py-y0));
+ const taps=[f.depth[y0*f.columns+x0],f.depth[y0*f.columns+x1],f.depth[y1*f.columns+x0],f.depth[y1*f.columns+x1]],weights=[(1-tx)*(1-ty),tx*(1-ty),(1-tx)*ty,tx*ty];
+ // A closer measured layer can occlude the triangle even if the nearest pixel matches.
+ if(taps.some((z,i)=>weights[i]>.15&&Number.isFinite(z)&&z<d-Math.max(.06,d*.035)))return null;
+ const usable=taps.every(z=>Number.isFinite(z)&&Math.abs(z-observed)<=Math.max(.06,d*.035));
+ if(usable&&Math.abs(taps.reduce((sum,z,i)=>sum+z*weights[i],0)-d)>tolerance)return null;
  return [u,1-v,d];
 }
 /** Estimate RGB coverage from sampled real 3D points, without guessing missing colours. */
@@ -72,8 +79,11 @@ export function facePhotoProjection(a:Point,b:Point,c:Point,frame:PhotoFrame,pro
  if(facing<.35||area*frame.image.width*frame.image.height<.15||ps.some(q=>!q||q[0]<.001||q[0]>.999||q[1]<.001||q[1]>.999))return null;
  const midpoint=(x:Point,y:Point):Point=>[(x[0]+y[0])/2,(x[1]+y[1])/2,(x[2]+y[2])/2];
  const center:Point=[(a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3,(a[2]+b[2]+c[2])/3];
- if(![center,midpoint(a,b),midpoint(b,c),midpoint(c,a)].every(p=>projectMeasured(p,frame)!==null))return null;
- return {area,facing,score:area*frame.image.width*frame.image.height*frame.score*facing*facing};
+ const probes=[center,midpoint(a,b),midpoint(b,c),midpoint(c,a)],expected=[[ (u[0]+v[0]+w[0])/3,(u[1]+v[1]+w[1])/3],[(u[0]+v[0])/2,(u[1]+v[1])/2],[(v[0]+w[0])/2,(v[1]+w[1])/2],[(w[0]+u[0])/2,(w[1]+u[1])/2]];
+ let distortion=0;for(let i=0;i<probes.length;i++){const projected=projectMeasured(probes[i],frame);if(!projected)return null;distortion=Math.max(distortion,Math.hypot((projected[0]-expected[i][0])*frame.image.width,(projected[1]-expected[i][1])*frame.image.height));}
+ // UV interpolation assumes locally near-affine projection; reject triangles that stretch many source pixels.
+ if(distortion>2.5)return null;
+ return {area,facing,score:area*frame.image.width*frame.image.height*frame.score*facing*facing/(1+distortion*.5)};
 }
 /** Bounded live triangle audit. Never infer completeness from a point-only percentage. */
 export function liveFaceCoverage(positions:Float32Array,indices:Uint16Array,frames:PhotoFrame[],limit=1500){
