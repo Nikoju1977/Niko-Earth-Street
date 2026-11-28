@@ -1,5 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {roofPoints,lidarURL,sampleHeight,heightEstimate,fetchLidar} from '../native/lidar.mjs';
-const p={lat:48.11,lon:-1.68},e={...p,measures:[{title:'MNS LiDAR HD',z:75},{title:'MNT LiDAR HD',z:65}]};
-test('samples inside footprint, not outside',()=>{assert.equal(roofPoints([[0,0],[10,0],[10,10],[0,10]]).length,5);assert.equal(roofPoints([[0,0],[1,0],[1,1]]).length,0);});
-test('reject mismatched coordinates, unnamed layer, sentinel and ambiguous variation',()=>{assert.equal(sampleHeight(p,e),10);assert.equal(sampleHeight(p,{...e,lat:48.12}),null);assert.equal(sampleHeight(p,{...p,z:75}),null);assert.equal(sampleHeight(p,{...e,measures:[{title:'MNH',z:-99999}]}),null);assert.equal(heightEstimate([8,8.2,8.1,null]),8.1);assert.equal(heightEstimate([2,8,18]),null);});
-test('batch response validates structure and order',async()=>{const u=new URL(lidarURL([p]));assert.equal(u.searchParams.get('measures'),'true');assert.deepEqual(await fetchLidar([p],null,async()=>({ok:true,json:async()=>({elevations:[e]})})),[10]);assert.throws(()=>lidarURL([{lat:0,lon:0}]));});

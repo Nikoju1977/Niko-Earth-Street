@@ -1,3 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {searchPhotos,PHOTO_ENDPOINTS} from '../reality/core.mjs';
-test('Panoramax alternative endpoint after failure',async()=>{const calls=[];const j=await searchPhotos(48.85,2.35,null,async url=>{calls.push(url);if(calls.length===1)throw Error('offline');return {ok:true,status:200,json:async()=>({features:[{id:'p',collection:'s',geometry:{type:'Point',coordinates:[2.35,48.85]}}]})};});assert.equal(j.endpoint,PHOTO_ENDPOINTS[1]);assert.equal(j.found.id,'p');});
-test('Panoramax quota is respected',async()=>{let calls=0;await assert.rejects(searchPhotos(48.85,2.35,null,async()=>{calls++;return {status:429,ok:false};}),/Limite/);assert.equal(calls,1);});

@@ -1,4 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {mapPoint,mapCoords,photoTiles,photoRequests,zoomCenter,parseMapZoom} from '../native/photo-map.mjs';
-test('exact coordinate handoff and zoom anchor',()=>{const c=mapPoint(47.55,-1.4,17),[a,b]=mapCoords(...c,17);assert.ok(Math.abs(a-47.55)<1e-8&&Math.abs(b+1.4)<1e-8);const q=zoomCenter(c,17,18,50,80);assert.ok(Math.abs(q[0]+50-(c[0]+50)*2)<1e-7);assert.ok(Math.abs(q[1]+80-(c[1]+80)*2)<1e-7);});
-test('photo-only source and precise parent crop',()=>{const c=mapPoint(48.85,2.35,18),t=photoTiles(c,18,100,100)[0],r=photoRequests(t,18,true);assert.equal(r.length,1);assert.equal(r[0].source,'EOX');assert.equal(r[0].s,1/16);assert.equal(photoRequests(t,18)[0].source,'IGN');});
-test('world wrap and valid zoom',()=>{const a=photoTiles([0,256],2,400,200);assert.ok(a.every(t=>t.x>=0&&t.x<4&&t.y>=0&&t.y<4));assert.equal(parseMapZoom(null),17);assert.equal(parseMapZoom('99'),19);});

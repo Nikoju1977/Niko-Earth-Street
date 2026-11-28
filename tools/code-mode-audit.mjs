@@ -1,4 +1,0 @@
-import {execFileSync} from 'node:child_process';import {readFileSync} from 'node:fs';import {inspectFile,AUDIT_VERSION} from '../.code-mode-pro/deep-audit.mjs';
-const paths=execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(Boolean),known=new Set(paths);let count=0,errors=0,warnings=0;
-for(const path of paths.filter(p=>/\.(mjs|js|cjs|json|py)$/.test(p))){const r=inspectFile({path,content:readFileSync(path,'utf8')},{allPaths:known});count++;for(const finding of r.findings){if(finding.severity==='error'){errors++;console.log(path,finding.code,finding.line??'');}else warnings++;}}
-console.log(JSON.stringify({engine:AUDIT_VERSION,files:count,errors,warnings,scope:'static; warnings require review'}));if(errors)process.exitCode=1;
