@@ -7,6 +7,10 @@ on:
       - 'frontend/src/**'
       - 'photoreal/test-native-scan.mts'
       - 'photoreal/test-avatar.mts'
+      - 'photoreal/test-scan-continuity.mts'
+      - 'photoreal/test-depth-surface.mts'
+      - 'photoreal/test-live-depth.mts'
+      - 'photoreal/test-dense-acquisition.mts'
       - 'photoreal/fetch_pbr.py'
       - 'photoreal/fetch_avatar.py'
       - '.github/workflows/reality-engine-native.yml'
@@ -29,7 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --experimental-strip-types --test photoreal/test-native-scan.mts photoreal/test-avatar.mts
+      - run: node --experimental-strip-types --test photoreal/test-native-scan.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-depth-surface.mts photoreal/test-live-depth.mts photoreal/test-dense-acquisition.mts
       - name: Fetch verified CC0 photographic textures
         run: python3 photoreal/fetch_pbr.py
       - name: Fetch CC0 animated reference model
