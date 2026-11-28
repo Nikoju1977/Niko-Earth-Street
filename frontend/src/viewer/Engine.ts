@@ -124,6 +124,7 @@ export class Engine {
   private traffic:Traffic;
   private remotes:RemoteAvatars;
   private interior:Interior|null=null;
+  inspectRadioPosition(point:[number,number,number],uncertainty:number){const mesh=this.lastMeasured?.mesh;if(!mesh||!point.every(Number.isFinite)||!Number.isFinite(uncertainty)||uncertainty<0)return null;const p=new THREE.Vector3(...point),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),closest=new THREE.Vector3(),tri=new THREE.Triangle(a,b,c);let distance=Infinity;for(const f of mesh.faces){a.fromArray(mesh.vertices[f[0]]);b.fromArray(mesh.vertices[f[1]]);c.fromArray(mesh.vertices[f[2]]);tri.closestPointToPoint(p,closest);distance=Math.min(distance,p.distanceTo(closest));}return Number.isFinite(distance)?{distance,ambiguous:distance<=uncertainty}:null;}
   setRfOverlay(samples:import("./rfFusion").RfSample[]){return this.privateHome&&!!this.interior?.setRfOverlay(samples);}
   clearRfOverlay(){this.interior?.clearRfOverlay();}
   private privateHome=false;
