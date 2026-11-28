@@ -4,6 +4,7 @@ import { stick, damping, renderBudget, type GraphicsMode } from "./motion";
 import { driveCar, initialDrive } from "./car";
 import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
+import { Walker } from "./Walker";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
@@ -125,6 +126,12 @@ export class Engine {
   private vel = new THREE.Vector3();
   private mode: Mode = "walk";
   private muscleCar=new MuscleCar();
+  private walker=new Walker();
+  private walkThirdPerson=true;
+  private walkCameraReady=false;
+  private walkCamera=new THREE.PerspectiveCamera(65,1,.1,14000);
+  private walkDesired=new THREE.Vector3();
+  private walkTarget=new THREE.Vector3();
   private chaseCamera=new THREE.PerspectiveCamera(65,1,.2,14000);
   private chaseReady=false;
   private chaseView=true;
@@ -176,7 +183,8 @@ export class Engine {
     this.camera.rotation.order = "YXZ";
     this.camera.position.set(0, EYE, 0);
     this.chaseCamera.aspect=this.camera.aspect;this.chaseCamera.updateProjectionMatrix();
-    this.scene.add(this.muscleCar.group);
+    this.walkCamera.aspect=this.camera.aspect;this.walkCamera.updateProjectionMatrix();
+    this.scene.add(this.muscleCar.group,this.walker.group);
 
     this.mats = createMaterials(this.renderer.capabilities.getMaxAnisotropy());
 
@@ -256,6 +264,7 @@ export class Engine {
     this.survey.dispose();
     this.tiles.dispose();
     this.muscleCar.dispose();
+    this.walker.dispose();
     this.mats.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -340,6 +349,7 @@ export class Engine {
     for(const [a,b] of [[2.4,0],[-2.4,0],[0,2.4],[0,-2.4]]){const h=this.tiles.heightAt(x+a,z+b);if(h===null||Math.abs(h-center)>.65)return false;}
     return true;
   }
+  setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;}
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
   setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget(); }
@@ -393,6 +403,7 @@ export class Engine {
     if (mode === this.mode) return;
     if(this.flight){this.cb.onError("Atterrissez avant de changer de mode.");return;}
     this.mode = mode;
+    this.walkCameraReady=false;
     this.chaseReady=false;
     this.resetInput();
     const p = this.camera.position;
@@ -532,6 +543,7 @@ export class Engine {
     if (this.busy) return;
     this.busy = true;
     this.flight=null;
+    this.walkCameraReady=false;
     this.chaseReady=false;
     this.resetInput();
     const p = this.camera.position;
@@ -660,6 +672,7 @@ export class Engine {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.chaseCamera.aspect=w/h;this.chaseCamera.updateProjectionMatrix();
+      this.walkCamera.aspect=w/h;this.walkCamera.updateProjectionMatrix();
     };
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
@@ -881,6 +894,8 @@ export class Engine {
     this.publish(false);
     // Render vehicle independently from the collision/player camera.
     const driving=this.mode==="car"&&!this.busy;
+    const walking=this.mode==="walk"&&!this.busy&&this.walkThirdPerson;
+    this.walker.group.visible=walking;
     this.muscleCar.group.visible=driving;
     if(driving){
       const carY=this.flight?.y??this.ground;
@@ -899,7 +914,24 @@ export class Engine {
       }else{
         this.renderer.render(this.scene,this.camera);
       }
-    }else{this.chaseReady=false;this.renderer.render(this.scene,this.camera);}
+    }else if(walking){
+      this.chaseReady=false;
+      this.walker.update(p.x,this.ground,p.z,this.yaw,this.vel.x,this.vel.z,dt);
+      const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw);
+      // Pull camera inward when a building or tree intersects the view corridor.
+      let distance=3.6;
+      for(let d=.55;d<=3.6;d+=.22){if(this.blocked(p.x+sy*d,p.z+cy*d)){distance=Math.max(.35,d-.28);break;}}
+      const y=this.ground+2.25+Math.sin(-this.pitch)*Math.min(distance,2);
+      this.walkDesired.set(p.x+sy*distance,y,p.z+cy*distance);
+      const floor=this.tiles.heightAt(this.walkDesired.x,this.walkDesired.z);
+      if(floor!==null)this.walkDesired.y=Math.max(this.walkDesired.y,floor+.45);
+      if(!this.walkCameraReady||this.walkCamera.position.distanceTo(this.walkDesired)>12||distance<1.6){this.walkCamera.position.copy(this.walkDesired);this.walkCameraReady=true;}
+      else this.walkCamera.position.lerp(this.walkDesired,damping(dt,12));
+      this.walkTarget.set(p.x-sy*.6,this.ground+1.35+Math.sin(this.pitch)*1.6,p.z-cy*.6);
+      this.walkCamera.lookAt(this.walkTarget);
+      this.walker.group.visible=distance>.75;
+      this.renderer.render(this.scene,this.walkCamera);
+    }else{this.chaseReady=false;this.walkCameraReady=false;this.renderer.render(this.scene,this.camera);}
   };
 
   /** Keep motion fluid on any device: trade resolution and shadows for frame rate. */

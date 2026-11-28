@@ -272,3 +272,5 @@
 .raus-world .world-radio[data-immersive=true]{top:max(12px,env(safe-area-inset-top))}
 @media(max-height:480px){.raus-world .world-radio{top:calc(118px + env(safe-area-inset-top));width:min(285px,42vw)}.world-radio-panel{max-height:42dvh}}
 @media(pointer:coarse){.world-radio-panel button,.world-radio-panel a{min-height:44px}}
+
+.raus-world .world-walk-camera{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:126px;z-index:24;min-height:44px;padding:8px 13px;border:1px solid #fff4;border-radius:8px;color:#f7f3eb;background:#0c1218e8;pointer-events:auto;font-size:12px}@media(max-height:480px){.raus-world .world-walk-camera{bottom:68px}}

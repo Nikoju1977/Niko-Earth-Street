@@ -4,6 +4,7 @@ const ROWS: [string, string][] = [
   ["Z Q S D  /  W A S D  /  flèches", "Avancer, gauche, reculer, droite"],
   ["Souris (clic dans la vue)", "Regarder autour — Échap pour libérer"],
   ["Glisser", "Regarder sans verrouiller la souris"],
+  ["Vue personnage / subjective", "Changer de caméra à pied"],
   ["Maj", "Courir / accélérer le vol"],
   ["V", "À pied → voiture → survol"],
   ["Voiture : W/Z ou ↑, S ou ↓", "Accélérer / marche arrière"],
