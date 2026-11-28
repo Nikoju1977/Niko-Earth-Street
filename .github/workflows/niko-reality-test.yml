@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'e8a77636f95ee70410fccc1b424f3825b83d2fa5'
+          ref: 'b825a34257cd15eafdec319c347a445dbd3e91db'
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -32,7 +32,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Validate local mesh geometry
-        run: node --experimental-strip-types --test photoreal/test-local-mesh.mts
+        run: node --experimental-strip-types --test photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts
       - name: Compile
         working-directory: frontend
         env:
