@@ -11,6 +11,7 @@ import { Traffic } from "./Traffic";
 import { RemoteAvatars } from "./RemoteAvatars";
 import { Interior } from "./Interior";
 import {validHome,type HomeModel} from "./homeModel";
+import {validLocalMesh,type LocalMesh} from "./localMesh";
 import type { RemotePlayer } from "./connect";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
@@ -347,7 +348,7 @@ export class Engine {
     if(!near){this.cb.onError("Approchez-vous à moins de 12 m d’un bâtiment chargé.");return false;}
     this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior();this.publish(true);return true;
   }
-  openPrivateHome(model:HomeModel){if(!validHome(model)||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model);this.privateHome=true;this.publish(true);return true;}
+  openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
   leaveInterior(){if(!this.interior)return;this.privateHome=false;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.publish(true);}
   scanInterior(){return this.privateHome?null:this.interior?.scan()??null;}
   setRemotePlayers(players:RemotePlayer[]){this.remotes.set(players);}
