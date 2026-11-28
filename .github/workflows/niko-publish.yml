@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '881529488d10688ae1353f6f7f823497e266d956'
+          ref: '0efa611ce01c9bc1d48fb2ad750079c599147bbd'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -338,6 +338,16 @@ jobs:
               await xrPage.evaluate(()=>window.__france3d.setGraphicsMode('smooth'));
               await xrPage.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
               const scanner=xrPage.getByTestId('niko-reality-direct');
+              await scanner.getByRole('button',{name:'Afficher / exporter le diagnostic acquisition · rendu · carte',exact:true}).click();
+              const reportField=scanner.getByRole('textbox',{name:'Rapport de diagnostic JSON'});
+              const report=JSON.parse(await reportField.inputValue());
+              assert.equal(report.schema,'niko-device-check-v2');
+              assert.equal(report.acquisition.stage,'idle');
+              assert(!('lat' in report)&&!('lon' in report));
+              const [diagnosticDownload]=await Promise.all([xrPage.waitForEvent('download'),scanner.getByRole('button',{name:'Télécharger le diagnostic JSON',exact:true}).click()]);
+              assert.equal(diagnosticDownload.suggestedFilename(),'niko-diagnostic.json');
+              assert.equal(await diagnosticDownload.failure(),null);
+              console.log('Scanner diagnostic visible as JSON without downloading; optional download verified');
               await scanner.getByText('J’autorise la session AR de profondeur.',{exact:false}).click();
               await scanner.getByText('Mode photoréaliste : exiger les vraies images RGB synchronisées',{exact:false}).click();
               await scanner.getByRole('button',{name:'Ouvrir la caméra AR · scanner en direct',exact:true}).click();
@@ -483,7 +493,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=881529488d10688ae1353f6f7f823497e266d956")" = '881529488d10688ae1353f6f7f823497e266d956'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=0efa611ce01c9bc1d48fb2ad750079c599147bbd")" = '0efa611ce01c9bc1d48fb2ad750079c599147bbd'; then exit 0; fi
             sleep 3
           done
           exit 1
