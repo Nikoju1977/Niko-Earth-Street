@@ -73,5 +73,24 @@ try{
  });
  if(webgpu.skipped)console.log('SKIP WebGPU pixel: '+webgpu.skipped);else{assert.equal(webgpu.error,null);assert.equal(webgpu.drawn,1);assert.ok(webgpu.pixel[0]>webgpu.pixel[1]+50,JSON.stringify(webgpu));console.log('PASS WebGPU pixel '+JSON.stringify(webgpu));}
  await page.goto(base+'/native.html?lat=48.85&lon=2.35&gpu=webgpu');await page.waitForFunction(()=>document.querySelector('#telemetry').textContent.includes('FPS'),null,{timeout:25000});assert.match(await page.locator('#backend').textContent(),/WebGPU|WebGL 2/);assert.deepEqual(errors,[]);
+ // Explorer regression: deterministic geocoder response, no external traffic.
+ await page.route('https://nominatim.openstreetmap.org/search?**',route=>route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify([{lat:'47.55',lon:'-1.40',display_name:'Lieu de test'},{lat:'999',lon:'0',display_name:'Invalide'}])}));
+ await page.goto(base+'/index.html');
+ await page.waitForFunction(()=>document.querySelector('#telemetry').textContent.includes('FPS'));
+ assert.equal(await page.locator('[data-mode=walk]').evaluate(e=>e.classList.contains('active')),true);
+ await page.locator('#q').fill('Lieu de test');
+ await page.locator('#search button').click();
+ await page.locator('#results button').first().waitFor();
+ assert.equal(await page.locator('#results button').count(),1);
+ await page.locator('#results button').click();
+ await page.waitForFunction(()=>document.querySelector('#telemetry').textContent.startsWith('47.55000, -1.40000'));
+ assert.equal(await page.locator('.search').evaluate(e=>e.open),false);
+ await page.locator('[data-mode=walk]').click();
+ await page.keyboard.down('w');
+ await page.waitForTimeout(1400);
+ await page.keyboard.up('w');
+ await page.waitForFunction(()=>!document.querySelector('#telemetry').textContent.startsWith('47.55000, -1.40000'));
+ assert.deepEqual(errors,[]);
+ console.log('PASS Explorer lookup, coordinate validation, mobile panel and keyboard navigation');
  console.log('PASS mobile controls, WebGL pixel, Google link, automatic fallback');
 }finally{await browser.close();}
