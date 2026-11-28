@@ -111,7 +111,7 @@ export default function Explorer() {
               window.setTimeout(() => setTravel((t) => (t && t.phase === phase ? null : t)), 30000);
             }
           },
-          onError: (m) => toast.error(m),
+          onError: (m) => toast.error(m,{id:"niko-engine-"+m,duration:4500}),
           onLockChange: setLocked,
         },
         { lat: origin.lat, lon: origin.lon },
