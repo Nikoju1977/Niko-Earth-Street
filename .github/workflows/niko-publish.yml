@@ -1,4 +1,4 @@
-name: Publish NIKO Mode Centre
+name: Publish NIKO Reality Live
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '83653e85228589e037384583387d1145bafd2dc1'
+          ref: 'c9805175b8d0c0edc731919dc7dd76d94f401918'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -217,6 +217,35 @@ jobs:
             await page.getByRole('button',{name:'À pied',exact:true}).click();
             await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
             console.log('Mode switching, mobile scanner layout, menu input lock and measured-only surface preview verified');
+            // Test real WebGL overlay with a synthetic geometry fixture, independent of hardware XR.
+            const {readFileSync}=await import('node:fs');
+            const {createRequire}=await import('node:module');
+            const require=createRequire(process.env.GITHUB_WORKSPACE+'/frontend/package.json');
+            const ts=require('typescript');
+            const moduleText=ts.transpileModule(readFileSync(process.env.GITHUB_WORKSPACE+'/frontend/src/viewer/liveDepthRenderer.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+            const pixels=await page.evaluate(async code=>{
+              const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+              try{
+                const {LiveDepthRenderer}=await import(url);
+                const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
+                const gl=canvas.getContext('webgl',{alpha:true,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL unavailable');
+                const renderer=new LiveDepthRenderer(gl),I=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+                gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+                renderer.upload({positions:new Float32Array(0),indices:new Uint16Array(0)},new Float32Array([0,0,0]));
+                renderer.draw(I,I,{x:0,y:0,width:128,height:128});
+                const out=new Uint8Array(128*128*4);gl.readPixels(0,0,128,128,gl.RGBA,gl.UNSIGNED_BYTE,out);
+                let dots=0;for(let i=3;i<out.length;i+=4)if(out[i]>0)dots++;
+                gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+                renderer.upload({positions:new Float32Array([-.7,-.7,0,.7,-.7,0,0,.7,0]),indices:new Uint16Array([0,1,2])},new Float32Array(0));
+                renderer.draw(I,I,{x:0,y:0,width:128,height:128});
+                gl.readPixels(0,0,128,128,gl.RGBA,gl.UNSIGNED_BYTE,out);
+                let mesh=0;for(let i=3;i<out.length;i+=4)if(out[i]>0)mesh++;
+                const error=gl.getError();renderer.dispose();gl.getExtension('WEBGL_lose_context')?.loseContext();return {dots,mesh,error};
+              }finally{URL.revokeObjectURL(url);}
+            },moduleText);
+            assert(pixels.dots>0&&pixels.mesh>100&&pixels.error===0,JSON.stringify(pixels));
+            console.log('Live overlay point and triangle pixels verified on synthetic geometry',JSON.stringify(pixels));
+
 
 
 
@@ -311,7 +340,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=83653e85228589e037384583387d1145bafd2dc1")" = '83653e85228589e037384583387d1145bafd2dc1'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=c9805175b8d0c0edc731919dc7dd76d94f401918")" = 'c9805175b8d0c0edc731919dc7dd76d94f401918'; then exit 0; fi
             sleep 3
           done
           exit 1
