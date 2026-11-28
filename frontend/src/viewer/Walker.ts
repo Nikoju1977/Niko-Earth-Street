@@ -21,6 +21,7 @@ export class Walker {
  private profile=defaultAvatar;
  private revision=0;
  private disposed=false;
+ private detailMaps:THREE.DataTexture[]=[];
  constructor(){
   const leather=new THREE.MeshPhysicalMaterial({color:0x151518,roughness:.43,metalness:.06,clearcoat:.32,clearcoatRoughness:.44});
   const seams=new THREE.MeshStandardMaterial({color:0x29292c,roughness:.65});
@@ -29,6 +30,9 @@ export class Walker {
   const sole=new THREE.MeshStandardMaterial({color:0x252528,roughness:.97});
   const skin=new THREE.MeshStandardMaterial({color:0xc79576,roughness:.75});
   const hair=new THREE.MeshStandardMaterial({color:0x30231f,roughness:.92});
+  // Small deterministic material microstructure, not photographic evidence.
+  const detail=(woven:boolean)=>{const n=64,data=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=(y*n+x)*4,noise=((x*73+y*151+x*y*19)%37)/37,pattern=woven?((x%4===0||y%4===0)?22:0):0,v=Math.round(110+noise*32+pattern);data[i]=data[i+1]=data[i+2]=v;data[i+3]=255;}const t=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(4,4);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;this.detailMaps.push(t);return t;};
+  leather.bumpMap=detail(false);leather.bumpScale=.0018;fabric.bumpMap=detail(true);fabric.bumpScale=.0012;boots.bumpMap=leather.bumpMap;boots.bumpScale=.001;
   this.palette={skin,jacket:leather,trousers:fabric,boots,hair};
   const steel=new THREE.MeshStandardMaterial({color:0x85878a,metalness:.73,roughness:.35});
   const eyes=new THREE.MeshStandardMaterial({color:0x322c28,roughness:.58});
@@ -144,6 +148,6 @@ export class Walker {
   this.disposed=true;this.clearRig();
   const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>();
   this.group.traverse(o=>{if(o instanceof THREE.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])ms.add(m);}});
-  gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());
+  gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());this.detailMaps.forEach(t=>t.dispose());this.detailMaps=[];
  }
 }

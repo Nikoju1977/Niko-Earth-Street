@@ -1,7 +1,7 @@
 import type {Point} from "./depthCloud";
 import type {ScanResult} from "./depthSurface";
 import type {LocalAppearance} from "./photoMesh";
-export type PhotoFrame={image:HTMLCanvasElement;view:Float32Array;projection:Float32Array;position:Point;forward:Point;depth:number[];columns:number;rows:number;score:number;alphaMask?:{width:number;height:number;valid:Uint8Array}};
+export type PhotoFrame={image:HTMLCanvasElement;view:Float32Array;projection:Float32Array;position:Point;forward:Point;depth:number[];columns:number;rows:number;score:number;immutable?:boolean;alphaMask?:{width:number;height:number;valid:Uint8Array}};
 export function projectMeasured(p:Point,f:Pick<PhotoFrame,"view"|"projection"|"depth"|"columns"|"rows">):[number,number,number]|null{
  const m=f.view,q=f.projection;
  const x=m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],y=m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13],z=m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14];
@@ -30,6 +30,8 @@ export function photoCoverage(points:Point[],frames:PhotoFrame[]){
 }
 export function keepCoveragePhoto(frames:PhotoFrame[],f:PhotoFrame,points:Point[],max=7,geometry?:{positions:Float32Array;indices:Uint16Array}){
  if(!points.length){keepPhoto(frames,f,max);return;}
+ const nearby=frames.some(a=>Math.hypot(a.position[0]-f.position[0],a.position[1]-f.position[1],a.position[2]-f.position[2])<.20&&a.forward.reduce((s,v,i)=>s+v*f.forward[i],0)>.985);
+ if(frames.length<max&&!nearby){frames.push(f);return;}
  const stride=Math.max(1,Math.ceil(points.length/1800)),sample=points.filter((_,i)=>i%stride===0);
  const all=[...frames,f];
  const faceCount=geometry?geometry.indices.length/3:0,faceStep=Math.max(1,Math.ceil(faceCount/600));
@@ -86,11 +88,16 @@ export function facePhotoProjection(a:Point,b:Point,c:Point,frame:PhotoFrame,pro
  return {area,facing,score:area*frame.image.width*frame.image.height*frame.score*facing*facing/(1+distortion*.5)};
 }
 /** Bounded live triangle audit. Never infer completeness from a point-only percentage. */
+const coverageCache=new WeakMap<Float32Array,{indices:Uint16Array;limit:number;masks:WeakMap<PhotoFrame,Uint8Array>}>();
 export function liveFaceCoverage(positions:Float32Array,indices:Uint16Array,frames:PhotoFrame[],limit=1500){
- const total=indices.length/3,step=Math.max(1,Math.ceil(total/limit)),missing:number[]=[];let checked=0,covered=0;
+ const total=indices.length/3,step=Math.max(1,Math.ceil(total/Math.max(1,limit))),missing:number[]=[];let checked=0,covered=0;
  const point=(i:number):Point=>[positions[i*3],positions[i*3+1],positions[i*3+2]];
- for(let i=0;i<total;i+=step){const j=i*3,ids=[indices[j],indices[j+1],indices[j+2]],a=point(ids[0]),b=point(ids[1]),c=point(ids[2]);checked++;
- if(frames.some(f=>facePhotoProjection(a,b,c,f)))covered++;else missing.push(...ids);}
+ let cache=coverageCache.get(positions);
+ if(!cache||cache.indices!==indices||cache.limit!==limit){cache={indices,limit,masks:new WeakMap()};coverageCache.set(positions,cache);}
+ const masks=frames.map(f=>{let mask=f.immutable?cache!.masks.get(f):undefined;if(mask)return mask;mask=new Uint8Array(Math.ceil(total/step));let k=0;
+ for(let i=0;i<total;i+=step){const j=i*3;mask[k++]=facePhotoProjection(point(indices[j]),point(indices[j+1]),point(indices[j+2]),f)?1:0;}
+ if(f.immutable)cache!.masks.set(f,mask);return mask;});
+ for(let i=0;i<total;i+=step){const j=i*3;if(masks.some(m=>m[checked]))covered++;else missing.push(indices[j],indices[j+1],indices[j+2]);checked++;}
  return {checked,covered,coverage:checked?covered/checked:0,missing:new Uint16Array(missing)};
 }
 export function textureMeasured(r:ScanResult,frames:PhotoFrame[]):{result:ScanResult;appearance:LocalAppearance|null;coverage:number;mode:"uv"|"vertex"|"none"}{

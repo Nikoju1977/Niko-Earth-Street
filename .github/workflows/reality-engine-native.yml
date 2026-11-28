@@ -45,9 +45,9 @@ jobs:
           import {writeFileSync} from "node:fs";
           import {pathToFileURL} from "node:url";
           const {readSnapshot}=await import(pathToFileURL(process.env.RUNNER_TEMP+"/code-mode-pro/code-mode-x-factory.mjs"));
-          const files=["frontend/src/components/hud/DepthScan.tsx","frontend/src/components/hud/NativeScanPanel.tsx","frontend/src/viewer/localScanBundle.ts","frontend/src/viewer/scanPhoto.ts","frontend/src/viewer/cameraReadback.ts","frontend/src/viewer/Engine.ts"];
+          const files=["frontend/src/components/hud/DepthScan.tsx","frontend/src/components/hud/NativeScanPanel.tsx","frontend/src/viewer/localScanBundle.ts","frontend/src/viewer/scanPhoto.ts","frontend/src/viewer/cameraReadback.ts","frontend/src/viewer/Engine.ts","frontend/src/viewer/Walker.ts","frontend/src/viewer/RiggedAvatar.ts","frontend/src/viewer/avatarProfile.ts","frontend/src/viewer/SceneArchiveRender.ts","frontend/src/viewer/depthSurface.ts","frontend/src/viewer/meshTopology.ts","frontend/src/components/hud/AvatarEditor.tsx","frontend/src/viewer/wifiRtt.ts","frontend/src/viewer/radioVolume.ts","frontend/src/viewer/realityGeoref.ts","frontend/src/viewer/sectorLod.ts","frontend/src/viewer/sceneArchive.ts"];
           const read=(root,args,encoding="utf8")=>execFileSync("git",["-C",root,...args,...(args[0]==="ls-tree"?["--",...files]:[])],{encoding,maxBuffer:8*1024*1024,timeout:15000});
-          const {report}=readSnapshot(process.cwd(),{maxFiles:12,maxBytes:1000000,read});
+          const {report}=readSnapshot(process.cwd(),{maxFiles:30,maxBytes:1500000,read});
           writeFileSync(process.env.RUNNER_TEMP+"/code-mode-pro-scan-audit.json",JSON.stringify(report,null,2));
           console.log(JSON.stringify({commit:report.commit,coverage:report.inventory.map(x=>({path:x.path,status:x.status})),findings:report.findings,testsExecuted:report.testsExecuted}));
           if(files.some(p=>!report.inventory.some(x=>x.path===p&&x.status==="scanned"))||report.findings.some(x=>x.severity==="error"))process.exitCode=1;

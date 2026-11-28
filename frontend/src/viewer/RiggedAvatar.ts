@@ -4,6 +4,7 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import basisJS from "three/addons/libs/basis/basis_transcoder.js?url";
 import basisWasm from "three/addons/libs/basis/basis_transcoder.wasm?url";
+import {locomotionMode} from "./avatarProfile";
 import {inspectAvatarGLB} from "./avatarGLB";
 export class RiggedAvatar{
  readonly group=new THREE.Group();
@@ -13,6 +14,7 @@ export class RiggedAvatar{
  private run:THREE.AnimationAction|null;
  private active:THREE.AnimationAction;
  private disposed=false;
+ private locomotion:"idle"|"walk"|"run"="idle";
  private baseHeight:number;
  private model:THREE.Object3D;
  static async load(bytes:ArrayBuffer,mobile:boolean,renderer:THREE.WebGLRenderer){
@@ -49,8 +51,8 @@ export class RiggedAvatar{
  setSize(height:number,build:number){const s=height/this.baseHeight;this.group.scale.set(s*build,s,s*build);}
  update(speed:number,dt:number){
   if(this.disposed)return;
-  const next=speed<.10?this.idle:speed>2.6&&this.run?this.run:this.walk;
-  if(next!==this.active){next.reset().setEffectiveWeight(1).play();this.active.crossFadeTo(next,.22,false);this.active=next;}
+  this.locomotion=locomotionMode(this.locomotion,speed,!!this.run);const next=this.locomotion==="idle"?this.idle:this.locomotion==="run"&&this.run?this.run:this.walk;
+  if(next!==this.active){next.reset().setEffectiveWeight(1).play();if(this.active!==this.idle&&next!==this.idle){const phase=this.active.time/this.active.getClip().duration;next.time=(phase%1)*next.getClip().duration;}this.active.crossFadeTo(next,.28,false);this.active=next;}
   if(next!==this.idle)next.setEffectiveTimeScale(THREE.MathUtils.clamp(speed/(next===this.run?3.5:1.55),.55,2));
   this.mixer.update(Math.max(0,Math.min(.1,dt)));
  }

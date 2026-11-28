@@ -19,3 +19,6 @@ export function smoothGait(state:{speed:number;phase:number;gait:number;run:numb
  const phase=(state.phase+t*filtered*Math.PI/stride)%(Math.PI*2);
  return {speed:filtered,phase,gait,run};
 }
+
+/** Hysteresis prevents idle/walk/run clip oscillation near speed thresholds. */
+export function locomotionMode(previous:"idle"|"walk"|"run",speed:number,hasRun:boolean):"idle"|"walk"|"run"{const v=Number.isFinite(speed)?Math.max(0,speed):0;if(v<(previous==="idle"?.17:.08))return "idle";return hasRun&&v>(previous==="run"?2.35:2.85)?"run":"walk";}

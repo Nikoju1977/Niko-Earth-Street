@@ -175,6 +175,10 @@ export class Engine {
   private mode: Mode = "walk";
   private muscleCar=new MuscleCar();
   private walker=new Walker();
+  private referenceAvatarRequest=0;
+  private referenceAvatarChoice:"auto"|"manual"|"procedural"="auto";
+  private referenceAvatarLoading=false;
+  private referenceAvatarReady=false;
   private walkThirdPerson=true;
   private walkCameraReady=false;
   private walkCamera=new THREE.PerspectiveCamera(65,1,.1,14000);
@@ -489,13 +493,15 @@ export class Engine {
     return true;
   }
   setAvatarProfile(profile:AvatarProfile){const p=normalizeAvatar(profile);this.walker.setProfile(p);this.avatarHeight=p.height;}
-  async importAvatar(bytes:ArrayBuffer){return this.walker.importRig(bytes,this.coarse,this.renderer);}
-  clearImportedAvatar(){this.walker.clearRig();}
+  async importAvatar(bytes:ArrayBuffer){this.referenceAvatarRequest++;this.referenceAvatarChoice="manual";return this.walker.importRig(bytes,this.coarse,this.renderer);}
+  clearImportedAvatar(){this.referenceAvatarRequest++;this.referenceAvatarChoice="procedural";this.referenceAvatarReady=false;this.walker.clearRig();}
+  private async ensureReferenceAvatar(){if(this.disposed||this.referenceAvatarChoice!=="auto"||this.referenceAvatarReady||this.referenceAvatarLoading)return;const id=++this.referenceAvatarRequest;this.referenceAvatarLoading=true;try{const res=await fetch(import.meta.env.BASE_URL+"avatars/casual-walker.glb",{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("reference avatar");const bytes=await res.arrayBuffer();if(this.disposed||id!==this.referenceAvatarRequest||this.referenceAvatarChoice!=="auto")return;this.referenceAvatarReady=await this.walker.importRig(bytes,this.coarse,this.renderer);}catch{/* original procedural avatar remains available */}finally{this.referenceAvatarLoading=false;}}
+
   setWalkShoulder(side:number){this.walkShoulder=Number.isFinite(side)?THREE.MathUtils.clamp(side,-.45,.45):0;}
-  setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;}
+  setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;if(third&&this.graphicsMode==="detail")void this.ensureReferenceAvatar();}
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
-  setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget(); }
+  setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();if(v==="detail"&&this.walkThirdPerson)void this.ensureReferenceAvatar(); }
   private scanPaused=false;
   private contextLost=false;
   private renderFailed=false;
