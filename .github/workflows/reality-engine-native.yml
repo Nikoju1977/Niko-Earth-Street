@@ -7,6 +7,7 @@ on:
       - 'frontend/src/**'
       - 'photoreal/test-native-scan.mts'
       - 'photoreal/test-avatar.mts'
+      - 'photoreal/fetch_pbr.py'
       - '.github/workflows/reality-engine-native.yml'
   pull_request:
     branches: [reality-engine-validation]
@@ -28,6 +29,8 @@ jobs:
         with:
           node-version: '24'
       - run: node --experimental-strip-types --test photoreal/test-native-scan.mts photoreal/test-avatar.mts
+      - name: Fetch verified CC0 photographic textures
+        run: python3 photoreal/fetch_pbr.py
       - run: npm ci
         working-directory: frontend
       - run: npm run build
