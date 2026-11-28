@@ -1,0 +1,2 @@
+# V31 NIKO — mise à jour native
+Base exacte a429816c85146d10f6b9a2b6f65e268be87d91b5 (V31 restaurée). Mapping, Panoramax, LiDAR, WebGPU/WebGL conservés. Radio locale native, 3 pistes WAV téléchargeables, import privé, V8 synthétique lié au régime, test audio. Simulation de couple, boîte 6 rapports et freinage reprise de Photoreal. Survol libre plafonné horizontalement à 221 km/h. La Mustang 3D, l'avatar, le décollage voiture et les changements de mapping de V6 ne sont PAS portés à ce stade : les moteurs graphiques sont différents. Tests et publication à vérifier.
