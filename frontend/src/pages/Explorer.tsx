@@ -33,7 +33,7 @@ export default function Explorer() {
   const [immersive, setImmersive] = useState(false);
   const [look, setLook] = useState<WorldLook>("cinema");
   const [photo, setPhoto] = useState(true);
-  const [traffic,setTraffic]=useState(true);
+  const [traffic,setTraffic]=useState(false);
   const [graphics,setGraphics]=useState<GraphicsMode>("auto");
   const [sensitivity,setSensitivity]=useState(1);
   const [walkSpeed,setWalkSpeed]=useState(1.8);

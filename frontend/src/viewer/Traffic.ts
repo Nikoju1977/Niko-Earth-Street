@@ -16,7 +16,7 @@ export class Traffic{
  private geometry=new THREE.BoxGeometry(1,1,1);
  private headGeo=new THREE.SphereGeometry(.5,8,6);
  private materials:THREE.Material[]=[];
- private enabled=true;
+ private enabled=false;
  constructor(scene:THREE.Scene){
   this.scene=scene;scene.add(this.root);
   const material=(color:number,roughness:number,metalness=0,emissive=0)=>{const m=new THREE.MeshStandardMaterial({color,roughness,metalness,emissive,emissiveIntensity:emissive?.55:0});this.materials.push(m);return m;};
