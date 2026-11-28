@@ -8,12 +8,18 @@ on:
       - 'frontend/src/viewer/nativeScan.ts'
       - 'photoreal/test-native-scan.mts'
       - '.github/workflows/reality-engine-native.yml'
+  pull_request:
+    branches: [reality-engine-validation]
   workflow_dispatch:
+concurrency:
+  group: reality-engine-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,8 +32,15 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reality-engine-web
+          path: frontend/dist/
+          if-no-files-found: error
+          retention-days: 7
   ios:
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,5 +48,11 @@ jobs:
       - run: brew install xcodegen
       - run: xcodegen generate
         working-directory: native/ios
-      - run: xcodebuild -project NikoReality.xcodeproj -scheme NikoReality -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - run: xcodebuild -project NikoReality.xcodeproj -scheme NikoReality -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
         working-directory: native/ios
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reality-engine-ios-simulator-unsigned
+          path: native/ios/build/Build/Products/Debug-iphonesimulator/NikoReality.app/
+          if-no-files-found: error
+          retention-days: 7
