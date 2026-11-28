@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '2013fd5221a90a493954399dbe0e06f251046790'
+          ref: '1192e79f9e36581fd93f9dcd6b56f4040fbe3431'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -100,6 +100,15 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/niko-site"
           ln -s "$GITHUB_WORKSPACE/frontend/dist" "$RUNNER_TEMP/niko-site/Niko-Earth-Street"
+          # Test-only fixtures are outside the deployed dist directory.
+          mkdir -p "$RUNNER_TEMP/niko-site/twin-qa"
+          ln -s "$GITHUB_WORKSPACE/frontend/node_modules/three" "$RUNNER_TEMP/niko-site/twin-qa/three"
+          git init -q "$RUNNER_TEMP/vibes-twin-source"
+          git -C "$RUNNER_TEMP/vibes-twin-source" fetch --no-tags --depth=1 https://github.com/Nikoju1977/Niko-3D-VIBES.git ec414cd3bb37ef5f4b7246c1b05816a8d8e2f0fc
+          for file in twin-bridge.js twin-rig.js niko-avatar.js; do
+            git -C "$RUNNER_TEMP/vibes-twin-source" show FETCH_HEAD:"$file" > "$RUNNER_TEMP/niko-site/twin-qa/$file"
+          done
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"/twin-qa/three/build/three.module.js","three/addons/":"/twin-qa/three/examples/jsm/"}}</script><title>Local twin interoperability test</title>' > "$RUNNER_TEMP/niko-site/twin-qa/index.html"
           python3 -m http.server 8080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/niko-site" >/tmp/niko-http.log 2>&1 &
           cat > "$RUNNER_TEMP/niko-browser/smoke.mjs" <<'JS'
           import {chromium} from 'playwright';
@@ -125,6 +134,24 @@ jobs:
             await page.waitForTimeout(500);
             await page.evaluate(()=>window.__france3d.clearImportedAvatar());
             console.log('Animated reference GLB parsed and attached to live world');
+            const twinPage=await browser.newPage();
+            await twinPage.goto('http://127.0.0.1:8080/twin-qa/',{waitUntil:'domcontentloaded'});
+            const twinGLB=await twinPage.evaluate(async()=>{
+              const T=await import('three'),{GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js');
+              const {readTwinScan,makeTwinModel}=await import('/twin-qa/twin-bridge.js');
+              const {estimateJoints,validateJoints,buildScanRig}=await import('/twin-qa/twin-rig.js');
+              const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const ctx=canvas.getContext('2d');ctx.fillStyle='#b78461';ctx.fillRect(0,0,64,32);ctx.fillStyle='#234d80';ctx.fillRect(0,32,64,32);
+              const raw={schema:'niko-rgbd-bundle-v1',unit:'m',mesh:{vertices:[[-.65,0,-.2],[.65,0,-.2],[.65,1.8,-.2],[-.65,1.8,-.2],[-.65,0,.2],[.65,0,.2],[.65,1.8,.2],[-.65,1.8,.2]],faces:[[0,1,2],[0,2,3],[4,6,5],[4,7,6]]},texture:{names:['camera-1.png'],png:[canvas.toDataURL('image/png')],uv:[[0,0],[1,0],[1,1],[0,1],[0,0],[1,0],[1,1],[0,1]],faceMaterial:[0,0,0,0]},quality:{coverage:1,complete:true}};
+              const scan=readTwinScan(raw),root=await makeTwinModel(T,scan),mesh=root.children[0];mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox;
+              const j=validateJoints(estimateJoints(scan.size[0],scan.size[1]),{min:b.min.toArray(),max:b.max.toArray()});
+              const {mesh:skinned,clips}=buildScanRig(T,mesh,j);root.remove(mesh);root.add(skinned);root.userData.rigged=true;
+              return Array.from(new Uint8Array(await new GLTFExporter().parseAsync(root,{binary:true,animations:clips})));
+            });
+            await twinPage.close();await page.bringToFront();
+            const human=await page.evaluate(async data=>{const e=window.__france3d;const ok=await e.importAvatar(Uint8Array.from(data).buffer);const r=e.walker.rig;const skin=[];r?.group.traverse(o=>{if(o.isSkinnedMesh)skin.push({bones:o.skeleton.bones.length,uv:o.geometry.attributes.uv.count,photo:!!(Array.isArray(o.material)?o.material[0]:o.material).map});});return {ok,height:e.avatarHeight,measured:r?.measuredHeight,scale:e.walker.group.scale.toArray(),skin};},twinGLB);
+            assert(human.ok&&Math.abs(human.height-1.8)<.001&&Math.abs(human.measured-1.8)<.001&&human.scale.every(v=>v===1)&&human.skin.some(s=>s.bones===15&&s.uv===8&&s.photo),JSON.stringify(human));
+            await page.evaluate(()=>window.__france3d.clearImportedAvatar());
+            console.log('Actual NIKO 3D Vibes modules -> textured animated GLB -> Earth Street metric avatar verified (synthetic human fixture)',JSON.stringify(human));
             await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
             const radar=page.getByTestId('niko-radar');
             await page.context().grantPermissions(['geolocation']);
@@ -514,7 +541,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=2013fd5221a90a493954399dbe0e06f251046790")" = '2013fd5221a90a493954399dbe0e06f251046790'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=1192e79f9e36581fd93f9dcd6b56f4040fbe3431")" = '1192e79f9e36581fd93f9dcd6b56f4040fbe3431'; then exit 0; fi
             sleep 3
           done
           exit 1
