@@ -103,7 +103,7 @@ try{
  await page.route('https://api.kartaview.org/2.0/photo/?**',route=>route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({result:{data:[{id:123,lat:48.85,lng:2.35,fileurlProc:'https://storage1.openstreetcam.org/test.jpg',username:'Fixture',projection:'PLANE'}]}})}));
  await page.route('https://storage1.openstreetcam.org/test.jpg',route=>route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL2sAAAAASUVORK5CYII=','base64')}));
  await page.goto(base+'/reality.html?mode=karta&lat=48.85&lon=2.35');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Photo réelle KartaView'));
- assert.equal(await page.locator('#stage img').count(),1);assert.match(await page.locator('#credit').textContent,/Fixture/);assert.match(await page.locator('#mapillary-open').getAttribute('href'),/lat=48.85/);assert.deepEqual(errors,[]);
+ assert.equal(await page.locator('#stage img').count(),1);assert.match(await page.locator('#credit').textContent(),/Fixture/);assert.match(await page.locator('#mapillary-open').getAttribute('href'),/lat=48.85/);assert.deepEqual(errors,[]);
  console.log('PASS KartaView display and external source handoff');
  console.log('PASS automatic game driving HUD and anchored local scene handoff');
  console.log('PASS mobile controls, WebGL pixel, Google link, automatic fallback');
