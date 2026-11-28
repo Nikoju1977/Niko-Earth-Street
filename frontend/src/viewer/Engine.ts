@@ -5,6 +5,7 @@ import { driveCar, initialDrive } from "./car";
 import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
 import { Walker } from "./Walker";
+import { loadAvatar, type AvatarProfile } from "./avatarProfile";
 import { Atmosphere } from "./Atmosphere";
 import { ContactPatch } from "./ContactPatch";
 import { Traffic } from "./Traffic";
@@ -220,6 +221,7 @@ export class Engine {
     this.camera.position.set(0, EYE, 0);
     this.chaseCamera.aspect=this.camera.aspect;this.chaseCamera.updateProjectionMatrix();
     this.walkCamera.aspect=this.camera.aspect;this.walkCamera.updateProjectionMatrix();
+    this.walker.setProfile(loadAvatar());
     this.scene.add(this.muscleCar.group,this.walker.group);
 
     this.mats = createMaterials(this.renderer.capabilities.getMaxAnisotropy());
@@ -429,6 +431,7 @@ export class Engine {
     for(const [a,b] of [[2.4,0],[-2.4,0],[0,2.4],[0,-2.4]]){const h=this.tiles.heightAt(x+a,z+b);if(h===null||Math.abs(h-center)>.65)return false;}
     return true;
   }
+  setAvatarProfile(profile:AvatarProfile){this.walker.setProfile(profile);}
   setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;}
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
