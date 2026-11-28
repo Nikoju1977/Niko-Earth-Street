@@ -17,6 +17,8 @@ export class MuscleCar {
   const satin=new THREE.MeshStandardMaterial({color:0x101012,roughness:.66,metalness:.08});
   const glass=new THREE.MeshPhysicalMaterial({color:0x182b37,metalness:.45,roughness:.17,clearcoat:1});
   const rubber=new THREE.MeshStandardMaterial({color:0x151515,roughness:.96});
+  const trim=new THREE.MeshStandardMaterial({color:0x34383b,metalness:.7,roughness:.31});
+  const treadCanvas=document.createElement("canvas");treadCanvas.width=128;treadCanvas.height=128;const ctx=treadCanvas.getContext("2d")!;ctx.fillStyle="#999";ctx.fillRect(0,0,128,128);ctx.strokeStyle="#303030";ctx.lineWidth=5;for(let y=-32;y<160;y+=24){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(64,y+20);ctx.lineTo(128,y);ctx.stroke();}for(const x of [22,64,106]){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,128);ctx.stroke();}const tread=new THREE.CanvasTexture(treadCanvas);tread.wrapS=tread.wrapT=THREE.RepeatWrapping;tread.repeat.set(10,1);rubber.bumpMap=tread;rubber.bumpScale=.009;
   const mesh=(geo:THREE.BufferGeometry,mat:THREE.Material,x=0,y=0,z=0,parent:THREE.Object3D=g)=>{
    const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
   };
@@ -55,6 +57,13 @@ export class MuscleCar {
    box(.025,.045,.95,chrome,x*.882,.33,.03);
    box(.028,.11,.20,dark,x*.906,.69,.81);
    box(.025,.028,.13,chrome,x*.893,.73,.40);
+   // Recessed door perimeter and period side-marker lenses, cosmetic only.
+   const frontDoor=beam(new THREE.Vector3(x*.873,.33,-.80),new THREE.Vector3(x*.877,.74,-.70),.006,trim);frontDoor.castShadow=false;
+   const rearDoor=beam(new THREE.Vector3(x*.879,.33,.72),new THREE.Vector3(x*.883,.75,.66),.006,trim);rearDoor.castShadow=false;
+   beam(new THREE.Vector3(x*.878,.35,-.80),new THREE.Vector3(x*.88,.35,.72),.005,trim);
+   box(.014,.055,.13,chrome,x*.88,.75,.45);
+   box(.020,.035,.11,new THREE.MeshStandardMaterial({color:0xc38d32,emissive:0x9d5510,emissiveIntensity:.3}),x*.855,.50,-2.08);
+   box(.020,.035,.11,this.brakeMat,x*.859,.50,2.09);
    const pipe=mesh(new THREE.CylinderGeometry(.043,.043,.23,12),chrome,x*.58,.32,2.24);pipe.rotation.x=Math.PI/2;
   }
   // Period-style satin hood and low central scoop, no futuristic appendages.
@@ -68,6 +77,9 @@ export class MuscleCar {
    const ring=mesh(new THREE.TorusGeometry(radius+.008,.008,6,24),chrome,x,.63,-2.435);ring.castShadow=false;
   }
   for(const x of [-.64,.64])box(.16,.045,.02,stripe,x,.39,-2.42);
+  box(1.40,.065,.09,trim,0,.34,-2.34);
+  box(.21,.105,.012,chrome,0,.50,-2.422);
+  box(.185,.080,.016,dark,0,.50,-2.432);
   box(1.56,.20,.05,dark,0,.60,2.345);box(1.70,.065,.11,chrome,0,.40,2.37);
   for(const x of [-.64,.64])for(let i=-1;i<=1;i++){box(.09,.14,.035,chrome,x+i*.108,.61,2.38);box(.073,.123,.039,this.brakeMat,x+i*.108,.61,2.386);}
   box(.26,.12,.02,chrome,0,.59,2.39);
@@ -81,6 +93,8 @@ export class MuscleCar {
    const side=Math.sign(x)*.135;
    for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const sp=box(.022,.31,.032,chrome,side,0,0,spin);sp.rotation.x=a;}
    const hub=mesh(new THREE.CylinderGeometry(.060,.060,.28,16),chrome,0,0,0,spin);hub.rotation.z=Math.PI/2;
+   const lip=mesh(new THREE.TorusGeometry(.221,.015,8,32),chrome,side,0,0,spin);lip.rotation.y=Math.PI/2;
+   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const bolt=mesh(new THREE.CylinderGeometry(.012,.012,.015,6),chrome,side+Math.sign(x)*.015,Math.cos(a)*.078,Math.sin(a)*.078,spin);bolt.rotation.z=Math.PI/2;bolt.castShadow=false;}
   }
   // Fictional lift glow, hidden under the original body when grounded.
   const lift=new THREE.MeshBasicMaterial({color:0x80e8ff,transparent:true,opacity:.35,depthWrite:false,blending:THREE.AdditiveBlending});
@@ -97,5 +111,5 @@ export class MuscleCar {
   this.lampMat.emissiveIntensity=night?3:1.1;
  }
  setColor(hex:string){if(/^#[0-9a-f]{6}$/i.test(hex))this.paint.color.set(hex);}
- dispose(){const geos=new Set<THREE.BufferGeometry>(),mats=new Set<THREE.Material>();this.group.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])mats.add(m);}});geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());}
+ dispose(){const geos=new Set<THREE.BufferGeometry>(),mats=new Set<THREE.Material>();this.group.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])mats.add(m);}});geos.forEach(g=>g.dispose());const textures=new Set<THREE.Texture>();mats.forEach(m=>{if(m instanceof THREE.MeshStandardMaterial&&m.bumpMap)textures.add(m.bumpMap);m.dispose();});textures.forEach(t=>t.dispose());}
 }

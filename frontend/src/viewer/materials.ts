@@ -71,6 +71,10 @@ export function createMaterials(aniso: number): Materials {
     g.beginPath(); g.moveTo(76,64); g.lineTo(120,64); g.lineTo(76,111); g.closePath(); g.fill();
     g.fillStyle = "#d8d1c5";
     g.fillRect(60, 199, 136, 4);
+    // Plaster staining, masonry joints and reflected sky, all in the shared facade atlas.
+    const shade=g.createLinearGradient(0,0,0,256);shade.addColorStop(0,"rgba(35,30,22,.13)");shade.addColorStop(.15,"rgba(35,30,22,0)");shade.addColorStop(.9,"rgba(35,30,22,0)");shade.addColorStop(1,"rgba(35,30,22,.11)");g.fillStyle=shade;g.fillRect(0,0,256,256);
+    g.fillStyle="rgba(235,240,240,.08)";g.fillRect(76,70,48,3);g.fillRect(131,70,48,3);
+    g.fillStyle="rgba(61,56,48,.09)";for(let y=8;y<248;y+=24){g.fillRect(0,y,60,1);g.fillRect(196,y,60,1);g.fillRect((y%48===8?20:43),y,1,24);g.fillRect((y%48===8?222:240),y,1,24);}
     g.fillStyle = "rgba(80,65,48,.09)";
     for (let y = 16; y < 246; y += 16) {
       g.fillRect(0,y,60,.5); g.fillRect(196,y,60,.5);
@@ -79,7 +83,8 @@ export function createMaterials(aniso: number): Materials {
   const plaster = canvas(128, 128, (g) => {
     g.fillStyle = "#ffffff";
     g.fillRect(0, 0, 128, 128);
-    noise(g, 128, 128, 0.06, 1500);
+    noise(g, 128, 128, 0.10, 2500);
+    g.fillStyle="rgba(70,63,51,.035)";for(let i=0;i<90;i++)g.fillRect((i*37)%128,(i*71)%128,2,7);
   });
   const grass = canvas(256, 256, (g) => {
     g.fillStyle = "#ffffff";
@@ -91,6 +96,8 @@ export function createMaterials(aniso: number): Materials {
       g.fillStyle = "#5a5d62";
       g.fillRect(0, 0, 128, 512);
       noise(g, 128, 512, 0.18, 7000);
+      // Subtle wheel wear; original lane markings remain tied to the road ribbon.
+      for(const x of [29,99]){const gr=g.createLinearGradient(x-14,0,x+14,0);gr.addColorStop(0,"rgba(15,18,21,0)");gr.addColorStop(.5,"rgba(15,18,21,.11)");gr.addColorStop(1,"rgba(15,18,21,0)");g.fillStyle=gr;g.fillRect(x-14,0,28,512);}
       if (lines) {
         g.fillStyle = "#e9e9e4";
         g.fillRect(5, 0, 3, 512);
