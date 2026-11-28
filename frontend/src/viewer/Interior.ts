@@ -2,6 +2,7 @@ import * as THREE from "three";
 import {WALLS,FURNITURE,walkStep} from "./interiorPlan";
 import type {HomeModel} from "./homeModel";
 import type {LocalMesh} from "./localMesh";
+import type {Photos,Side} from "./realityFix";
 export class Interior {
  readonly scene=new THREE.Scene();
  readonly camera=new THREE.PerspectiveCamera(70,1,.04,45);
@@ -14,7 +15,9 @@ export class Interior {
  private cloud:THREE.Points|null=null;
  private model:HomeModel|null;
  private reconstructed:THREE.Mesh|null=null;
- constructor(model:HomeModel|null=null,localMesh?:LocalMesh){
+ private photoTextures:THREE.Texture[]=[];
+ private photoPlanes:THREE.Mesh[]=[];
+ constructor(model:HomeModel|null=null,localMesh?:LocalMesh,photos?:Photos){
   this.model=model;
   this.scene.background=new THREE.Color(0x302a26);
   const material=(color:number,roughness=.85)=>{const m=new THREE.MeshStandardMaterial({color,roughness});this.mats.push(m);return m;};
@@ -23,6 +26,7 @@ export class Interior {
   if(model){
    const {width:w,depth:d,height:h}=model;this.pos.set(0,1.65,d/2-.65);box(0,-.08,0,w+.2,.16,d+.2,floor);box(0,h+.07,0,w+.2,.14,d+.2,white);
    for(const side of [-1,1]){box(side*(w/2+.08),h/2,0,.16,h,d+.2,plaster);box(0,h/2,side*(d/2+.08),w+.2,h,.16,plaster);}
+   if(photos){const add=(key:Side,x:number,z:number,rotation:number,width:number)=>{const image=photos[key];if(!image)return;const texture=new THREE.CanvasTexture(image);texture.colorSpace=THREE.SRGBColorSpace;this.photoTextures.push(texture);const mat=new THREE.MeshBasicMaterial({map:texture});this.mats.push(mat);const plane=new THREE.Mesh(new THREE.PlaneGeometry(width,h),mat);plane.position.set(x,h/2,z);plane.rotation.y=rotation;this.scene.add(plane);this.photoPlanes.push(plane);};add("north",0,-d/2+.012,0,w);add("south",0,d/2-.012,Math.PI,w);add("east",w/2-.012,0,-Math.PI/2,d);add("west",-w/2+.012,0,Math.PI/2,d);}
    if(localMesh){const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(localMesh.vertices.flat(),3));geo.setIndex(localMesh.faces.flat());geo.computeVertexNormals();if(localMesh.colors){const colors:number[]=[];const c=new THREE.Color();for(const [r,g,b] of localMesh.colors){c.setRGB(r/255,g/255,b/255,THREE.SRGBColorSpace);colors.push(c.r,c.g,c.b);}geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));}const m=new THREE.MeshStandardMaterial({color:localMesh.colors?0xffffff:0xc2bbb0,vertexColors:!!localMesh.colors,roughness:.85,side:THREE.DoubleSide});this.reconstructed=new THREE.Mesh(geo,m);this.scene.add(this.reconstructed);}
    if(model.points.length&&!localMesh){const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(model.points.flat(),3));const mat=new THREE.PointsMaterial({color:0x70e2c7,size:.035,sizeAttenuation:true});this.cloud=new THREE.Points(geo,mat);this.scene.add(this.cloud);}
    this.scene.add(new THREE.HemisphereLight(0xffeed9,0x6a5845,2.1));const l=new THREE.PointLight(0xffe6c1,12,Math.max(w,d)*1.5,2);l.position.set(0,h-.2,0);this.scene.add(l);this.camera.position.copy(this.pos);this.scene.updateMatrixWorld(true);return;
@@ -54,5 +58,5 @@ export class Interior {
   const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(points.flat(),3));this.cloud=new THREE.Points(geo,new THREE.PointsMaterial({color:0x5fffc5,size:.035,sizeAttenuation:true,transparent:true,opacity:.8,depthTest:false}));this.scene.add(this.cloud);
   return{source:"synthetic-interior-raycast",unit:"m",points};
  }
- dispose(){if(this.reconstructed){this.reconstructed.geometry.dispose();(this.reconstructed.material as THREE.Material).dispose();this.reconstructed=null;}this.geometry.dispose();for(const m of this.mats)m.dispose();if(this.cloud){this.cloud.geometry.dispose();(this.cloud.material as THREE.Material).dispose();}this.scene.clear();}
+ dispose(){for(const p of this.photoPlanes)p.geometry.dispose();for(const t of this.photoTextures)t.dispose();this.photoPlanes=[];this.photoTextures=[];if(this.reconstructed){this.reconstructed.geometry.dispose();(this.reconstructed.material as THREE.Material).dispose();this.reconstructed=null;}this.geometry.dispose();for(const m of this.mats)m.dispose();if(this.cloud){this.cloud.geometry.dispose();(this.cloud.material as THREE.Material).dispose();}this.scene.clear();}
 }
