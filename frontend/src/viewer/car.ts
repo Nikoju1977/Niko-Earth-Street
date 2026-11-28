@@ -1,5 +1,5 @@
 // Fictional 7.0 L V8 restomod, SI units. Torque map is a design target, not dyno data.
-export const V8={mass:1680,wheelRadius:.39,wheelbase:2.87,finalDrive:3.73,efficiency:.85,idle:850,redline:6500,gears:[2.97,2.07,1.43,1,0.84,0.57],reverse:2.9,cdA:.83,rolling:.014};
+export const V8={mass:1680,wheelRadius:.34,wheelbase:2.74,finalDrive:3.73,efficiency:.85,idle:850,redline:6500,gears:[2.97,2.07,1.43,1,0.84,0.57],reverse:2.9,cdA:.83,rolling:.014};
 const curve=[[850,360],[1500,510],[2500,680],[3500,810],[4500,850],[5000,835],[6000,770],[6500,675]];
 export type CarState={x:number;z:number;yaw:number;speed:number;steer:number;rpm:number;gear:number;shift:number;slip:number};
 export type CarInput={throttle:number;steer:number;brake:boolean;boost:boolean};

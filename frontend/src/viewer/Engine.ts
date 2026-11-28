@@ -673,7 +673,7 @@ export class Engine {
   private carBlocked(x:number,z:number,yaw:number){
     const sy=Math.sin(yaw),cy=Math.cos(yaw);
     // Conservative rectangular vehicle footprint, sample front, rear and side edges.
-    for(const longitudinal of [-2.25,0,2.25])for(const lateral of [-1.15,0,1.15]){
+    for(const longitudinal of [-2.4,0,2.4])for(const lateral of [-.92,0,.92]){
       const a=x-sy*longitudinal+cy*lateral,b=z-cy*longitudinal-sy*lateral;
       if(this.tiles.heightAt(a,b)===null||this.blocked(a,b))return true;
     }

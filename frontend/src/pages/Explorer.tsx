@@ -37,7 +37,7 @@ export default function Explorer() {
   const [fov,setFov]=useState(70);
   const [headBob,setHeadBob]=useState(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [chase,setChase]=useState(true);
-  const [carColor,setCarColor]=useState("#202c34");
+  const [carColor,setCarColor]=useState("#09090b");
   const [survey,setSurvey] = useState(false);
   const [streetMesh,setStreetMesh] = useState(false);
   const [routeMode, setRouteMode] = useState(false);
