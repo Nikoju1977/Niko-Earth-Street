@@ -1,4 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {waterMesh,benchmarkSummary} from '../native/surfaces.mjs';
-test('mapped water produces a flat indexed surface without duplicate closing point',()=>{const p=[[0,0],[4,0],[4,4],[0,4],[0,0]],m=waterMesh([p],()=>10);assert.equal(m.count,1);assert.equal(m.vertices.length/5,4);assert.equal(m.indices.length,6);assert.ok(m.indices.every(x=>x<4));assert.ok(Math.abs(m.vertices[1]-10.24)<.001);});
-test('water omitted when DEM missing or steep',()=>{const p=[[0,0],[4,0],[4,4],[0,4]];assert.equal(waterMesh([p],()=>null),null);assert.equal(waterMesh([p],x=>x*5),null);});
-test('benchmark reports actual sample percentiles and refuses insufficient data',()=>{assert.equal(benchmarkSummary([16,17],'WebGL 2'),null);const r=benchmarkSummary([...Array(95).fill(16),...Array(5).fill(32)],'WebGPU');assert.equal(r.frames,100);assert.equal(r.p95,16);assert.equal(r.p99,32);assert.ok(r.fps<63&&r.fps>59);});

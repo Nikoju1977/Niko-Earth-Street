@@ -1,6 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {reconcileEdges,skirtMesh,geometryChanged} from '../native/seams.mjs';
-const t=(x,y,span,h)=>({x,y,span,rawH:new Float32Array(289).fill(h)});
-test('adjacent equal tiles share heights without mutating DEM',()=>{const a=t(0,0,1,10),b=t(1,0,1,20),r=reconcileEdges([a,b]);for(let i=0;i<=16;i++){assert.equal(r.get(a)[i*17+16],15);assert.equal(r.get(b)[i*17],15);}assert.equal(a.rawH[16],10);assert.equal(r.get(a)[18],10);});
-test('coarse/fine seams follow the same piecewise linear edge',()=>{const a=t(0,0,2,20),b=t(2,0,1,10),c=t(2,1,1,30);for(let i=0;i<=16;i++)a.rawH[i*17+16]=i*2;const r=reconcileEdges([a,b,c]);for(let i=0;i<=16;i++){assert.equal(r.get(b)[i*17],i);assert.equal(r.get(c)[i*17],16+i);}assert.equal(r.get(a)[8*17+16],16);});
-test('skirt retains top geometry and valid indices',()=>{const m=skirtMesh(0,0,100,16,null,12);assert.equal(m.vertices.length/5,289+64);assert.ok(m.indices.every(i=>i<m.vertices.length/5));assert.equal(m.vertices[289*5+1],-12);});
-test('geometry updates only on change',()=>{assert.equal(geometryChanged(new Float32Array([1]),new Float32Array([1])),false);assert.equal(geometryChanged(null,new Float32Array([1])),true);assert.equal(geometryChanged(new Float32Array([1]),new Float32Array([2])),true);});

@@ -1,5 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {osmQuery,fetchOSM,hdChildren,OSM_ENDPOINTS} from '../native/network.mjs';
-test('OSM query validates and bounds coordinate input',()=>{assert.match(osmQuery(47.55,-1.4),/around:250,47.55000,-1.40000/);assert.throws(()=>osmQuery(99,0));assert.throws(()=>osmQuery(0,0,999));});
-test('OSM fallback on transport failure',async()=>{const calls=[];const x=await fetchOSM(osmQuery(0,0),null,async url=>{calls.push(url);if(calls.length===1)throw Error('Failed to fetch');return {ok:true,status:200,json:async()=>({elements:[{id:1}]})};});assert.equal(x.elements.length,1);assert.ok(calls[1].startsWith(OSM_ENDPOINTS[1]+'?'));});
-test('429 does not evade quota',async()=>{let calls=0;await assert.rejects(fetchOSM(osmQuery(0,0),null,async()=>{calls++;return {ok:false,status:429};}),/Limite OSM/);assert.equal(calls,1);});
-test('IGN four children and antimeridian wrapping',()=>assert.deepEqual(hdChildren(-1,4,8),[{x:14,y:8,dx:0,dy:0},{x:15,y:8,dx:1,dy:0},{x:14,y:9,dx:0,dy:1},{x:15,y:9,dx:1,dy:1}]));

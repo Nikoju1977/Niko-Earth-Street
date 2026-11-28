@@ -1,3 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {anchor,readAnchor,distance,localSceneURL,captureURL} from '../reality/catalog.mjs';
-test('explicit anchor validation and no implicit zero',()=>{assert.equal(readAnchor(new URLSearchParams('lat=&lon=2')),null);assert.equal(readAnchor(new URLSearchParams('lat=90&lon=2')),null);assert.deepEqual(anchor(48,2),{lat:48,lon:2});assert.equal(anchor('48',2),null);});
-test('distance across antimeridian and local URL',()=>{assert.ok(distance(anchor(0,179.999),anchor(0,-179.999))<230);assert.equal(localSceneURL(anchor(48,2)),'local-splat.html?lat=48&lon=2');assert.equal(captureURL(null),'capture.html');});

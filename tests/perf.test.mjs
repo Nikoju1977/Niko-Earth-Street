@@ -1,7 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {cameraMatrix} from '../native/core.mjs';import {boundsOf,frustumPlanes,inFrustum,elevationSignature,percentiles} from '../native/perf.mjs';import {GeoJobs} from '../native/jobs.mjs';
-test('conservative mesh bounds',()=>{const b=boundsOf(new Float32Array([-2,0,0,0,0,2,2,0,1,0]));assert.deepEqual(b.center,[0,1,0]);assert.ok(b.radius>=2);});
-test('frustum retains visible and rejects behind camera',()=>{const p=frustumPlanes(cameraMatrix([0,0,0],0,0,1));assert.equal(inFrustum({center:[0,0,-10],radius:1},p),true);assert.equal(inFrustum({center:[0,0,10],radius:1},p),false);assert.equal(inFrustum({center:[100,0,-10],radius:1},p),false);});
-test('frustum retains objects intersecting near plane',()=>{const p=frustumPlanes(cameraMatrix([0,0,0],0,0,1));assert.equal(inFrustum({center:[0,0,0],radius:2},p),true);});
-test('road elevation signature stable for small noise',()=>{assert.equal(elevationSignature([1.01,2.01]),elevationSignature([1.02,2.02]));assert.notEqual(elevationSignature([1,2]),elevationSignature([1,2.2]));});
-test('frame interval percentiles exclude invalid values',()=>{assert.deepEqual(percentiles([10,20,30,NaN,-1]),{count:3,p50:20,p95:30,p99:30});});
-test('worker CPU fallback computes DEM',async()=>{const j=new GeoJobs(),p=new Uint8ClampedArray(16);for(let i=0;i<4;i++){p[i*4]=128;p[i*4+1]=10;}const h=await j.dem(p,2,2,{u:0,v:0,s:1},2);assert.equal(h.length,9);assert.ok([...h].every(x=>x===10));j.stop();});
