@@ -95,5 +95,6 @@ export function textureMeasured(r:ScanResult,frames:PhotoFrame[]):{result:ScanRe
   faces.push(f);faceMaterial.push(chosen);
  }
  if(!textured)return measuredColors(r,frames,projections);
+ if(textured===faces.length){images.pop();names.pop();grey.width=0;}
  return {result:{...r,mesh:{vertices,faces}},appearance:{uv,faceMaterial,names,images},coverage:textured/faces.length,mode:"uv"};
 }
