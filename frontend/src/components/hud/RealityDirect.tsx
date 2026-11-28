@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import type {Engine} from "@/viewer/Engine";
 import DepthScan from "./DepthScan";
+import RfPanel from "./RfPanel";
 import {validHome} from "@/viewer/homeModel";
 import {SIDES,bestFix,fromPosition,validFix,precision,quality,type Fix,type Side,type Photos} from "@/viewer/realityFix";
 import {initialCalibration,validCalibration,localWgs84,type Calibration} from "@/viewer/realityGeoref";
@@ -19,7 +20,7 @@ export default function RealityDirect({engine,onPreview}:{engine:{current:Engine
  const model={...size,points:[]},n=Object.keys(thumbs).length;
  const validCal=validCalibration(cal,size.width,size.depth,size.height),center=fix&&validCal?localWgs84(fix,cal,0,0,0):null;
  return <details className="niko-reality-direct" ref={root} data-testid="niko-reality-direct"><summary>Scanner mon décor réel</summary><div className="reality-body">
- <h2>Reconstituer mon décor</h2><p>Choisissez le relevé de profondeur automatique si votre téléphone le permet. Sinon, utilisez les photographies des murs.</p><DepthScan engine={engine} onPreview={onPreview}/><section className="reality-section"><h3>Alternative · décor photo</h3><small>Projection sur quatre murs aux dimensions saisies. Pas de géométrie automatique du mobilier.</small>
+ <h2>Reconstituer mon décor</h2><p>Choisissez le relevé de profondeur automatique si votre téléphone le permet. Sinon, utilisez les photographies des murs.</p><DepthScan engine={engine} onPreview={onPreview}/><RfPanel engine={engine} onPreview={onPreview}/><section className="reality-section"><h3>Alternative · décor photo</h3><small>Projection sur quatre murs aux dimensions saisies. Pas de géométrie automatique du mobilier.</small>
  <label><input type="checkbox" checked={consent} onChange={e=>{setConsent(e.target.checked);if(!e.target.checked)stop();}}/> J’ai l’autorisation de filmer ce lieu.</label>
  <div className="reality-dims">{(["width","depth","height"] as const).map(k=><label key={k}>{k==="width"?"Largeur":k==="depth"?"Profondeur":"Hauteur"} (m)<input type="number" step=".01" value={size[k]} onChange={e=>{setSize(s=>({...s,[k]:Number(e.target.value)}));setCalibrated(false);setMark(false);engine.current?.clearPrivateFootprint();}}/></label>)}</div>
  <div className="reality-walls">{SIDES.map(k=><button key={k} type="button" aria-pressed={side===k} onClick={()=>setSide(k)}>{thumbs[k]?<img src={thumbs[k]} alt="Vue capturée"/>:"+"}<span>{names[k]}</span></button>)}</div><progress value={n} max={4} aria-label="Murs photographiés"/>

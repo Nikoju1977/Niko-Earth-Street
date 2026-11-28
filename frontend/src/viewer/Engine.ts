@@ -112,6 +112,8 @@ export class Engine {
   private traffic:Traffic;
   private remotes:RemoteAvatars;
   private interior:Interior|null=null;
+  setRfOverlay(samples:import("./rfFusion").RfSample[]){return this.privateHome&&!!this.interior?.setRfOverlay(samples);}
+  clearRfOverlay(){this.interior?.clearRfOverlay();}
   private privateHome=false;
   private photoRoom=false;
   private depthRoom=false;

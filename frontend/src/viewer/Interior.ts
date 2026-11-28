@@ -2,6 +2,7 @@ import * as THREE from "three";
 import {WALLS,FURNITURE,walkStep} from "./interiorPlan";
 import type {HomeModel} from "./homeModel";
 import type {LocalMesh} from "./localMesh";
+import {rfCells,withinRoom,rssiColor,type RfSample} from "./rfFusion";
 import type {Photos,Side} from "./realityFix";
 export class Interior {
  readonly scene=new THREE.Scene();
@@ -15,6 +16,9 @@ export class Interior {
  private cloud:THREE.Points|null=null;
  private model:HomeModel|null;
  private reconstructed:THREE.Mesh|null=null;
+ private rfOverlay:THREE.Points|null=null;
+ clearRfOverlay(){if(!this.rfOverlay)return;this.scene.remove(this.rfOverlay);this.rfOverlay.geometry.dispose();(this.rfOverlay.material as THREE.Material).dispose();this.rfOverlay=null;}
+ setRfOverlay(samples:RfSample[]){if(!this.model||!samples.length||samples.length>1000||!samples.every(p=>withinRoom(p,this.model!.width,this.model!.depth,this.model!.height)))return false;const cells=rfCells(samples);this.clearRfOverlay();const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(cells.flatMap(p=>[p.x,p.y,p.z]),3));g.setAttribute("color",new THREE.Float32BufferAttribute(cells.flatMap(p=>rssiColor(p.rssi)),3));this.rfOverlay=new THREE.Points(g,new THREE.PointsMaterial({vertexColors:true,size:.16,sizeAttenuation:true,transparent:true,opacity:.9,depthWrite:false}));this.scene.add(this.rfOverlay);return true;}
  private photoTextures:THREE.Texture[]=[];
  private photoPlanes:THREE.Mesh[]=[];
  constructor(model:HomeModel|null=null,localMesh?:LocalMesh,photos?:Photos,scanSpawn?:[number,number,number]){
@@ -58,5 +62,5 @@ export class Interior {
   const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(points.flat(),3));this.cloud=new THREE.Points(geo,new THREE.PointsMaterial({color:0x5fffc5,size:.035,sizeAttenuation:true,transparent:true,opacity:.8,depthTest:false}));this.scene.add(this.cloud);
   return{source:"synthetic-interior-raycast",unit:"m",points};
  }
- dispose(){for(const p of this.photoPlanes)p.geometry.dispose();for(const t of this.photoTextures)t.dispose();this.photoPlanes=[];this.photoTextures=[];if(this.reconstructed){this.reconstructed.geometry.dispose();(this.reconstructed.material as THREE.Material).dispose();this.reconstructed=null;}this.geometry.dispose();for(const m of this.mats)m.dispose();if(this.cloud){this.cloud.geometry.dispose();(this.cloud.material as THREE.Material).dispose();}this.scene.clear();}
+ dispose(){this.clearRfOverlay();for(const p of this.photoPlanes)p.geometry.dispose();for(const t of this.photoTextures)t.dispose();this.photoPlanes=[];this.photoTextures=[];if(this.reconstructed){this.reconstructed.geometry.dispose();(this.reconstructed.material as THREE.Material).dispose();this.reconstructed=null;}this.geometry.dispose();for(const m of this.mats)m.dispose();if(this.cloud){this.cloud.geometry.dispose();(this.cloud.material as THREE.Material).dispose();}this.scene.clear();}
 }
