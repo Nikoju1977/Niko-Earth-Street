@@ -1,7 +1,7 @@
 // Three.js engine: daylight scene, first-person walk + fly controls, streaming world.
 import * as THREE from "three";
 import { stick, damping, renderBudget, type GraphicsMode } from "./motion";
-import { driveCar } from "./car";
+import { driveCar, initialDrive } from "./car";
 import { MuscleCar } from "./MuscleCar";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
@@ -29,6 +29,9 @@ export interface MoveEvent {
 }
 
 export interface HudState {
+  engineRpm?:number;
+  gear?:number;
+  tractionSlip?:number;
   lat: number;
   lon: number;
   heading: number;
@@ -122,6 +125,7 @@ export class Engine {
   private chaseView=true;
   private chaseTarget=new THREE.Vector3();
   private chaseDesired=new THREE.Vector3();
+  private drivetrain={...initialDrive};
   private carSpeed=0;
   private carSteer=0;
   private targetY = EYE; // desired height above ground (fly)
@@ -313,7 +317,7 @@ export class Engine {
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
   setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget(); }
-  private resetInput(){this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;}
+  private resetInput(){this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
 
   setVirtualKey(code: string, down: boolean) {
     if (down) this.keys.add(code);
@@ -669,7 +673,7 @@ export class Engine {
   private carBlocked(x:number,z:number,yaw:number){
     const sy=Math.sin(yaw),cy=Math.cos(yaw);
     // Conservative rectangular vehicle footprint, sample front, rear and side edges.
-    for(const longitudinal of [-1.9,0,1.9])for(const lateral of [-.85,0,.85]){
+    for(const longitudinal of [-2.25,0,2.25])for(const lateral of [-1.15,0,1.15]){
       const a=x-sy*longitudinal+cy*lateral,b=z-cy*longitudinal-sy*lateral;
       if(this.tiles.heightAt(a,b)===null||this.blocked(a,b))return true;
     }
@@ -710,8 +714,8 @@ export class Engine {
     if (this.busy) return;
 
     if(this.mode==="car"){
-      const s=driveCar({x:p.x,z:p.z,yaw:this.yaw,speed:this.carSpeed,steer:this.carSteer},{throttle:fwd,steer:side,brake:k.has("Space"),boost:sprint},dt,(x,z,yaw)=>this.carBlocked(x,z,yaw));
-      p.x=s.x;p.z=s.z;this.yaw=s.yaw;this.carSpeed=s.speed;this.carSteer=s.steer;
+      const s=driveCar({x:p.x,z:p.z,yaw:this.yaw,speed:this.carSpeed,steer:this.carSteer,...this.drivetrain},{throttle:fwd,steer:side,brake:k.has("Space"),boost:sprint},dt,(x,z,yaw)=>this.carBlocked(x,z,yaw));
+      p.x=s.x;p.z=s.z;this.yaw=s.yaw;this.carSpeed=s.speed;this.carSteer=s.steer;this.drivetrain={rpm:s.rpm,gear:s.gear,shift:s.shift,slip:s.slip};
       this.vel.set(-Math.sin(s.yaw)*s.speed,0,-Math.cos(s.yaw)*s.speed);
       this.agl=THREE.MathUtils.lerp(this.agl,CAR_EYE,damping(dt,5));
       p.y=this.ground+this.agl;return;
@@ -875,6 +879,7 @@ export class Engine {
       lon: ll.lon,
       heading: deg,
       speedKmh,
+      engineRpm:this.drivetrain.rpm,gear:this.drivetrain.gear,tractionSlip:this.drivetrain.slip,
       altitude: this.agl,
       elevation: this.ground,
       mode: this.mode,
