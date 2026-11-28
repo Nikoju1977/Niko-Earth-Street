@@ -14,3 +14,7 @@ test("keyframe selection retains the sharper measured image",()=>{const base={vi
 
 import {refinePose} from "../frontend/src/viewer/scanRegistration.ts";
 test("local registration reduces a small offset without drifting to a distant scan",()=>{const p=Array.from({length:100},(_,i):Point=>[(i%10)*.21,.2+(i%3)*.07,Math.floor(i/10)*.21]);const q=p.map(([x,y,z]):Point=>[x-.04,y+.015,z-.02]);const initial={x:0,y:0,z:0,yaw:0};const r=refinePose(p,q,initial);assert(r.refined);assert(Math.abs(r.pose.x-.04)<.001);assert(Math.abs(r.pose.y+.015)<.001);assert(Math.abs(r.pose.z-.02)<.001);assert(!refinePose(p,q.map(([x,y,z]):Point=>[x+20,y,z]),initial).refined);});
+
+import {suggestRegistration} from "../frontend/src/viewer/autoRegistration.ts";
+import {transform} from "../frontend/src/viewer/meshStitch.ts";
+test("one-landmark registration finds distinctive geometry and rejects uniform or unrelated scans",()=>{const p=Array.from({length:96},(_,i):Point=>[(i%12)*.27+(i%5)*.011,.2+(i%7)*.09,Math.floor(i/12)*.29+(i%3)*.016]);const pose={x:1.2,y:.08,z:-.4,yaw:10*Math.PI/180},ref=p.map(v=>transform(v,pose));const r=suggestRegistration(ref,p,{scan:p[0],world:ref[0],yaw:0});assert(r.overlap>.9);assert(r.error<.01);assert(Math.abs(r.pose.yaw-pose.yaw)<.01);const flat=p.map(([x,,z]):Point=>[x,0,z]);assert.throws(()=>suggestRegistration(flat,flat,{scan:flat[0],world:flat[0],yaw:0}));assert.throws(()=>suggestRegistration(ref,p,{scan:p[0],world:[100,0,100],yaw:0}));});
