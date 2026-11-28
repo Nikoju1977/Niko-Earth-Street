@@ -29,7 +29,7 @@ export function readRadioMap(raw:unknown):RadioMap{
 export function estimateWifi(map:RadioMap,signals:Signals):RadioEstimate|null{
  const current=readSignals(signals);
  const candidates=map.anchors.map(a=>{
-  const common=Object.keys(current).filter(k=>Object.hasOwn(a.signals,k));
+  const common=Object.keys(current).filter(k=>Object.prototype.hasOwnProperty.call(a.signals,k));
   const missing=new Set([...Object.keys(current),...Object.keys(a.signals)]).size-common.length;
   const score=Math.sqrt((common.reduce((s,k)=>s+(current[k]-a.signals[k])**2,0)+missing*144)/Math.max(1,common.length+missing));
   return {a,score,common:common.length};
