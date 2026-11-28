@@ -1,4 +1,4 @@
-name: Publish NIKO Cinema
+name: Publish NIKO Connect
 on:
   push:
     branches: [main]
@@ -19,7 +19,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: 'ed5a167689033c5627f0e47cc2739091869a04f2'
+          ref: '0b9797e1d8e97fc69dfb371da80f21d4fbd5c98a'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -32,7 +32,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -79,6 +79,52 @@ jobs:
             assert.deepEqual(shaderErrors,[]);assert.deepEqual(runtimeErrors,[]);
             await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-cinema.png'});
             console.log('WebGL cinematic render verified',JSON.stringify(state));
+            // Two independent browser contexts, actual public server, synthetic users.
+            const context2=await browser.newContext({viewport:{width:1024,height:640}});
+            const second=await context2.newPage();
+            second.on('pageerror',e=>runtimeErrors.push(e.message));
+            const p1=page.getByTestId('niko-connect');
+            let created=false;
+            try {
+              await p1.locator('summary').click();
+              await p1.getByLabel('Pseudo',{exact:true}).fill('Test Alice');
+              await p1.getByRole('checkbox').check();
+              await p1.getByRole('button',{name:'Créer un salon'}).click();
+              await p1.getByLabel('Code du salon').waitFor({timeout:20000});
+              created=true;
+              const room=await p1.getByLabel('Code du salon').inputValue();
+              assert.equal(room.length,32);
+              await second.goto('http://127.0.0.1:8080/Niko-Earth-Street/',{waitUntil:'domcontentloaded'});
+              await second.getByRole('button',{name:'Explorer la zone pilote'}).click();
+              await second.waitForFunction(()=>!!window.__france3d?.renderer?.info?.render?.frame,null,{timeout:45000});
+              const p2=second.getByTestId('niko-connect');
+              await p2.locator('summary').click();
+              await p2.getByLabel('Pseudo',{exact:true}).fill('Test Bob');
+              await p2.getByRole('checkbox').check();
+              await p2.getByLabel('Code d’invitation').fill(room);
+              await p2.getByRole('button',{name:'Rejoindre',exact:true}).click();
+              await p2.getByLabel('Code du salon').waitFor({timeout:20000});
+              // Two foreground simulated clients even if a headless browser throttles background tabs.
+              await page.bringToFront();
+              await p1.getByText('Test Bob · à pied',{exact:true}).waitFor({timeout:30000});
+              await second.bringToFront();
+              await p2.getByText('Test Alice · à pied',{exact:true}).waitFor({timeout:30000});
+              await second.waitForFunction(()=>window.__france3d.remotes.avatars.size===1,null,{timeout:15000});
+              await page.bringToFront();
+              await p1.getByLabel('Message',{exact:true}).fill('Bonjour du test multijoueur');
+              await p1.getByRole('button',{name:'Envoyer',exact:true}).click();
+              await second.bringToFront();
+              await p2.getByRole('log').getByText(/Bonjour du test multijoueur/).waitFor({timeout:30000});
+              await p2.getByRole('button',{name:'Masquer',exact:true}).click();
+              await p2.getByText('Test Alice · à pied',{exact:true}).waitFor({state:'hidden',timeout:15000});
+              assert.deepEqual(runtimeErrors,[]);
+              await second.screenshot({path:process.env.RUNNER_TEMP+'/niko-connect.png'});
+              console.log('Two browser sessions: room, avatar registry, chat, block verified');
+            } finally {
+              if(created){await page.bringToFront();await p1.getByRole('button',{name:'Fermer le salon'}).click().catch(()=>{});await page.waitForTimeout(1000);}
+              await context2.close();
+            }
+
           } finally {await browser.close();}
           JS
           node "$RUNNER_TEMP/niko-browser/smoke.mjs"
@@ -86,8 +132,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: niko-cinema-smoke
-          path: ${{ runner.temp }}/niko-cinema.png
+          name: niko-connect-smoke
+          path: ${{ runner.temp }}/niko-*.png
           if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -110,7 +156,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=ed5a167689033c5627f0e47cc2739091869a04f2")" = 'ed5a167689033c5627f0e47cc2739091869a04f2'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=0b9797e1d8e97fc69dfb371da80f21d4fbd5c98a")" = '0b9797e1d8e97fc69dfb371da80f21d4fbd5c98a'; then exit 0; fi
             sleep 3
           done
           exit 1
