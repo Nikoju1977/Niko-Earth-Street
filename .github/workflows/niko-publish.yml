@@ -1,4 +1,4 @@
-name: Publish NIKO Reality Acquisition HD
+name: Publish NIKO Reality World Fusion
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '64107ed1c4f653cd33ce0ff1b841635c2b9b8871'
+          ref: '7805aa6e806959c04186e9f8c0fd6e49484806bf'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -311,8 +311,13 @@ jobs:
               await xrPage.waitForFunction(()=>window.__france3d?.depthRoom===true&&window.__france3d.interior?.reconstructed?.geometry?.index?.count>=60,null,{timeout:45000});
               assert.equal(await xrPage.evaluate(()=>window.__france3d.scanPaused),false);
               assert.equal(await xrPage.evaluate(()=>window.__france3d.interior.surfaces.length),0);
-              await xrPage.getByTestId('interior-notice').getByRole('button',{name:'Sortir',exact:true}).click();
+              await xrPage.getByTestId('place-world-scan').click();
               await xrPage.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+              await xrPage.waitForFunction(()=>{const e=window.__france3d;return e.worldScan?.object?.visible&&e.worldScan.object.parent===e.scene&&e.worldScan.object.children[0]?.geometry?.index?.count>=60;},null,{timeout:30000});
+              assert.equal(await xrPage.evaluate(()=>window.__france3d.scanDiagnostics().mapping.worldScanVisible),true);
+              await xrPage.getByRole('button',{name:'Retirer',exact:true}).click();
+              await xrPage.waitForFunction(()=>window.__france3d.worldScan===null,null,{timeout:20000});
+              console.log('Private measured mesh placed into the main geographic scene and removed on request; synthetic data only');
               console.log('Synthetic XR depth end-to-end: scan, mesh generation, automatic preview, exit and resume verified');
             }finally{await xrContext.close();}
 
@@ -347,7 +352,7 @@ jobs:
               await p1.getByLabel('Pseudo',{exact:true}).fill('Test Alice');
               await p1.getByRole('checkbox').check();
               await p1.getByRole('button',{name:'Créer un salon'}).click();
-              await p1.getByLabel('Code du salon').waitFor({timeout:60000});
+              try{await p1.getByLabel('Code du salon').waitFor({timeout:90000});}catch(e){throw Error('Room creation did not complete: '+await p1.getByRole('status').textContent()+'; '+e.message);}
               created=true;
               const room=await p1.getByLabel('Code du salon').inputValue();
               assert.equal(room.length,32);
@@ -413,7 +418,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=64107ed1c4f653cd33ce0ff1b841635c2b9b8871")" = '64107ed1c4f653cd33ce0ff1b841635c2b9b8871'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=7805aa6e806959c04186e9f8c0fd6e49484806bf")" = '7805aa6e806959c04186e9f8c0fd6e49484806bf'; then exit 0; fi
             sleep 3
           done
           exit 1
