@@ -1,0 +1,17 @@
+// Uncompressed ZIP with bounded input; filenames are generated locally.
+function crc32(data){let c=0xffffffff;for(const b of data){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;}
+export function storeZip(files){const enc=new TextEncoder(),parts=[],central=[];let offset=0,cs=0;for(const f of files){const name=enc.encode(f.name),data=f.data,crc=crc32(data),local=new Uint8Array(30+name.length),l=new DataView(local.buffer);l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint32(14,crc,true);l.setUint32(18,data.length,true);l.setUint32(22,data.length,true);l.setUint16(26,name.length,true);local.set(name,30);const c=new Uint8Array(46+name.length),v=new DataView(c.buffer);v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);v.setUint32(16,crc,true);v.setUint32(20,data.length,true);v.setUint32(24,data.length,true);v.setUint16(28,name.length,true);v.setUint32(42,offset,true);c.set(name,46);parts.push(local,data);central.push(c);offset+=local.length+data.length;cs+=c.length;}const end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,offset,true);return new Blob([...parts,...central,end],{type:'application/zip'});}
+export async function collectViews(plan,signal,progress=()=>{},fetcher=fetch){
+ if(!plan?.ready||plan.selected.length>24)throw Error('Pas assez de vues compatibles');
+ const files=[],credits=[];let bytes=0;
+ for(const v of plan.selected){if(signal?.aborted)throw Error('Annulé');progress(files.length,plan.selected.length);
+ try{const r=await fetcher(v.url,{signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});if(r.status===429)throw Object.assign(Error('Limite fournisseur'),{stop:true});if(!r.ok||!/^image\/(jpeg|png|webp)(;|$)/i.test(r.headers.get('content-type')||''))continue;
+ const len=Number(r.headers.get('content-length'));if(len>8*1048576||!r.body)continue;
+ const reader=r.body.getReader(),chunks=[];let size=0;try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>8*1048576||bytes+size>64*1048576){await reader.cancel();throw Error('Budget image dépassé');}chunks.push(value);}}finally{reader.releaseLock();}
+ if(!size)continue;const blob=new Blob(chunks,{type:v.type});const bm=await createImageBitmap(blob);let data;try{if(bm.width<640||bm.height<360||bm.width>8192||bm.height>8192)continue;const c=document.createElement('canvas'),scale=Math.min(1,2048/Math.max(bm.width,bm.height));c.width=Math.round(bm.width*scale);c.height=Math.round(bm.height*scale);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);const jpg=await new Promise(resolve=>c.toBlob(resolve,'image/jpeg',.92));if(!jpg)continue;data=new Uint8Array(await jpg.arrayBuffer());}finally{bm.close();}
+ if(bytes+data.length>64*1048576)break;bytes+=data.length;const name='photos/'+String(files.length+1).padStart(3,'0')+'.jpg';files.push({name,data});credits.push({...v,file:name,modification:'redimensionnement et conversion JPEG'});}
+ catch(e){if(signal?.aborted||e.stop)throw e;}
+ }
+ if(files.length<12)throw Error('Seulement '+files.length+' images récupérées ; aucune archive de reconstruction créée.');
+ files.push({name:'credits.json',data:new TextEncoder().encode(JSON.stringify({...plan,selected:credits},null,2))});return storeZip(files);
+}

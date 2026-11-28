@@ -1,5 +1,6 @@
 import {photoCandidate,visibleWalls,wallMesh,projectWall} from './wall-photo.mjs';
 import {searchPhotos} from '../reality/core.mjs';
+import {reconstructionPlan} from '../reality/world-agent.mjs';
 import {villageInventory,nearbyBuildings,VILLAGE} from './village.mjs';
 import {lidarArea,roofPoints,fetchLidar,heightEstimate} from './lidar.mjs';
 import {facadePlan} from './facade-agent.mjs';
@@ -84,6 +85,7 @@ async function updateWallPhotos(){
  if(wallCenter&&Math.hypot(px-wallCenter.x,pz-wallCenter.z)<22&&wallLayers.every(l=>buildings.includes(l.wall.b)&&l.y===l.wall.b.y&&l.h===l.wall.b.h))return;
  wallBusy=true;wallLast=Date.now();wallState='recherche';const e=epoch,ac=new AbortController();wallAbort=ac;const timer=setTimeout(()=>ac.abort(),26000);
  try{const [la,lo]=position(origin,px,pz),result=await searchPhotos(la,lo,ac.signal);if(e!==epoch||ac.signal.aborted||mode==='fly')return;
+ const plan=reconstructionPlan(result.features,anchor(la,lo));$('capture').title=plan.selected.length+' vues perspective compatibles · '+plan.panoramas+' panoramas · inventaire automatique';
  const candidates=result.features.map(photoCandidate).filter(Boolean).map(p=>{const [x,z]=local(origin,p.lat,p.lon);return {...p,x,z,d:Math.hypot(x-px,z-pz)};}).filter(p=>p.d<=45).sort((a,b)=>a.d-b.d).slice(0,4);
  let chosen=null;for(const p of candidates){const ground=getHeight(p.x,p.z);if(ground===null)continue;const camera={...p,y:ground+2};const walls=visibleWalls(buildings,camera,eco?6:12);if(walls.length&&(!chosen||walls.length>chosen.walls.length))chosen={camera,walls};}
  if(!chosen){clearWallPhotos();wallState='aucune vue exploitable';wallCenter={x:px,z:pz};return;}
