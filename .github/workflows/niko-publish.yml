@@ -1,4 +1,4 @@
-name: Publish NIKO Reality Direct
+name: Publish NIKO Mode Centre
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: 'a745aa78f116816432d400705775876be0377a20'
+          ref: '83653e85228589e037384583387d1145bafd2dc1'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -196,6 +196,28 @@ jobs:
             assert.equal(await page.evaluate(()=>window.__france3d.getPhotoFix()),null);
             await page.setViewportSize({width:640,height:480});
             console.log('Local image projection, synthetic GPS uncertainty and disposal verified');
+            await page.getByRole('button',{name:'Survol',exact:true}).click();
+            await page.getByTestId('niko-mode-strip').getByText('Survol',{exact:true}).waitFor({timeout:20000});
+            await page.getByRole('button',{name:'À pied',exact:true}).click();
+            await page.getByTestId('niko-mode-strip').getByText('Exploration à pied',{exact:true}).waitFor({timeout:20000});
+            await page.setViewportSize({width:360,height:800});
+            await page.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+            await capture.getByRole('heading',{name:'Reconstruction automatique 3D'}).waitFor({timeout:20000});
+            const b=await capture.boundingBox();assert(b&&b.x>=0&&b.x+b.width<=361);
+            await page.waitForFunction(()=>window.__france3d.menuOpen===true,null,{timeout:10000});
+            await page.keyboard.press('KeyV');
+            assert.equal(await page.evaluate(()=>window.__france3d.getMode()),'walk');
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            await page.waitForFunction(()=>window.__france3d.menuOpen===false,null,{timeout:10000});
+            await page.setViewportSize({width:640,height:480});
+            const scan=await page.evaluate(()=>{const e=window.__france3d;return e.openDepthRoom({width:5,depth:6,height:2.7,points:[]},{vertices:[[-1,0,-1],[1,0,-1],[0,2,-1]],faces:[[0,1,2]]},[0,1.65,0]);});
+            assert(scan);
+            await page.getByTestId('niko-mode-strip').getByText('Reconstruction réelle',{exact:true}).waitFor({timeout:20000});
+            assert.equal(await page.evaluate(()=>window.__france3d.interior.surfaces.length),0);
+            await page.getByRole('button',{name:'À pied',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+            console.log('Mode switching, mobile scanner layout, menu input lock and measured-only surface preview verified');
+
 
 
 
@@ -289,7 +311,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=a745aa78f116816432d400705775876be0377a20")" = 'a745aa78f116816432d400705775876be0377a20'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=83653e85228589e037384583387d1145bafd2dc1")" = '83653e85228589e037384583387d1145bafd2dc1'; then exit 0; fi
             sleep 3
           done
           exit 1
