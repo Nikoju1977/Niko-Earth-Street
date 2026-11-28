@@ -436,7 +436,7 @@ export class Engine {
     return true;
   }
   setAvatarProfile(profile:AvatarProfile){const p=normalizeAvatar(profile);this.walker.setProfile(p);this.avatarHeight=p.height;}
-  async importAvatar(bytes:ArrayBuffer){return this.walker.importRig(bytes,this.coarse);}
+  async importAvatar(bytes:ArrayBuffer){return this.walker.importRig(bytes,this.coarse,this.renderer);}
   clearImportedAvatar(){this.walker.clearRig();}
   setWalkShoulder(side:number){this.walkShoulder=Number.isFinite(side)?THREE.MathUtils.clamp(side,-.45,.45):0;}
   setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;}
