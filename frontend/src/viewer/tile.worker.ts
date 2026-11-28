@@ -503,6 +503,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
 
   const walls = new Acc(), plainWalls = new Acc(), roofs = new Acc();
   const roads = Object.fromEntries(ROAD_MATS.map((m) => [m, new Acc()])) as Record<RoadMat, Acc>;
+  const surfaceRoads = Object.fromEntries(ROAD_MATS.map((m) => [m, new Acc()])) as Record<RoadMat, Acc>;
   const trees: number[] = [];
   const fpCoords: number[] = [], fpStarts: number[] = [], fpBoxes: number[] = [];
   const spawn: number[] = [];
@@ -670,7 +671,8 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     while (count > 0 && guard-- > 0) {
       const x = minx + rand() * (maxx - minx), z = minz + rand() * (maxz - minz);
       if (!pointInRing(x, z, poly)) continue;
-      trees.push(x, H(x, z), z, 0.6 + rand() * 0.9, 1, rand());
+      const scale=0.65+rand()*.95, species=a.kind==="wood"&&rand()<.28?1:0;
+      trees.push(x, H(x, z), z, scale, species, rand());
       count--;
     }
   });
@@ -815,7 +817,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
       // Chaussée 3D nette à pied (texture asphalte/pavé/gravier/rail), sans trottoir 3D
       // (les trottoirs sont peints sur groundImage dessous) et hiérarchisée en Y pour des carrefours propres.
       const dy = 0.09 + st.order * 0.012;
-      ribbon(roads[st.mat], pts, st.w, dy, st.mat === "major" ? 9 : st.mat === "paving" ? 2 : 6, WHITE, 0, undefined, false, 12);
+      ribbon(surfaceRoads[st.mat], pts, st.w, dy, st.mat === "major" ? 9 : st.mat === "paving" ? 2 : 6, WHITE, 0, undefined, false, 12);
     }
     if (r.kind !== "motorway" && r.kind !== "trunk" && r.kind !== "rail") {
       for (let i = 0; i < pts.length - 1; i++) {
@@ -1167,6 +1169,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     plainWalls: plainWalls.out(),
     roofs: roofs.out(),
     roads: Object.fromEntries(ROAD_MATS.map((m) => [m, roads[m].out()])) as Record<RoadMat, MeshArrays>,
+    surfaceRoads: Object.fromEntries(ROAD_MATS.map((m) => [m, surfaceRoads[m].out()])) as Record<RoadMat, MeshArrays>,
     decks,
     trees: new Float32Array(trees),
     fpCoords: new Float32Array(fpCoords),
@@ -1187,7 +1190,7 @@ function transferables(b: TileBuild): Transferable[] {
     list.push(m.pos.buffer, m.nor.buffer, m.uv.buffer, m.col.buffer);
     if (m.index) list.push(m.index.buffer);
   };
-  [b.walls, b.terrain, b.stationSigns, ...b.groundWalls.map((g) => g.arrays), b.plainWalls, b.roofs, ...ROAD_MATS.map((m) => b.roads[m])].forEach(add);
+  [b.walls, b.terrain, b.stationSigns, ...b.groundWalls.map((g) => g.arrays), b.plainWalls, b.roofs, ...ROAD_MATS.map((m) => b.roads[m]), ...ROAD_MATS.map((m) => b.surfaceRoads[m])].forEach(add);
   list.push(b.heights.buffer, b.monuments.buffer, b.trees.buffer, b.fpCoords.buffer, b.fpStarts.buffer, b.fpBoxes.buffer, b.nameSegs.buffer, b.spawnPts.buffer);
   const out = list as unknown as Transferable[];
   if (b.groundImage) out.push(b.groundImage);
@@ -1207,7 +1210,7 @@ ctx.onmessage = async (e: MessageEvent<BuildRequest>) => {
     b.roofs = compactMesh(b.roofs);
     b.stationSigns = compactMesh(b.stationSigns);
     for (const g of b.groundWalls) g.arrays = compactMesh(g.arrays);
-    for (const m of ROAD_MATS) b.roads[m] = compactMesh(b.roads[m]);
+    for (const m of ROAD_MATS) { b.roads[m] = compactMesh(b.roads[m]); b.surfaceRoads[m] = compactMesh(b.surfaceRoads[m]); }
     const reply: WorkerReply = { type: "built", build: b };
     ctx.postMessage(reply, transferables(b));
   } catch (err) {

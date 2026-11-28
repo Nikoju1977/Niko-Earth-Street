@@ -36,3 +36,43 @@ export async function loadOrtho(x:number,y:number,signal:AbortSignal,delta=2):Pr
   try {const results=await Promise.allSettled([lane(),lane()]); if(ctrl.signal.aborted||results.some(r=>r.status==='rejected')) throw new Error('Orthophoto indisponible'); return canvas;}
   finally {clearTimeout(timeout);signal.removeEventListener('abort',abort);}
 }
+
+// WMS retrieves the exact same Web Mercator footprint in one request, with a
+// bounded WMTS fallback. No change to world coordinates or terrain heights.
+export function mercatorBounds(x:number,y:number):[number,number,number,number]{
+ if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=16384||y>=16384)throw new RangeError("Tuile invalide");
+ const r=20037508.343,step=2*r/16384;
+ return [-r+x*step,r-(y+1)*step,-r+(x+1)*step,r-y*step];
+}
+export function orthoWmsUrl(x:number,y:number,size:number){
+ if(![512,1024,2048].includes(size))throw new RangeError("Résolution invalide");
+ const q=new URLSearchParams({SERVICE:"WMS",VERSION:"1.3.0",REQUEST:"GetMap",LAYERS:"ORTHOIMAGERY.ORTHOPHOTOS",STYLES:"",CRS:"EPSG:3857",BBOX:mercatorBounds(x,y).join(","),WIDTH:String(size),HEIGHT:String(size),FORMAT:"image/jpeg"});
+ return "https://data.geopf.fr/wms-r?"+q.toString();
+}
+export async function loadPhotoTile(x:number,y:number,size:number,signal:AbortSignal){
+ const ctrl=new AbortController(),cancel=()=>ctrl.abort();
+ signal.addEventListener("abort",cancel,{once:true});if(signal.aborted)cancel();
+ const timer=setTimeout(cancel,16000);
+ try{
+  const res=await fetch(orthoWmsUrl(x,y,size),{signal:ctrl.signal,credentials:"omit",mode:"cors"});
+  if(!res.ok||!res.headers.get("content-type")?.startsWith("image/"))throw Error("WMS indisponible");
+  const blob=await res.blob();if(blob.size>18*1024*1024)throw Error("Image trop lourde");
+  const bmp=await createImageBitmap(blob);
+  try{
+   if(ctrl.signal.aborted||bmp.width!==size||bmp.height!==size)throw Error("Image invalide");
+   const canvas=document.createElement("canvas");canvas.width=canvas.height=size;
+   const g=canvas.getContext("2d");if(!g)throw Error("Canvas indisponible");
+   g.drawImage(bmp,0,0);
+   // Reject uniformly coloured no-data or error responses.
+   const pixels=g.getImageData(0,0,size,size).data;
+   let lo=255,hi=0;for(let i=0;i<pixels.length;i+=Math.max(4,Math.floor(size/16)*4)){const l=(pixels[i]+pixels[i+1]+pixels[i+2])/3;lo=Math.min(lo,l);hi=Math.max(hi,l);}
+   if(hi-lo<5)throw Error("Image sans données");
+   return {canvas,source:"WMS",size};
+  }finally{bmp.close();}
+ }catch(err){
+  if(signal.aborted)throw err;
+ }finally{clearTimeout(timer);signal.removeEventListener("abort",cancel);}
+ const delta=size===512?1:2;
+ const canvas=await loadOrtho(x,y,signal,delta);
+ return {canvas,source:"WMTS",size:canvas.width};
+}

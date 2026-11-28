@@ -8,7 +8,7 @@ import type { Origin } from "./geo";
 import { tileKey, worldToGlobal } from "./geo";
 import { createGroundFacade, type Materials } from "./materials";
 import { sampleGrid } from "./terrain";
-import { inPilot, loadOrtho } from "./ignOrtho";
+import { inPilot, loadPhotoTile } from "./ignOrtho";
 import { globalToLonLat } from "./geo";
 
 export type TileStatus = "none" | "queued" | "anticipated" | "loading" | "ready" | "error";
@@ -60,7 +60,9 @@ interface Entry {
   bounds?: { minx: number; minz: number; maxx: number; maxz: number };
 }
 
-const coniferGeo = new THREE.ConeGeometry(1, 2.6, 7).translate(0, 1.3, 0);
+const coniferGeo = new THREE.ConeGeometry(1, 2.6, 8).translate(0, 1.3, 0);
+const deciduousGeo = new THREE.IcosahedronGeometry(1,1).scale(1,1.15,.88).translate(0,1.2,0);
+const LEAFY = ["#57743c","#456333","#6b8144","#38572e"].map(c=>new THREE.Color(c));
 const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1, 5).translate(0, 0.5, 0);
 const poolGeo = new THREE.PlaneGeometry(13, 13);
 poolGeo.rotateX(-Math.PI / 2);
@@ -108,9 +110,10 @@ export class TileManager {
     if(hide){this.hiddenSurveyKey=key;}else if(this.hiddenSurveyKey===key){this.hiddenSurveyKey=null;}
     const group=this.tiles.get(key)?.group;if(group)group.visible=!hide;
   }
-  private photoJob: {entry:Entry; group:THREE.Group; ctrl:AbortController} | null = null;
-  private photoMaps = new Map<Entry,{material:THREE.MeshStandardMaterial; original:THREE.Texture|null; photo:THREE.Texture; color:THREE.Color}>();
+  private photoJob: {entry:Entry; group:THREE.Group; ctrl:AbortController; size:number} | null = null;
+  private photoMaps = new Map<Entry,{material:THREE.MeshStandardMaterial; original:THREE.Texture|null; photo:THREE.Texture; color:THREE.Color; size:number; requested:number; source:string; roadMeshes:THREE.Object3D[]; roof:THREE.Mesh|undefined; roofOriginal:THREE.Material|undefined; roofPhoto:THREE.MeshStandardMaterial|undefined}>();
   private photoRetry = new Map<Entry,number>();
+  private photoMobile=window.matchMedia("(pointer:coarse)").matches;
   setPhotoTerrain(enabled:boolean) {
     this.photoEnabled=enabled;
     if(!enabled) {this.photoJob?.ctrl.abort();for(const e of [...this.photoMaps.keys()])this.restorePhoto(e);this.photoRetry.clear();}
@@ -118,33 +121,69 @@ export class TileManager {
   photoStatus(x:number,z:number) {
     const {tx,ty}=this.tileAt(x,z), e=this.tiles.get(tileKey(tx,ty));
     if(!this.photoEnabled) return "Synthétique";
-    if(!inPilot(this.origin.lat,this.origin.lon) || !inPilot(globalToLonLat(tx+.5,ty+.5).lat,globalToLonLat(tx+.5,ty+.5).lon)) return "Hors zone pilote";
-    if(e && this.photoMaps.has(e)) return "Orthophoto IGN";
-    if(e && (this.photoRetry.get(e)??0)>performance.now()) return "Synthétique (IGN indisponible)";
+    const ll=globalToLonLat(tx+.5,ty+.5);
+    if(!inPilot(ll.lat,ll.lon))return "Hors zone pilote";
+    const p=e&&this.photoMaps.get(e);
+    if(p)return "IGN "+p.source+" "+p.size+"² · "+this.photoMaps.size+" dalles";
+    if(e&&(this.photoRetry.get(e)??0)>performance.now())return "Synthétique (IGN indisponible)";
     return "Synthétique (chargement)";
   }
-  private restorePhoto(e:Entry) {
-    const p=this.photoMaps.get(e); if(!p)return;
-    p.material.map=p.original;p.material.color.copy(p.color);p.material.needsUpdate=true;p.photo.dispose();
-    this.photoMaps.delete(e);
+  private restorePhoto(e:Entry){
+    const p=this.photoMaps.get(e);if(!p)return;
+    p.material.map=p.original;p.material.color.copy(p.color);p.material.needsUpdate=true;
+    for(const road of p.roadMeshes)road.visible=true;
+    if(p.roof&&p.roofOriginal)p.roof.material=p.roofOriginal;
+    p.roofPhoto?.dispose();p.photo.dispose();this.photoMaps.delete(e);
   }
-  private updatePhoto(tx:number,ty:number) {
+  private updatePhoto(tx:number,ty:number){
     if(!this.photoEnabled)return;
+    const ring=(e:Entry)=>Math.max(Math.abs(e.x-tx),Math.abs(e.y-ty));
     const ll=globalToLonLat(tx+.5,ty+.5);
-    const e=this.tiles.get(tileKey(tx,ty));
-    if(!inPilot(this.origin.lat,this.origin.lon)||!inPilot(ll.lat,ll.lon)) {this.photoJob?.ctrl.abort();for(const old of [...this.photoMaps.keys()])this.restorePhoto(old);return;}
-    if(this.photoJob){if(this.photoJob.entry!==e||this.photoJob.group!==e?.group)this.photoJob.ctrl.abort();return;}
-    if(!e||!e.group||e.status!=="ready"||this.photoMaps.has(e)||(this.photoRetry.get(e)??0)>performance.now())return;
+    if(!inPilot(ll.lat,ll.lon)){this.photoJob?.ctrl.abort();for(const old of [...this.photoMaps.keys()])this.restorePhoto(old);return;}
+    const limit=this.photoMobile?5:9;
+    for(const e of [...this.photoMaps.keys()])if(ring(e)>1)this.restorePhoto(e);
+    if(this.photoJob){if(ring(this.photoJob.entry)>1||this.photoJob.entry.group!==this.photoJob.group)this.photoJob.ctrl.abort();return;}
+    // One network job at a time; centre first, then immediate neighbours.
+    const candidates=[...this.tiles.values()].filter(e=>{
+      if(!e.group||e.status!=="ready"||ring(e)>1||(this.photoRetry.get(e)??0)>performance.now())return false;
+      const p=globalToLonLat(e.x+.5,e.y+.5);if(!inPilot(p.lat,p.lon))return false;
+      const size=ring(e)===0?2048:1024;
+      const old=this.photoMaps.get(e);return !old||old.requested<size;
+    }).sort((a,b)=>ring(a)-ring(b)||a.priority-b.priority);
+    const e=candidates[0];if(!e||!e.group)return;
+    const size=ring(e)===0?2048:1024;
+    if(!this.photoMaps.has(e)&&this.photoMaps.size>=limit){
+      const worst=[...this.photoMaps.keys()].sort((a,b)=>ring(b)-ring(a)||b.priority-a.priority)[0];
+      if(!worst||ring(worst)<ring(e)||ring(worst)===ring(e)&&worst.priority<=e.priority)return;
+      this.restorePhoto(worst);
+    }
     const mesh=e.group.getObjectByName("terrain") as THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>|undefined;
     if(!mesh)return;
-    const job={entry:e,group:e.group,ctrl:new AbortController()};this.photoJob=job;
-    void loadOrtho(e.x,e.y,job.ctrl.signal).then(canvas=>{
+    const job={entry:e,group:e.group,ctrl:new AbortController(),size};this.photoJob=job;
+    void loadPhotoTile(e.x,e.y,size,job.ctrl.signal).then(result=>{
       if(job.ctrl.signal.aborted||!this.photoEnabled||e.group!==job.group)return;
-      // 4 resident phototextures max; preserve the procedural texture for instant fallback.
-      while(this.photoMaps.size>=4){const old=this.photoMaps.keys().next().value;if(!old)break;this.restorePhoto(old);}
-      const p=new THREE.CanvasTexture(canvas);p.flipY=false;p.colorSpace=THREE.SRGBColorSpace;p.anisotropy=Math.min(this.aniso,8);p.needsUpdate=true;
-      const m=mesh.material;this.photoMaps.set(e,{material:m,original:m.map,photo:p,color:m.color.clone()});m.map=p;m.color.set(0xffffff);m.needsUpdate=true;
-      this.photoRetry.delete(e);
+      this.restorePhoto(e);
+      const photo=new THREE.CanvasTexture(result.canvas);photo.flipY=false;photo.colorSpace=THREE.SRGBColorSpace;photo.anisotropy=Math.min(this.aniso,this.photoMobile?4:8);
+      const material=mesh.material;
+      const roadMeshes=job.group.children.filter(o=>o.userData.surfaceRoad===true);
+      // Retain narrow 3D roads on the lower-resolution fallback, and always retain bridges.
+      if(result.size>=2048)for(const road of roadMeshes)road.visible=false;
+      const roof=job.group.getObjectByName("photo-roofs") as THREE.Mesh|undefined;
+      const roofOriginal=roof&&!Array.isArray(roof.material)?roof.material:undefined;
+      let roofPhoto:THREE.MeshStandardMaterial|undefined;
+      if(roof&&roofOriginal&&result.size>=1024){
+        const pos=roof.geometry.getAttribute("position"),uv=new Float32Array(pos.count*2),o=this.origin;
+        let inside=true;
+        for(let i=0;i<pos.count;i++){
+          const u=pos.getX(i)/o.mpt+o.gx0-e.x,v=pos.getZ(i)/o.mpt+o.gy0-e.y;
+          if(u<-.001||u>1.001||v<-.001||v>1.001)inside=false;
+          uv[i*2]=u;uv[i*2+1]=v;
+        }
+        // Never stretch the tile edge onto a roof crossing the imagery bounds.
+        if(inside){roof.geometry.setAttribute("uv",new THREE.BufferAttribute(uv,2));roofPhoto=new THREE.MeshStandardMaterial({map:photo,roughness:.92});roof.material=roofPhoto;}
+      }
+      this.photoMaps.set(e,{material,original:material.map,photo,color:material.color.clone(),size:result.size,requested:size,source:result.source,roadMeshes,roof,roofOriginal,roofPhoto});
+      material.map=photo;material.color.set(0xffffff);material.needsUpdate=true;this.photoRetry.delete(e);
     }).catch(()=>{if(!job.ctrl.signal.aborted&&e.group===job.group)this.photoRetry.set(e,performance.now()+60000);}).finally(()=>{if(this.photoJob===job)this.photoJob=null;});
   }
   private waiters = new Map<string, Array<() => void>>();
@@ -403,13 +442,14 @@ export class TileManager {
     e.minH = Number.isFinite(m) ? m : undefined;
     const g = new THREE.Group();
     g.name = e.key;
-    const add = (arr: MeshArrays, mat: THREE.Material, cast: boolean, uv = true) => {
+    const add = (arr: MeshArrays, mat: THREE.Material, cast: boolean, uv = true, name?:string) => {
       const geo = geometry(arr, uv);
       if (!geo) return;
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
+      if(name){mesh.name=name;if(name==="surface-road")mesh.userData.surfaceRoad=true;}
       g.add(mesh);
     };
     // Terrain with this tile's painted land cover
@@ -431,7 +471,7 @@ export class TileManager {
       tm.matrixAutoUpdate = false;
       g.add(tm);
     }
-    for (const m of ROAD_MATS) add(b.roads[m], this.mats.roads[m], false);
+    for (const m of ROAD_MATS) { add(b.roads[m], this.mats.roads[m], false); add(b.surfaceRoads[m],this.mats.roads[m],false,true,"surface-road"); }
     add(b.walls, this.mats.walls, true);
     for (const w of b.groundWalls) add(w.arrays, this.groundMaterial(w.key), true);
     if (b.stationAtlas && b.stationSigns.pos.length) {
@@ -450,7 +490,7 @@ export class TileManager {
     }
 
     add(b.plainWalls, this.mats.stone, true);
-    add(b.roofs, this.mats.roofs, true, false);
+    add(b.roofs, this.mats.roofs, true, false,"photo-roofs");
 
     const n = b.trees.length / 6;
     if (n > 0) {
@@ -460,23 +500,23 @@ export class TileManager {
       // moins par tuile sur les 40 tuiles de la couronne.
       const withTrunk = !this.hideTrees;
       const trunks = withTrunk ? new THREE.InstancedMesh(trunkGeo, this.mats.trunk, n) : null;
-      const conifer = new THREE.InstancedMesh(coniferGeo, this.mats.leaves, n);
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-      if (trunks) {
-        for (let i = 0; i < n; i++) {
-          const x = b.trees[i * 6], y = b.trees[i * 6 + 1], z = b.trees[i * 6 + 2], sc = b.trees[i * 6 + 3];
-          m4.compose(p.set(x, y, z), q.identity(), s.set(sc, 4 * sc, sc));
-          trunks.setMatrixAt(i, m4);
+      const conifer=new THREE.InstancedMesh(coniferGeo,this.mats.leaves,n);
+      const leafy=new THREE.InstancedMesh(deciduousGeo,this.mats.leaves,n);
+      const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),s=new THREE.Vector3(),p=new THREE.Vector3();
+      let nc=0,nl=0;
+      for(let i=0;i<n;i++){
+        const x=b.trees[i*6],y=b.trees[i*6+1],z=b.trees[i*6+2],sc=b.trees[i*6+3],kind=b.trees[i*6+4],sh=b.trees[i*6+5];
+        if(trunks){m4.compose(p.set(x,y,z),q.identity(),s.set(sc,3.8*sc,sc));trunks.setMatrixAt(i,m4);}
+        q.setFromAxisAngle(new THREE.Vector3(0,1,0),sh*Math.PI*2);
+        if(kind===1){
+          m4.compose(p.set(x,y+1.4*sc,z),q,s.set(sc*1.9,sc*2.7,sc*1.9));conifer.setMatrixAt(nc,m4);conifer.setColorAt(nc++,CONIFER[Math.min(CONIFER.length-1,Math.floor(sh*CONIFER.length))]);
+        }else{
+          m4.compose(p.set(x,y+2.6*sc,z),q,s.set(sc*2.3,sc*2.1,sc*2.0));leafy.setMatrixAt(nl,m4);leafy.setColorAt(nl++,LEAFY[Math.min(LEAFY.length-1,Math.floor(sh*LEAFY.length))]);
         }
       }
-      for (let i = 0; i < n; i++) {
-        const x = b.trees[i * 6], y = b.trees[i * 6 + 1], z = b.trees[i * 6 + 2], sc = b.trees[i * 6 + 3] * 2.6, sh = b.trees[i * 6 + 5];
-        m4.compose(p.set(x, y + 1.5 * (sc / 2.6), z), q.identity(), s.set(sc, sc * 1.6, sc));
-        conifer.setMatrixAt(i, m4);
-        conifer.setColorAt(i, CONIFER[Math.floor(sh * CONIFER.length)]);
-      }
-      conifer.count = n;
-      for (const im of trunks ? [trunks, conifer] : [conifer]) {
+      conifer.count=nc;leafy.count=nl;
+      for(const im of trunks?[trunks,conifer,leafy]:[conifer,leafy]){
+        if(im.count===0){im.dispose();continue;}
         // Pas d'ombre portée : c'était la vraie dépense GPU des arbres (passes d'ombre par tuile).
         im.castShadow = false;
         im.receiveShadow = true;

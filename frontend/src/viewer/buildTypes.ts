@@ -47,7 +47,8 @@ export interface TileBuild {
   monuments: Float32Array; // stride 4: x, y, z, radius (éclairage nocturne bâtiments publics)
   plainWalls: MeshArrays;
   roofs: MeshArrays;
-  roads: Record<RoadMat, MeshArrays>; // ponts & portails de tunnels uniquement
+  roads: Record<RoadMat, MeshArrays>; // ponts & portails de tunnels
+  surfaceRoads: Record<RoadMat, MeshArrays>; // chaussées au sol, masquables sans supprimer les ponts
   trees: Float32Array; // stride 6: x, y, z, scale, type (0 leafy, 1 conifer), shade
   fpCoords: Float32Array; // footprint rings (x,z pairs)
   fpStarts: Int32Array;
