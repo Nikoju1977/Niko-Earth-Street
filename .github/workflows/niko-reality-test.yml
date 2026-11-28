@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'e25c60db3b2e0aeda5767bc8fa73d49906f6aa3e'
+          ref: '66c7e2788c169aedbb2bd303463c6d51e7ee6b3d'
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
