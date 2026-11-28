@@ -20,8 +20,9 @@ function noise(g: CanvasRenderingContext2D, w: number, h: number, amount: number
 
 function tex(c: HTMLCanvasElement, aniso: number, srgb = true) {
   const t = new THREE.CanvasTexture(c);
+  t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = aniso;
+  t.anisotropy = Math.min(aniso,window.matchMedia("(pointer: coarse)").matches?4:8);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -135,16 +136,18 @@ export function createMaterials(aniso: number): Materials {
     g.fillStyle = "#aaaaaa"; g.fillRect(125, 60, 6, 134); g.fillRect(74, 112, 108, 5);
     g.fillStyle = "#b0b0b0"; g.fillRect(60, 199, 136, 4);
   }), aniso, false);
-  textures.push(facadeHeight);
+  const facadeRoughness=tex(canvas(256,256,g=>{g.fillStyle="#dddddd";g.fillRect(0,0,256,256);g.fillStyle="#454545";g.fillRect(74,60,108,134);g.fillStyle="#aaaaaa";g.fillRect(125,60,6,134);g.fillRect(74,112,108,5);}),aniso,false);
+  const roadHeight=tex(canvas(128,512,g=>{g.fillStyle="#808080";g.fillRect(0,0,128,512);let seed=12345;for(let i=0;i<12000;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const x=seed%128;seed=(Math.imul(seed,1664525)+1013904223)>>>0;const y=seed%512;const n=85+(seed>>>24)%85;g.fillStyle="rgb("+n+","+n+","+n+")";g.fillRect(x,y,1,1);}}),aniso,false);
+  textures.push(facadeHeight,facadeRoughness,roadHeight);
   const groundTex = tGrass.clone();
   groundTex.repeat.set(9000, 9000);
   textures.push(groundTex);
 
   const road = (map: THREE.Texture) =>
-    new THREE.MeshStandardMaterial({ map, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    new THREE.MeshStandardMaterial({ map, bumpMap:map===tMajor||map===tMinor?roadHeight:null,bumpScale:.012,roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
   const m: Materials = {
-    walls: new THREE.MeshStandardMaterial({ map: tFacade, bumpMap: facadeHeight, bumpScale: 0.035, vertexColors: true, roughness: 0.82, metalness: 0 }),
+    walls: new THREE.MeshStandardMaterial({ map: tFacade, bumpMap: facadeHeight, bumpScale: 0.035, roughnessMap:facadeRoughness,vertexColors: true, roughness: 0.95, metalness: 0 }),
     stone: new THREE.MeshStandardMaterial({ map: tPlaster, vertexColors: true, roughness: 0.9 }),
     roofs: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
     ground: new THREE.MeshStandardMaterial({ map: groundTex, color: "#97a771", roughness: 1 }),

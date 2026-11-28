@@ -1,5 +1,6 @@
 // Three.js engine: daylight scene, first-person walk + fly controls, streaming world.
 import * as THREE from "three";
+import { stick, damping, renderBudget, type GraphicsMode } from "./motion";
 import { nextQuality } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
@@ -101,6 +102,13 @@ export class Engine {
   private raf = 0;
   private clock = new THREE.Clock();
   private keys = new Set<string>();
+  private analog = {x:0,y:0};
+  private lookSensitivity = 1;
+  private walkSpeed = 1.8;
+  private bobEnabled = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private graphicsMode: GraphicsMode = "auto";
+  private viewFov = 70;
+  private coarse = window.matchMedia("(pointer: coarse)").matches;
   private yaw = 0;
   private pitch = 0;
   private vel = new THREE.Vector3();
@@ -123,7 +131,7 @@ export class Engine {
   private slowSeconds = 0;
   private busy = false;
   private anim: { from: number; to: number; t0: number; dur: number; resolve: () => void } | null = null;
-  private drag: { x: number; y: number; moved: number } | null = null;
+  private drag: { id:number; x: number; y: number; moved: number; type:string } | null = null;
   private disposed = false;
   private cleanup: Array<() => void> = [];
   private overlays: OverlayLayer;
@@ -133,7 +141,7 @@ export class Engine {
     this.container = container;
     this.cb = cb;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(renderBudget(container.clientWidth,container.clientHeight,window.devicePixelRatio,this.graphicsMode,0,this.coarse).ratio);
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -143,7 +151,7 @@ export class Engine {
     this.renderer.domElement.style.touchAction = "none";
     container.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.3, 14000);
+    this.camera = new THREE.PerspectiveCamera(this.viewFov, Math.max(1,container.clientWidth) / Math.max(1,container.clientHeight), 0.2, 14000);
     this.camera.rotation.order = "YXZ";
     this.camera.position.set(0, EYE, 0);
 
@@ -151,11 +159,11 @@ export class Engine {
 
     // Lights
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(this.coarse?1024:2048, this.coarse?1024:2048);
     const sc = this.sun.shadow.camera;
     sc.left = -120; sc.right = 120; sc.top = 120; sc.bottom = -120; sc.near = 1; sc.far = 900;
     this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.5;
+    this.sun.shadow.normalBias = 0.2;
     this.scene.add(this.sun, this.sun.target, this.hemi);
 
     // Sky dome + sun disc
@@ -283,6 +291,14 @@ export class Engine {
 
   setPhotoTerrain(enabled:boolean) { this.tiles.setPhotoTerrain(enabled); this.publish(true); }
 
+  setAnalog(x:number,y:number){ this.analog=stick(x,y); }
+  setLookSensitivity(v:number){ if(Number.isFinite(v))this.lookSensitivity=THREE.MathUtils.clamp(v,.45,2); }
+  setWalkSpeed(v:number){ if(Number.isFinite(v))this.walkSpeed=THREE.MathUtils.clamp(v,1,3.2); }
+  setViewFov(v:number){ if(Number.isFinite(v)){this.viewFov=THREE.MathUtils.clamp(v,50,90);this.camera.fov=this.viewFov;this.camera.updateProjectionMatrix();} }
+  setHeadBob(v:boolean){this.bobEnabled=v;}
+  setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget(); }
+  private resetInput(){this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);}
+
   setVirtualKey(code: string, down: boolean) {
     if (down) this.keys.add(code);
     else this.keys.delete(code);
@@ -328,6 +344,7 @@ export class Engine {
   setMode(mode: Mode) {
     if (mode === this.mode) return;
     this.mode = mode;
+    this.resetInput();
     const p = this.camera.position;
     if (mode === "fly") {
       this.targetY = Math.max(this.agl, 45);
@@ -458,6 +475,7 @@ export class Engine {
   async teleport(lat: number, lon: number, label: string, instant = false) {
     if (this.busy) return;
     this.busy = true;
+    this.resetInput();
     const p = this.camera.position;
     try {
       if (!instant) {
@@ -530,7 +548,7 @@ export class Engine {
     const el = this.renderer.domElement;
     const isTyping = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+      return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "BUTTON" || t.isContentEditable);
     };
     const kd = (e: KeyboardEvent) => {
       if (isTyping(e)) return;
@@ -542,16 +560,19 @@ export class Engine {
       this.keys.add(e.code);
     };
     const ku = (e: KeyboardEvent) => this.keys.delete(e.code);
-    const blur = () => this.keys.clear();
-    const look = (dx: number, dy: number) => {
-      this.yaw -= dx * 0.0022;
-      this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0022, -1.45, 1.45);
+    const blur = () => this.resetInput();
+    const hidden = () => {if(document.hidden)this.resetInput();};
+    const look = (dx: number, dy: number,scale=1) => {
+      const gain=.0022*this.lookSensitivity*scale;
+      this.yaw -= THREE.MathUtils.clamp(dx,-240,240)*gain;
+      this.pitch = THREE.MathUtils.clamp(this.pitch - THREE.MathUtils.clamp(dy,-240,240)*gain, -1.45, 1.45);
     };
     const mm = (e: MouseEvent) => {
       if (document.pointerLockElement === el) look(e.movementX, e.movementY);
     };
     const pd = (e: PointerEvent) => {
-      this.drag = { x: e.clientX, y: e.clientY, moved: 0 };
+      if(this.drag || (e.pointerType==="mouse" && e.button!==0) || document.pointerLockElement===el)return;
+      this.drag = { id:e.pointerId,x: e.clientX, y: e.clientY, moved: 0,type:e.pointerType };
       try {
         el.setPointerCapture(e.pointerId);
       } catch {
@@ -559,42 +580,50 @@ export class Engine {
       }
     };
     const pm = (e: PointerEvent) => {
-      if (!this.drag || document.pointerLockElement === el) return;
+      if (!this.drag || this.drag.id!==e.pointerId || document.pointerLockElement === el) return;
       const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y;
       this.drag.moved += Math.abs(dx) + Math.abs(dy);
       this.drag.x = e.clientX;
       this.drag.y = e.clientY;
-      look(dx * 1.6, dy * 1.6);
+      look(dx,dy,this.drag.type==="touch"?1.25:1);
     };
-    const pu = () => {
-      if (this.drag && this.drag.moved < 4 && document.pointerLockElement !== el) this.lockPointer();
+    const cancel = (e:PointerEvent) => {if(this.drag?.id===e.pointerId)this.drag=null;};
+    const pu = (e:PointerEvent) => {
+      if(this.drag?.id!==e.pointerId)return;
+      if (this.drag.type==="mouse" && this.drag.moved < 4 && document.pointerLockElement !== el) this.lockPointer();
       this.drag = null;
     };
-    const plc = () => this.cb.onLockChange(document.pointerLockElement === el);
+    const plc = () => {if(document.pointerLockElement!==el)this.resetInput();this.cb.onLockChange(document.pointerLockElement === el);};
     const rs = () => {
-      const w = this.container.clientWidth, h = this.container.clientHeight;
-      this.renderer.setSize(w, h);
+      const w = Math.max(1,this.container.clientWidth), h = Math.max(1,this.container.clientHeight);
+      this.applyRenderBudget();
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     };
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
     window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange",hidden);
     document.addEventListener("mousemove", mm);
     document.addEventListener("pointerlockchange", plc);
     el.addEventListener("pointerdown", pd);
     el.addEventListener("pointermove", pm);
     el.addEventListener("pointerup", pu);
+    el.addEventListener("pointercancel",cancel);
+    el.addEventListener("lostpointercapture",cancel);
     window.addEventListener("resize", rs);
     this.cleanup.push(() => {
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange",hidden);
       document.removeEventListener("mousemove", mm);
       document.removeEventListener("pointerlockchange", plc);
       el.removeEventListener("pointerdown", pd);
       el.removeEventListener("pointermove", pm);
       el.removeEventListener("pointerup", pu);
+      el.removeEventListener("pointercancel",cancel);
+      el.removeEventListener("lostpointercapture",cancel);
       window.removeEventListener("resize", rs);
       if (document.pointerLockElement === el) document.exitPointerLock();
     });
@@ -615,8 +644,8 @@ export class Engine {
   private step(dt: number) {
     const k = this.keys;
     const p = this.camera.position;
-    const fwd = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
-    const side = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
+    const fwd = THREE.MathUtils.clamp((k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0)+this.analog.y,-1,1);
+    const side = THREE.MathUtils.clamp((k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0)+this.analog.x,-1,1);
     const up = (k.has("Space") || k.has("KeyE") ? 1 : 0) - (k.has("KeyC") || k.has("ControlLeft") ? 1 : 0);
     const sprint = k.has("ShiftLeft") || k.has("ShiftRight");
 
@@ -624,11 +653,11 @@ export class Engine {
     const wish = new THREE.Vector3(-sy * fwd + cy * side, 0, -cy * fwd - sy * side);
     if (wish.lengthSq() > 1) wish.normalize();
     let speed: number;
-    if (this.mode === "walk") speed = sprint ? 11 : 3.2;
-    else speed = (sprint ? 90 : 28) * Math.max(1, this.agl / 80);
+    if (this.mode === "walk") speed = this.walkSpeed*(sprint?2.3:1);
+    else speed = (sprint ? 75 : 18) * Math.max(1, this.agl / 80);
     const target = wish.multiplyScalar(speed);
     if (this.mode === "fly") target.y = up * speed * 0.7;
-    const a = 1 - Math.exp(-dt * (this.mode === "walk" ? 9 : 4));
+    const a = damping(dt,this.mode==="walk"?(wish.lengthSq()<.001?15:10):6);
     this.vel.lerp(target, a);
 
     if (this.anim) {
@@ -656,7 +685,7 @@ export class Engine {
       const moving = Math.hypot(this.vel.x, this.vel.z);
       this.bob += dt * moving * 2.2;
       const base = THREE.MathUtils.lerp(this.agl, EYE, 1 - Math.exp(-dt * 3));
-      this.agl = Math.abs(base - EYE) < 0.05 ? EYE + Math.sin(this.bob) * 0.035 * Math.min(1, moving / 3) : base;
+      this.agl = Math.abs(base - EYE) < 0.05 ? EYE + (this.bobEnabled?Math.sin(this.bob) * 0.018 * Math.min(1, moving / 2):0) : base;
     } else {
       p.x = nx;
       p.z = nz;
@@ -762,11 +791,13 @@ export class Engine {
     this.slowSeconds = q.slow;
     if (q.level === this.quality) return;
     this.quality = q.level;
-    const dpr = Math.min(window.devicePixelRatio, 1.5);
-    const ratio = [dpr, Math.min(dpr, 1), Math.min(dpr, 1), 0.75, 0.5][this.quality];
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
-    this.sun.castShadow = this.quality < 2;
+    this.applyRenderBudget();
+  }
+  private applyRenderBudget(){
+    const w=Math.max(1,this.container.clientWidth),h=Math.max(1,this.container.clientHeight);
+    const budget=renderBudget(w,h,window.devicePixelRatio,this.graphicsMode,this.quality,this.coarse);
+    this.renderer.setPixelRatio(budget.ratio);this.renderer.setSize(w,h);
+    this.sun.castShadow=budget.shadow;
   }
 
   private publish(force: boolean) {

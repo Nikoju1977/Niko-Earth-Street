@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { GraphicsMode } from "@/viewer/motion";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
 import { Compass, Crosshair, MapPinned } from "lucide-react";
@@ -29,7 +30,12 @@ export default function Explorer() {
   const [help, setHelp] = useState(false);
   const [immersive, setImmersive] = useState(false);
   const [look, setLook] = useState<WorldLook>("cinema");
-  const [photo, setPhoto] = useState(false);
+  const [photo, setPhoto] = useState(true);
+  const [graphics,setGraphics]=useState<GraphicsMode>("auto");
+  const [sensitivity,setSensitivity]=useState(1);
+  const [walkSpeed,setWalkSpeed]=useState(1.8);
+  const [fov,setFov]=useState(70);
+  const [headBob,setHeadBob]=useState(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [survey,setSurvey] = useState(false);
   const [streetMesh,setStreetMesh] = useState(false);
   const [routeMode, setRouteMode] = useState(false);
@@ -97,6 +103,7 @@ export default function Explorer() {
       return;
     }
     engine.current = e;
+    e.setPhotoTerrain(true);
     const w = window as unknown as { __france3d?: Engine; __rausmap?: Engine; __eraus?: Engine };
     w.__france3d = e;
     w.__rausmap = e;
@@ -210,6 +217,12 @@ export default function Explorer() {
           </div>
           <div className="flex flex-col items-end gap-2">
           <ControlsBar mode={mode} onMode={onMode} time={time} onTime={onTime} weatherLabel={hud?.weatherLabel} onHelp={() => setHelp(true)} />
+          <details className="world-options"><summary>Graphismes & commandes</summary>
+          <div className="world-settings"><label>Qualité <select value={graphics} onChange={ev=>{const v=ev.target.value as GraphicsMode;setGraphics(v);engine.current?.setGraphicsMode(v);}}><option value="auto">Automatique</option><option value="smooth">Fluidité</option><option value="detail">Détails</option></select></label>
+          <label>Sensibilité <input type="range" min=".45" max="2" step=".05" value={sensitivity} onChange={ev=>{const v=Number(ev.target.value);setSensitivity(v);engine.current?.setLookSensitivity(v);}}/><output>{sensitivity.toFixed(2)}</output></label>
+          <label>Vitesse à pied <input type="range" min="1" max="3.2" step=".1" value={walkSpeed} onChange={ev=>{const v=Number(ev.target.value);setWalkSpeed(v);engine.current?.setWalkSpeed(v);}}/><output>{walkSpeed.toFixed(1)} m/s</output></label>
+          <label>Champ de vision <input type="range" min="50" max="90" step="5" value={fov} onChange={ev=>{const v=Number(ev.target.value);setFov(v);engine.current?.setViewFov(v);}}/><output>{fov}°</output></label>
+          <label><input type="checkbox" checked={headBob} onChange={ev=>{setHeadBob(ev.target.checked);engine.current?.setHeadBob(ev.target.checked);}}/> Balancement de marche</label></div>
           <div className="aaa-actions" aria-label="Rendu et navigation">
             <button type="button" aria-pressed={streetMesh} onClick={()=>{const v=!streetMesh;setStreetMesh(v);engine.current?.setStreetMesh(v);}} data-testid="street-preview-toggle">{streetMesh?"Quitter aperçu":"Aperçu façades 3D"}</button>
             {streetMesh && <span role="status" className="text-xs text-white">{hud?.streetSource ?? "Recherche"} · Superposition de contrôle</span>}
@@ -221,7 +234,7 @@ export default function Explorer() {
               {Object.entries(WORLD_LOOKS).map(([id, profile]) => <option value={id} key={id}>{profile.label}</option>)}
             </select>
             <button type="button" aria-pressed={routeMode} disabled={!hud} onClick={() => {setRouteMode(v=>!v);clearRoute();}}>{routeMode ? "Destination GPS" : "Tracer un trajet"}</button>
-          </div>
+          </div></details>
           <p
             className="pointer-events-auto max-w-[440px] text-right font-mono text-[9px] leading-tight text-slate-400/70 [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
             data-testid="hud-attribution"
@@ -240,7 +253,7 @@ export default function Explorer() {
         </header>
 
         <div className="absolute bottom-4 left-4 flex flex-col gap-3">
-          <TouchPad mode={mode} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} />
+          <TouchPad mode={mode} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} onAnalog={(x,y)=>engine.current?.setAnalog(x,y)} />
           {panneaux.position && (
             <div className="pointer-events-auto">
               <Telemetry hud={hud} />
