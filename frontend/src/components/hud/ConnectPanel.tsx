@@ -1,10 +1,11 @@
 import {useEffect,useRef,useState} from "react";
 import type {Engine,HudState} from "@/viewer/Engine";
 import {connectRequest,type RoomSession,type RemotePlayer,type RoomMessage} from "@/viewer/connect";
-export default function ConnectPanel({engine,hud}:{engine:{current:Engine|null};hud:HudState|null}){
+export default function ConnectPanel({engine,hud,onPlayers}:{engine:{current:Engine|null};hud:HudState|null;onPlayers?:(players:RemotePlayer[])=>void}){
  const [nick,setNick]=useState(""),[invite,setInvite]=useState(""),[consent,setConsent]=useState(false),[session,setSession]=useState<RoomSession|null>(null),[people,setPeople]=useState<RemotePlayer[]>([]),[messages,setMessages]=useState<RoomMessage[]>([]),[draft,setDraft]=useState(""),[status,setStatus]=useState(""),[busy,setBusy]=useState(false);
  const latest=useRef(hud);latest.current=hud;const current=useRef<RoomSession|null>(null);const active=useRef(true);
  useEffect(()=>{active.current=true;return()=>{active.current=false;const s=current.current;current.current=null;engine.current?.setRemotePlayers([]);if(s)void connectRequest("/leave",{},s.token).catch(()=>{});};},[engine]);
+ useEffect(()=>{onPlayers?.(people);},[people,onPlayers]);
  const stop=()=>{current.current=null;setSession(null);setPeople([]);setMessages([]);engine.current?.setRemotePlayers([]);};
  async function join(create:boolean){
   if(!consent||busy||!nick.trim())return;setBusy(true);setStatus("Connexion…");
@@ -15,7 +16,7 @@ export default function ConnectPanel({engine,hud}:{engine:{current:Engine|null};
    if(document.hidden||!latest.current){timer=setTimeout(poll,3000);return;}
    const h=latest.current;ctrl=new AbortController();const timeout=setTimeout(()=>ctrl?.abort(),10000);
    try{const data=await connectRequest<{players:RemotePlayer[];messages:RoomMessage[]}>("/sync",{lat:h.lat,lon:h.lon,heading:h.heading,mode:h.mode},session.token,ctrl.signal);if(!live||current.current!==session)return;setPeople(data.players);setMessages(data.messages);engine.current?.setRemotePlayers(data.players);setStatus("Connecté · positions du jeu");}
-   catch(e){if(!live)return;if((e as {status?:number}).status===401){stop();setStatus("Salon ou session expiré");return;}setStatus("Réseau temporairement indisponible");engine.current?.setRemotePlayers([]);}
+   catch(e){if(!live)return;if((e as {status?:number}).status===401){stop();setStatus("Salon ou session expiré");return;}setStatus("Réseau temporairement indisponible");setPeople([]);engine.current?.setRemotePlayers([]);}
    finally{clearTimeout(timeout);if(live)timer=setTimeout(poll,2500);}
   }
   timer=setTimeout(poll,1400);return()=>{live=false;clearTimeout(timer);ctrl?.abort();engine.current?.setRemotePlayers([]);};
