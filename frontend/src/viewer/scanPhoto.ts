@@ -20,15 +20,19 @@ export function photoCoverage(points:Point[],frames:PhotoFrame[]){
  let n=0;for(const p of points)if(frames.some(f=>projectMeasured(p,f)!==null))n++;
  return n/points.length;
 }
-export function keepCoveragePhoto(frames:PhotoFrame[],f:PhotoFrame,points:Point[],max=7){
+export function keepCoveragePhoto(frames:PhotoFrame[],f:PhotoFrame,points:Point[],max=7,geometry?:{positions:Float32Array;indices:Uint16Array}){
  if(!points.length){keepPhoto(frames,f,max);return;}
  const stride=Math.max(1,Math.ceil(points.length/1800)),sample=points.filter((_,i)=>i%stride===0);
- const all=[...frames,f],count=new Uint8Array(sample.length),masks=all.map(frame=>Uint8Array.from(sample,p=>projectMeasured(p,frame)?1:0));
+ const all=[...frames,f];
+ const faceCount=geometry?geometry.indices.length/3:0,faceStep=Math.max(1,Math.ceil(faceCount/600));
+ const triangles:[Point,Point,Point][]=[];
+ if(geometry){const point=(i:number):Point=>[geometry.positions[i*3],geometry.positions[i*3+1],geometry.positions[i*3+2]];for(let i=0;i<faceCount;i+=faceStep){const j=i*3;triangles.push([point(geometry.indices[j]),point(geometry.indices[j+1]),point(geometry.indices[j+2])]);}}
+ const count=new Uint8Array(sample.length+triangles.length),masks=all.map(frame=>{const mask=new Uint8Array(count.length);for(let i=0;i<sample.length;i++)mask[i]=projectMeasured(sample[i],frame)?1:0;for(let i=0;i<triangles.length;i++)mask[sample.length+i]=facePhotoProjection(...triangles[i],frame)?1:0;return mask;});
  for(const mask of masks)for(let i=0;i<mask.length;i++)count[i]+=mask[i];
  let newHits=0;for(let i=0;i<count.length;i++){if(count[i]===1&&masks[all.length-1][i])newHits++;}
  const close=frames.findIndex(a=>Math.hypot(a.position[0]-f.position[0],a.position[1]-f.position[1],a.position[2]-f.position[2])<.20&&a.forward.reduce((s,v,i)=>s+v*f.forward[i],0)>.985);
  if(frames.length<max&&!(close>=0&&newHits<Math.max(2,sample.length*.005))){frames.push(f);return;}
- const loss=(k:number)=>masks[k].reduce((n,v,i)=>n+(v&&count[i]===1?1:0),0);
+ const loss=(k:number)=>masks[k].reduce((n,v,i)=>n+(v&&count[i]===1?(i>=sample.length?4:1):0),0);
  // Prefer coverage first, then image quality only when both cover the same amount.
  let drop=all.length-1,best=loss(drop);
  for(let k=0;k<frames.length;k++){const l=loss(k);if(l<best||(l===best&&all[k].score<all[drop].score)){drop=k;best=l;}}
