@@ -1,0 +1,2 @@
+# Multisource preview
+IGN footprint takes priority; overlapping OSM geometry is omitted and missing roof tags may be filled; remaining non-overlapping features are capped. IGN named MNT samples refine one tile near the player, with a 25-point interpolated grid and transition at tile edges. This is not a classified LiDAR point cloud or a photogrammetric mesh. CARS and SkySplat require suitable stereo/multiview imagery and external processing; neither is executed in this browser build. Existing Panoramax projection remains guarded.

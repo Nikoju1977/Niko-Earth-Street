@@ -16,3 +16,4 @@ jobs:
       - run: node --test tests/*.test.mjs
       - run: node tests/live-street-fusion.mjs
       - run: node tests/live-osm-village.mjs
+      - run: node tests/live-ground.mjs
