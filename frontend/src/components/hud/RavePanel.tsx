@@ -4,7 +4,8 @@ import type {Engine} from "@/viewer/Engine";
 import {connectRequest,type RoomMessage,type RoomSession,type RemotePlayer} from "@/viewer/connect";
 import {streamUrl,encodeRave,decodeRave,raveOffers,playbackOffset,bassEnergy,type RaveOffer,type RaveEvent} from "@/viewer/raveProtocol";
 import "./RavePanel.css";
-export default function RavePanel({engine,session,people,messages}:{engine:{current:Engine|null};session:RoomSession;people:RemotePlayer[];messages:RoomMessage[]}){
+import StadiumPanel from "./StadiumPanel";
+export default function RavePanel({engine,session,people,messages,stadium,onEnterStadium}:{engine:{current:Engine|null};session:RoomSession;people:RemotePlayer[];messages:RoomMessage[];stadium:boolean;onEnterStadium?:()=>void}){
  const [url,setUrl]=useState(""),[live,setLive]=useState(true),[effects,setEffects]=useState(false),[volume,setVolume]=useState(.55),[status,setStatus]=useState("Aucune fête active"),[busy,setBusy]=useState(false),[playing,setPlaying]=useState(false),[selected,setSelected]=useState<RaveOffer|null>(null),[own,setOwn]=useState<RaveOffer|null>(null);
  const native=useRef<HTMLAudioElement>(null),fx=useRef<HTMLAudioElement>(null),active=useRef<HTMLAudioElement|null>(null),graph=useRef<{ctx:AudioContext;source:MediaElementAudioSourceNode;analyser:AnalyserNode;gain:GainNode}|null>(null),epoch=useRef(0),raf=useRef(0),lastFrame=useRef(0),current=useRef<RaveOffer|null>(null),mounted=useRef(true);
  const offers=useMemo(()=>raveOffers(messages,new Set([session.id,...people.filter(p=>p.mode==="walk").map(p=>p.id)])),[messages,people,session.id]);
@@ -31,7 +32,7 @@ export default function RavePanel({engine,session,people,messages}:{engine:{curr
  }
  async function endParty(){if(!own||busy)return;setBusy(true);try{await connectRequest("/chat",{body:encodeRave({v:1,type:"stop",id:own.id})},session.token);if(mounted.current){if(current.current?.id===own.id)stop("Fête terminée");setOwn(null);setStatus("Fin du mix annoncée");}}catch{if(mounted.current)setStatus("Annonce d'arrêt non envoyée : réessayez");}finally{if(mounted.current)setBusy(false);}}
  return <section className="niko-rave" data-testid="niko-rave">
- <strong>RAVE PARTY · DJ LINK</strong><small>Partagez un flux autorisé avec les piétons du salon. Chacun accepte et charge le lien lui-même ; aucun fichier audio privé n’est envoyé.</small>
+ <strong>RAVE PARTY · DJ LINK</strong><StadiumPanel engine={engine} session={session} people={people} messages={messages} stadium={stadium} onEnter={onEnterStadium}/><small>Partagez un flux autorisé avec les piétons du salon. Chacun accepte et charge le lien lui-même ; aucun fichier audio privé n’est envoyé.</small>
  <label>Flux audio HTTPS<input value={url} onChange={e=>setUrl(e.target.value)} maxLength={175} placeholder="https://…/mix.mp3"/></label>
  <label><input type="checkbox" checked={live} onChange={e=>setLive(e.target.checked)}/> Radio / mix en direct (latence variable)</label>
  <button type="button" disabled={busy||!url.trim()} onClick={()=>void announce()}>Inviter le salon à écouter</button>
