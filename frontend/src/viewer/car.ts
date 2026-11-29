@@ -6,10 +6,10 @@ export type CarInput={throttle:number;steer:number;brake:boolean;boost:boolean};
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const approach=(a:number,b:number,d:number)=>a<b?Math.min(b,a+d):Math.max(b,a-d);
 export const initialDrive={rpm:V8.idle,gear:1,shift:0,slip:0};
-export function engineTorque(rpm:number){const r=clamp(rpm,V8.idle,V8.redline);for(let i=1;i<curve.length;i++){const [x,y]=curve[i], [a,b]=curve[i-1];if(r<=x)return b+(y-b)*(r-a)/(x-a);}return curve[curve.length-1][1];}
+export function engineTorque(rpm:number){const r=clamp(Number.isFinite(rpm)?rpm:V8.idle,V8.idle,V8.redline);for(let i=1;i<curve.length;i++){const [x,y]=curve[i], [a,b]=curve[i-1];if(r<=x)return b+(y-b)*(r-a)/(x-a);}return curve[curve.length-1][1];}
 export function driveCar(state:CarState,input:CarInput,dt:number,blocked:(x:number,z:number,yaw:number)=>boolean,onImpact?:(speed:number,x:number,z:number,yaw:number)=>void):CarState{
  let s={...state};
- if(!Number.isFinite(s.speed)||!Number.isFinite(s.rpm)||!Number.isFinite(s.steer)||!Number.isFinite(s.shift)||!Number.isInteger(s.gear)||s.gear===0||s.gear< -1||s.gear>6)s={...s,speed:0,steer:0,...initialDrive};
+ if(!Number.isFinite(s.speed)||!Number.isFinite(s.rpm)||!Number.isFinite(s.steer)||!Number.isFinite(s.shift)||!Number.isFinite(s.slip)||!Number.isInteger(s.gear)||s.gear===0||s.gear< -1||s.gear>6)s={...s,speed:0,steer:0,...initialDrive};
  if(![s.x,s.z,s.yaw].every(Number.isFinite))return {...s,x:0,z:0,yaw:0,speed:0,steer:0,...initialDrive};
  const duration=clamp(Number.isFinite(dt)?dt:0,0,.05);
  const steps=Math.max(1,Math.ceil(duration*120)),h=duration/steps;
