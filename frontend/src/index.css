@@ -425,3 +425,20 @@
  .raus-world:has(.niko-media-tray>aside) .niko-connect-panel{max-height:calc(100dvh - 180px)}
 }
 .niko-stadium a,.niko-rave a{display:flex;align-items:center;min-height:44px;overflow-wrap:anywhere}.niko-stadium label,.niko-rave label{min-width:0;overflow-wrap:anywhere}.niko-stadium input,.niko-stadium select,.niko-rave input{max-width:100%;min-width:0}
+
+/* Dedicated Rave and Garage modes, with optional social room. */
+.raus-world .niko-dock [data-testid=mode-rave]{color:#eac3ff}
+.raus-world .niko-dock [data-testid=mode-garage]{color:#cde2ff}
+.raus-world .niko-dock [data-testid=mode-rave][aria-pressed=true]{background:#4b2852;color:#fff}
+.raus-world .niko-rave-console{position:absolute;z-index:35;top:calc(101px + env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 120px);overflow:auto;overscroll-behavior:contain;border:1px solid #916aa8;border-radius:12px;background:#1a192bf9;color:white;pointer-events:auto;font-size:13px}
+.raus-world .niko-rave-console:not([open]){display:none}
+.raus-world .niko-rave-console>summary{min-height:44px;padding:12px 58px 12px 12px;background:#39284c;cursor:pointer;font-weight:700}
+.niko-rave-console-body{display:grid;gap:8px;padding:10px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.niko-rave-console-body button{min-height:44px;padding:7px 10px;background:#303e56;border:1px solid #8295bf66;border-radius:8px;color:#fff}
+.niko-rave-console-body button:disabled{opacity:.45}
+.niko-rave-console-body label{display:grid;gap:5px}
+.niko-rave-console-body label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}
+.niko-rave-console-body input:not([type=checkbox]),.niko-rave-console-body select{min-width:0;width:100%;max-width:100%;padding:7px;background:#111b2b;border:1px solid #8295bf66;border-radius:7px;color:white;font-size:16px}
+.niko-rave-console-body small{color:#d2c9e6;line-height:1.4}
+@media(pointer:coarse) and (max-width:600px) and (min-height:481px){.raus-world .niko-rave-console{top:calc(158px + env(safe-area-inset-top));max-height:calc(100dvh - 170px);width:calc(100% - 24px)}.raus-world:has(.niko-media-tray>aside) .niko-rave-console{max-height:calc(100dvh - 232px)}}
+@media(max-height:480px){.raus-world .niko-rave-console{top:60px;width:min(440px,65vw);max-height:calc(100dvh - 72px)}.raus-world:has(.niko-media-tray>aside) .niko-rave-console{max-height:calc(100dvh - 130px)}}

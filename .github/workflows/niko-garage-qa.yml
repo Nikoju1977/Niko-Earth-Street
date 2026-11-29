@@ -58,8 +58,7 @@ jobs:
               await page.waitForFunction(()=>window.__france3d&&!window.__france3d.scanDiagnostics().renderFailed);
               await page.waitForFunction(()=>window.__france3d.scanDiagnostics().frames>1);
               await page.getByTestId("travel-overlay").waitFor({state:"hidden",timeout:60000});
-              await page.getByRole("button",{name:"Réglages",exact:true}).click();
-              await page.getByTestId("garage-settings").click({timeout:30000});
+              await page.getByTestId("mode-garage").click({timeout:30000});
               const panel=page.getByTestId("garage-panel");
               await panel.waitFor({state:"visible"});
               await panel.getByRole("button",{name:"Coupé sport"}).click();
@@ -70,13 +69,23 @@ jobs:
               await panel.getByRole("button",{name:"Enregistrer",exact:true}).click();
               await panel.waitFor({state:"hidden"});
               assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko.garage.v1")).rims),"bronze");
-              await page.getByRole("button",{name:"Réglages",exact:true}).click();
-              await page.getByTestId("garage-settings").click();
+              await page.getByTestId("mode-garage").click();
               await panel.getByRole("button",{name:"Graphite",exact:true}).click();
               await panel.getByRole("button",{name:"Fermer le garage"}).click();
               assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko.garage.v1")).rims),"bronze");
               assert.equal(await page.evaluate(()=>window.__france3d.scanDiagnostics().renderFailed),false);
               assert.deepEqual(errors,[]);
+              await page.getByTestId("mode-rave").click();
+              await page.getByTestId("stadium-exit").waitFor();
+              await page.getByTestId("stadium-live").click();
+              const solo=page.getByTestId("niko-rave");await solo.waitFor();
+              await solo.getByPlaceholder("https://…/mix.mp3").fill("https://example.com/mix.mp3");
+              assert(await solo.getByRole("button",{name:"Écouter le live directement"}).isEnabled());
+              assert(await solo.getByRole("button",{name:"Inviter le salon à écouter"}).isDisabled());
+              await page.getByRole("button",{name:"Fermer le panneau",exact:true}).click();
+              await page.getByTestId("stadium-exit").click();
+              await page.waitForFunction(()=>window.__france3d.scanDiagnostics().scene!=="stadium");
+              console.log("Independent Garage and Rave modes, solo controls verified");
               if(viewport.width!==1280){
                 await page.getByRole("button",{name:"Voiture",exact:true}).click({timeout:15000});
                 await page.getByTestId("car-speedometer").waitFor();
@@ -121,6 +130,7 @@ jobs:
                 await roomPanel.getByText("Pseudo",{exact:true}).locator("input").fill("QA DJ");
                 await roomPanel.getByRole("checkbox").check();
                 await roomPanel.getByRole("button",{name:"Créer un salon"}).click();
+                await roomPanel.getByRole("button",{name:"Ouvrir la régie Rave"}).click();
                 const rave=page.getByTestId("niko-rave");
                 await rave.waitFor();
                 await rave.getByPlaceholder("https://…/mix.mp3").fill(mixUrl);
