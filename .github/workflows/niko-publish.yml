@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '23946b0528f81e5d4e9c2cc026fd6227804f1eca'
+          ref: '25d6c3d267c5f2edbbc8ea64489e0693eb08b6cd'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -619,7 +619,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '23946b0528f81e5d4e9c2cc026fd6227804f1eca'
+          ref: '25d6c3d267c5f2edbbc8ea64489e0693eb08b6cd'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -784,13 +784,21 @@ jobs:
                 await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://www.youtube.com/watch?v=abcdefghijk");
                 assert(await stadium.getByRole("link",{name:/Ouvrir le live officiel/}).isVisible());
                 assert.equal(await stadium.getByRole("button",{name:"Projeter localement"}).count(),0);
-                await page.route("https://www.youtube.com/embed/**",r=>r.fulfill({contentType:"text/html",body:"<html><body>Official player fixture</body></html>"}));
+                await page.route("https://www.tiktok.com/player/v1/**",r=>r.fulfill({contentType:"text/html",body:"<html><body><button onclick='this.textContent=\"Touch OK\"'>Touch</button></body></html>"}));
+                await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://www.tiktok.com/@dj/video/6718335390845095173");
                 await stadium.getByRole("button",{name:"Regarder dans le jeu"}).click();
-                const official=page.getByRole("dialog",{name:"Live YouTube"});
-                await official.waitFor();
-                assert.match(await official.locator("iframe").getAttribute("src"),/^https:\/\/www\.youtube\.com\/embed\/abcdefghijk/);
-                await official.getByRole("button",{name:"Fermer · retour au stade"}).click();
-                await official.waitFor({state:"hidden"});
+                const official=page.getByTestId("stadium-touch-player"),controls=page.getByTestId("stadium-touch-controls");
+                await controls.waitFor();
+                await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el&&getComputedStyle(el).transform.startsWith("matrix3d")&&getComputedStyle(el).visibility==="visible";});
+                assert.match(await official.locator("iframe").getAttribute("src"),/^https:\/\/www\.tiktok\.com\/player\/v1\/6718335390845095173/);
+                await controls.getByRole("button",{name:"Agrandir écran"}).click();
+                await page.getByRole("dialog",{name:"Live TikTok"}).waitFor();
+                await official.frameLocator("iframe").getByRole("button",{name:"Touch",exact:true}).click();
+                await official.frameLocator("iframe").getByRole("button",{name:"Touch OK"}).waitFor();
+                await official.getByRole("button",{name:"Retour à la LED"}).click();
+                await controls.getByRole("button",{name:"Fermer lecteur"}).click();
+                await official.waitFor({state:"detached"});
+                await page.getByTestId("stadium-live").click();
                 await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://vm.tiktok.com/ZN9PvoNuuk/");
                 assert(await stadium.getByRole("link",{name:"Ouvrir le live officiel"}).isVisible());
                 assert.equal(await stadium.getByRole("button",{name:"Regarder dans le jeu"}).count(),0);
@@ -855,7 +863,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=23946b0528f81e5d4e9c2cc026fd6227804f1eca")" = '23946b0528f81e5d4e9c2cc026fd6227804f1eca'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=25d6c3d267c5f2edbbc8ea64489e0693eb08b6cd")" = '25d6c3d267c5f2edbbc8ea64489e0693eb08b6cd'; then exit 0; fi
             sleep 3
           done
           exit 1
