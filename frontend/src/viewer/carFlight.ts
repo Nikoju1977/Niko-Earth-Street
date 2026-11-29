@@ -5,7 +5,11 @@ export type FlightPhase="takeoff"|"hover"|"landing"|"jump";
 export type FlightState={phase:FlightPhase;y:number;vy:number;speed:number};
 export const approach=(v:number,target:number,delta:number)=>v<target?Math.min(target,v+delta):Math.max(target,v-delta);
 export function verticalFlight(s:FlightState,ground:number,dt:number,up:number,canLand:boolean):FlightState|null{
- const h=Math.max(0,Math.min(.05,dt)),above=s.y-ground;
+ // Ignore invalid terrain samples without forcing a landing or corrupting flight state.
+ if(!Number.isFinite(ground))return s;
+ s={...s,y:Number.isFinite(s.y)?s.y:ground+8,vy:Number.isFinite(s.vy)?s.vy:0,speed:Number.isFinite(s.speed)?s.speed:0};
+ const h=Math.max(0,Math.min(.05,Number.isFinite(dt)?dt:0)),above=s.y-ground;
+ up=Number.isFinite(up)?up:0;
  let phase=s.phase,vy=s.vy;
  if(phase==="jump"){vy-=9.81*h;if(s.y+vy*h<=ground){if(canLand)return null;return {...s,phase:"takeoff",y:Math.max(s.y,ground),vy:0};}return {...s,y:s.y+vy*h,vy};}
  if(phase==="landing"&&!canLand){phase="hover";vy=Math.max(0,vy);}
