@@ -48,7 +48,7 @@ jobs:
           const browser=await chromium.launch({args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
           try{
             for(const viewport of [{width:1280,height:800},{width:390,height:844},{width:844,height:390}]){
-              const context=await browser.newContext({locale:"fr-FR",viewport,hasTouch:viewport.width!==1280});
+              const context=await browser.newContext({locale:"fr-FR",reducedMotion:"no-preference",viewport,hasTouch:viewport.width!==1280});
               const page=await context.newPage();
               const errors=[],shaderErrors=[];
               page.on("pageerror",e=>errors.push(e.message));
@@ -133,10 +133,12 @@ jobs:
                 await rave.locator('input[type="file"][accept^="audio/"]').setInputFiles({name:"qa-bass.wav",mimeType:"audio/wav",buffer:wave});
                 await nowPlaying.getByText("Lecture",{exact:true}).waitFor();
                 await page.waitForFunction(()=>window.__france3d.stadium?.audioSpectrum.bass>.05,null,{timeout:30000});
-                assert(await page.evaluate(()=>window.__france3d.stadium.show.material.uniforms.bass.value>0));
+                await page.waitForFunction(()=>window.__france3d.stadium?.show.material.uniforms.bass.value>.01,null,{timeout:30000});
+                console.log("Measured bass and GPU uniform",await page.evaluate(()=>({bass:window.__france3d.stadium.audioSpectrum.bass,uniform:window.__france3d.stadium.show.material.uniforms.bass.value})));
                 await nowPlaying.getByRole("button",{name:"Couper musique"}).click();
                 await nowPlaying.waitFor({state:"hidden"});
                 await page.waitForFunction(()=>window.__france3d.stadium.audioSpectrum.energy===0);
+                await page.waitForFunction(()=>window.__france3d.stadium.show.material.uniforms.bass.value<.01,null,{timeout:30000});
                 console.log("Actual Web Audio WAV signal, frequency bands, shader uniforms and preset verified");
                 const webm=await page.evaluate(async()=>{
                   const canvas=document.createElement("canvas");canvas.width=160;canvas.height=90;
