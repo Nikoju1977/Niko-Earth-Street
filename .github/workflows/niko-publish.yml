@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '644e35d9bbfab9634932382064c7036e588ab09b'
+          ref: '23946b0528f81e5d4e9c2cc026fd6227804f1eca'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -619,7 +619,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '644e35d9bbfab9634932382064c7036e588ab09b'
+          ref: '23946b0528f81e5d4e9c2cc026fd6227804f1eca'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -783,7 +783,18 @@ jobs:
                 const stadium=page.getByTestId("stadium-panel");
                 await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://www.youtube.com/watch?v=abcdefghijk");
                 assert(await stadium.getByRole("link",{name:/Ouvrir le live officiel/}).isVisible());
-                assert(await stadium.getByRole("button",{name:"Projeter localement"}).isDisabled());
+                assert.equal(await stadium.getByRole("button",{name:"Projeter localement"}).count(),0);
+                await page.route("https://www.youtube.com/embed/**",r=>r.fulfill({contentType:"text/html",body:"<html><body>Official player fixture</body></html>"}));
+                await stadium.getByRole("button",{name:"Regarder dans le jeu"}).click();
+                const official=page.getByRole("dialog",{name:"Live YouTube"});
+                await official.waitFor();
+                assert.match(await official.locator("iframe").getAttribute("src"),/^https:\/\/www\.youtube\.com\/embed\/abcdefghijk/);
+                await official.getByRole("button",{name:"Fermer · retour au stade"}).click();
+                await official.waitFor({state:"hidden"});
+                await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://vm.tiktok.com/ZN9PvoNuuk/");
+                assert(await stadium.getByRole("link",{name:"Ouvrir le live officiel"}).isVisible());
+                assert.equal(await stadium.getByRole("button",{name:"Regarder dans le jeu"}).count(),0);
+                assert.equal(await stadium.getByRole("button",{name:"Projeter localement"}).count(),0);
                 await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://example.com/live.m3u8");
                 assert(await stadium.getByRole("button",{name:"Projeter localement"}).isEnabled());
                 await stadium.getByLabel("Show Psytrance / Goa").selectOption("goa-sunrise");
@@ -844,7 +855,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=644e35d9bbfab9634932382064c7036e588ab09b")" = '644e35d9bbfab9634932382064c7036e588ab09b'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=23946b0528f81e5d4e9c2cc026fd6227804f1eca")" = '23946b0528f81e5d4e9c2cc026fd6227804f1eca'; then exit 0; fi
             sleep 3
           done
           exit 1
