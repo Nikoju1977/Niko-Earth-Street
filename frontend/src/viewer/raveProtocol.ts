@@ -5,7 +5,7 @@ export type RaveOffer=Extract<RaveEvent,{type:"start"}>&{sender:string;nick:stri
 const validId=(x:unknown):x is string=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x);
 export function streamUrl(raw:unknown):string|null{
  if(typeof raw!=="string"||raw.length>175)return null;
- try{const u=new URL(raw);const h=u.hostname.toLowerCase();if(u.protocol!=="https:"||u.username||u.password||u.port&&u.port!=="443"||!h.includes(".")||h.endsWith(".local")||h.endsWith(".internal")||h.endsWith(".localhost")||/^\d+(\.\d+){3}$/.test(h)||h.includes(":"))return null;return u.href.length<=175?u.href:null;}catch{return null;}
+ try{const u=new URL(raw);const h=u.hostname.toLowerCase().replace(/\.$/,"");if(u.protocol!=="https:"||u.username||u.password||u.port&&u.port!=="443"||!h.includes(".")||h.endsWith(".local")||h.endsWith(".internal")||h.endsWith(".localhost")||/^\d+(\.\d+){3}$/.test(h)||h.includes(":"))return null;return u.href.length<=175?u.href:null;}catch{return null;}
 }
 export function encodeRave(e:RaveEvent){const msg=RAVE_PREFIX+JSON.stringify(e);if(msg.length>300)throw Error("Lien trop long pour le salon");return msg;}
 export function decodeRave(body:string):RaveEvent|null{
@@ -15,5 +15,5 @@ export function decodeRave(body:string):RaveEvent|null{
 export function raveOffers(messages:RoomMessage[],members:ReadonlySet<string>,now=Date.now()){
  const map=new Map<string,RaveOffer>();for(const m of [...messages].sort((a,b)=>a.id-b.id)){if(!members.has(m.sender))continue;const e=decodeRave(m.body);if(!e)continue;if(e.type==="stop"){if(map.get(m.sender)?.id===e.id)map.delete(m.sender);}else if(e.at<=now+120000&&e.at>=now-7200000)map.set(m.sender,{...e,sender:m.sender,nick:m.nick,messageId:m.id});}return [...map.values()].sort((a,b)=>b.messageId-a.messageId);
 }
-export function playbackOffset(at:number,now:number,duration:number){return Number.isFinite(duration)&&duration>0?Math.max(0,Math.min(Math.max(0,duration-.05),(now-at)/1000)):0;}
-export function bassEnergy(data:Uint8Array,sampleRate:number,fftSize:number){if(!data.length||!Number.isFinite(sampleRate)||sampleRate<=0||fftSize<=0)return 0;const lo=Math.max(1,Math.ceil(35*fftSize/sampleRate)),hi=Math.min(data.length-1,Math.max(lo,Math.floor(150*fftSize/sampleRate)));if(hi<lo)return 0;let sum=0;for(let i=lo;i<=hi;i++)sum+=data[i];return sum/(hi-lo+1)/255;}
+export function playbackOffset(at:number,now:number,duration:number){return [at,now,duration].every(Number.isFinite)&&duration>0?Math.max(0,Math.min(Math.max(0,duration-.05),(now-at)/1000)):0;}
+export function bassEnergy(data:Uint8Array,sampleRate:number,fftSize:number){if(!data.length||!Number.isFinite(sampleRate)||sampleRate<=0||!Number.isFinite(fftSize)||fftSize<=0)return 0;const lo=Math.max(1,Math.ceil(35*fftSize/sampleRate)),hi=Math.min(data.length-1,Math.max(lo,Math.floor(150*fftSize/sampleRate)));if(hi<lo)return 0;let sum=0;for(let i=lo;i<=hi;i++)sum+=data[i];return sum/(hi-lo+1)/255;}
