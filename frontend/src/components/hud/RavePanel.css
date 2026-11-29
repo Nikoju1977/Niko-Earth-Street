@@ -13,3 +13,9 @@
 
 .niko-video-dormant{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden}
 .niko-official-player video{flex:1;min-height:0;max-height:100%;object-fit:contain;background:#000}
+
+.niko-rave,.niko-stadium{background:linear-gradient(140deg,#2c1f3a,#141626 75%);border-color:#c49ae15c}
+.niko-rave strong{color:#efc9ff}
+.niko-stadium .niko-live-primary{background:linear-gradient(120deg,#5a3576,#333b71)}
+.niko-stadium a,.niko-rave a{overflow-wrap:anywhere}
+.niko-official-player header>*{min-width:0;max-width:100%;overflow-wrap:anywhere}

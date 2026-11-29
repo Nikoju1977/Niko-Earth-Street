@@ -622,6 +622,13 @@ jobs:
               await page.waitForFunction(()=>window.__france3d&&!window.__france3d.scanDiagnostics().renderFailed);
               await page.waitForFunction(()=>window.__france3d.scanDiagnostics().frames>1);
               await page.getByTestId("travel-overlay").waitFor({state:"hidden",timeout:60000});
+              const layoutQA=await page.getByTestId("niko-dock").evaluate(d=>{
+                const rects=[...d.querySelectorAll("button")].map(b=>{const r=b.getBoundingClientRect();return {label:b.getAttribute("aria-label"),x:r.x,y:r.y,w:r.width,h:r.height};});
+                const overlaps=[];for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){const a=rects[i],b=rects[j];if(Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>1)overlaps.push([a.label,b.label]);}
+                return {rects,overlaps};
+              });
+              assert.deepEqual(layoutQA.overlaps,[],JSON.stringify(layoutQA));
+              console.log("Dock geometry: no button overlap",JSON.stringify(layoutQA));
               for(const id of ["mode-garage","mode-rave"]){const b=await page.getByTestId(id).boundingBox();assert(b&&b.x>=0&&b.y>=0&&b.x+b.width<=viewport.width+1&&b.y+b.height<=viewport.height+1,"Mode outside viewport: "+id);}
               await page.getByRole("button",{name:"Mode satellite",exact:true}).click();
               const satellite=page.getByTestId("satellite-view");await satellite.waitFor();

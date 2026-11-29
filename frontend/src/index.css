@@ -520,3 +520,28 @@
 .raus-world.niko-quick-ui .niko-rave-console>summary{position:relative;min-height:48px;box-sizing:border-box}
 .raus-world.niko-quick-ui .niko-rave-console-body{overflow-y:auto;overflow-x:hidden;min-width:0;scroll-padding-bottom:16px}
 .niko-rave-console-body .niko-rave,.niko-rave-console-body .niko-stadium{min-width:0;box-sizing:border-box}
+
+/* NIKO REALITY: cinematic cockpit. Preserve measured dock and overlay geometry. */
+.raus-world.niko-quick-ui{--niko-accent:#83e5d7;--niko-accent-rgb:131,229,215;--niko-panel-bg:linear-gradient(145deg,#172231f7,#0a101cf9 75%);font-variant-numeric:tabular-nums}
+.raus-world.niko-quick-ui[data-mode=car]{--niko-accent:#ffc47a;--niko-accent-rgb:255,196,122}
+.raus-world.niko-quick-ui[data-mode=fly]{--niko-accent:#86c9ff;--niko-accent-rgb:134,201,255}
+.raus-world.niko-quick-ui[data-mode=interior]{--niko-accent:#b9e8a7;--niko-accent-rgb:185,232,167}
+.raus-world.niko-quick-ui[data-stadium=true]{--niko-accent:#e8a4ff;--niko-accent-rgb:232,164,255}
+.raus-world.niko-quick-ui :is(.niko-dock,.niko-mode-strip,.world-speedometer,.world-car-options,.niko-stadium-actions,.world-radio,.world-options[open],.niko-connect,.niko-radar,.niko-home,.niko-reality-direct,.niko-rave-console,.niko-destination[open],.niko-interior-notice,.niko-world-scan-control){background:var(--niko-panel-bg);border-color:rgba(var(--niko-accent-rgb),.32);box-shadow:0 6px 24px #02061166,inset 0 1px 0 #ffffff12;color:#f1f5fa}
+.raus-world.niko-quick-ui .niko-dock button{box-sizing:border-box;border-radius:9px;color:#d4deeb;background:transparent}
+.raus-world.niko-quick-ui .niko-dock button svg{color:var(--niko-accent);stroke-width:1.75;flex-shrink:0}
+.raus-world.niko-quick-ui .niko-dock button span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.raus-world.niko-quick-ui .niko-dock button:is([aria-expanded=true],[aria-pressed=true]){background:rgba(var(--niko-accent-rgb),.16);color:#fff;box-shadow:inset 0 -2px 0 var(--niko-accent)}
+.raus-world.niko-quick-ui .niko-mode-strip strong{color:var(--niko-accent);letter-spacing:.025em}
+.raus-world.niko-quick-ui .world-speedometer strong{color:#fff;text-shadow:0 0 12px rgba(var(--niko-accent-rgb),.45)}
+.raus-world.niko-quick-ui .world-rpm{background:#ffffff18}
+.raus-world.niko-quick-ui .world-rpm i{background:linear-gradient(90deg,var(--niko-accent),#ffb35a,#f47171)}
+.raus-world.niko-quick-ui :is(.world-move-key,.world-walk-camera,.world-car-options button,.niko-stadium-actions button){border-color:rgba(var(--niko-accent-rgb),.48);background:linear-gradient(150deg,#26394ae8,#0b1423f2);color:#fff}
+.raus-world.niko-quick-ui .world-move-key[aria-pressed=true]{background:rgba(var(--niko-accent-rgb),.25);border-color:var(--niko-accent)}
+.raus-world.niko-quick-ui :is(button,input,select,summary,a):focus-visible{outline:2px solid var(--niko-accent);outline-offset:-2px}
+.raus-world.niko-quick-ui :is(.world-radio-panel,.niko-rave-console-body) input[type=range]{accent-color:var(--niko-accent)}
+.raus-world.niko-quick-ui :is(.world-radio,.niko-rave-console,.niko-reality-direct,.world-options,.niko-destination,.niko-home,.niko-radar,.niko-connect)>summary{box-sizing:border-box;padding-inline-end:62px;overflow-wrap:anywhere}
+.raus-world.niko-quick-ui .world-radio-panel :is(input,select,button){min-width:0;max-width:100%;box-sizing:border-box}
+.raus-world.niko-quick-ui .world-radio-actions{flex-wrap:wrap}
+@media(hover:hover) and (pointer:fine){.raus-world.niko-quick-ui .niko-dock button:hover{background:#ffffff12;color:white}}
+@media(prefers-reduced-motion:reduce){.raus-world.niko-quick-ui .niko-dock button{transition:none}}
