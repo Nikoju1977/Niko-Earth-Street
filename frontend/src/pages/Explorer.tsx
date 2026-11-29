@@ -22,6 +22,8 @@ import RadarPanel from "@/components/hud/RadarPanel";
 import HomePanel from "@/components/hud/HomePanel";
 import RealityDirect from "@/components/hud/RealityDirect";
 import AvatarEditor from "@/components/hud/AvatarEditor";
+import GaragePanel from "@/components/hud/GaragePanel";
+import {loadGarage,type GarageProfile} from "@/viewer/garageProfile";
 import {LanguageSelect,useLanguage} from "@/lib/language";
 import type {RemotePlayer} from "@/viewer/connect";
 import SceneLabels from "@/components/hud/SceneLabels";
@@ -59,7 +61,9 @@ export default function Explorer() {
   const [headBob,setHeadBob]=useState(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [chase,setChase]=useState(true);
   const [walkThird,setWalkThird]=useState(true);
-  const [carColor,setCarColor]=useState("#09090b");
+  const [garageProfile,setGarageProfile]=useState(loadGarage);
+  const [garageEngine,setGarageEngine]=useState<Engine|null>(null);
+  const garageCommitted=useRef<GarageProfile>(garageProfile);
   const [survey,setSurvey] = useState(false);
   const [streetMesh,setStreetMesh] = useState(false);
   const [routeMode, setRouteMode] = useState(false);
@@ -80,6 +84,7 @@ export default function Explorer() {
   const [geoInfo, setGeoInfo] = useState<{ city: string; country: string; road: string }>({ city: "", country: "", road: "" });
   const revCache = useRef(new Map<string, { city: string; country: string; road: string }>());
   const splash = origin === null;
+  useEffect(()=>{const el=root.current;if(!el||splash)return;const dock=el.querySelector<HTMLElement>(".niko-dock"),tray=el.querySelector<HTMLElement>(".niko-media-tray");if(!dock)return;const measure=()=>{const r=el.getBoundingClientRect(),b=dock.getBoundingClientRect();el.style.setProperty("--niko-dock-bottom",Math.ceil(b.bottom-r.top)+"px");const media=tray?.getBoundingClientRect();el.style.setProperty("--niko-media-reserve",media&&tray?.querySelector("aside")?Math.ceil(media.height+8)+"px":"0px");};const ro=new ResizeObserver(measure);ro.observe(el);ro.observe(dock);if(tray)ro.observe(tray);const mo=new MutationObserver(measure);if(tray)mo.observe(tray,{childList:true,subtree:true});measure();return()=>{ro.disconnect();mo.disconnect();};},[splash]);
 
   // Résolution ville/village + pays par cellule ~500 m (Nominatim caché côté serveur)
   const cellKey = hud ? `${(Math.round(hud.lat * 200) / 200).toFixed(3)},${(Math.round(hud.lon * 200) / 200).toFixed(3)}` : "";
@@ -117,7 +122,7 @@ export default function Explorer() {
               window.setTimeout(() => setTravel((t) => (t && t.phase === phase ? null : t)), 30000);
             }
           },
-          onError: (m) => toast.error(m,{id:"niko-engine-"+m,duration:4500}),
+          onError: (m) => {if(m.startsWith("Garage indisponible")){engine.current?.setGarageProfile(garageCommitted.current);setGarageEngine(null);}toast.error(m,{id:"niko-engine-"+m,duration:4500});},
           onLockChange: setLocked,
         },
         { lat: origin.lat, lon: origin.lon },
@@ -167,21 +172,25 @@ export default function Explorer() {
     });
   };
   const onMode = (m: Mode) => {
+    setSatellite(null);setStreetPhotos(false);
     engine.current?.setMode(m);
     setModeState(engine.current?.getMode()??m);
   };
-  const panelSelectors:Record<string,string>={social:".niko-connect",radar:".niko-radar",radio:".world-radio",settings:".world-options",destination:".niko-destination",home:".niko-home",capture:".niko-reality-direct"};
+  const panelSelectors:Record<string,string>={social:".niko-connect",radar:".niko-radar",radio:".world-radio",settings:".world-options",destination:".niko-destination",home:".niko-home",capture:".niko-reality-direct",rave:".niko-rave-console"};
   const togglePanel=(name:string)=>{setSatellite(null);setStreetPhotos(false);const all=Object.values(panelSelectors);const target=root.current?.querySelector<HTMLDetailsElement>(panelSelectors[name]);const next=!!target&&!target.open;for(const selector of all){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}if(target&&next){target.open=true;setQuickPanel(name);if(document.pointerLockElement)document.exitPointerLock();}else setQuickPanel("");};
   const closePanels=()=>{for(const selector of Object.values(panelSelectors)){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}setQuickPanel("");};
   useEffect(()=>{const el=root.current;if(!el)return;const changed=(event:Event)=>{const node=event.target;if(!(node instanceof HTMLDetailsElement))return;const entry=Object.entries(panelSelectors).find(([,selector])=>node.matches(selector));if(!entry)return;if(node.open){for(const [name,selector] of Object.entries(panelSelectors)){if(name===entry[0])continue;const other=el.querySelector<HTMLDetailsElement>(selector);if(other)other.open=false;}setQuickPanel(entry[0]);}else setQuickPanel(v=>v===entry[0]?"":v);};el.addEventListener("toggle",changed,true);const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){closePanels();setSatellite(null);setStreetPhotos(false);}};window.addEventListener("keydown",escape);return()=>{el.removeEventListener("toggle",changed,true);window.removeEventListener("keydown",escape);};},[]);
-  useEffect(()=>{engine.current?.setMenuOpen(!!quickPanel||help||!!satellite||streetPhotos);},[quickPanel,help,satellite,streetPhotos]);
+  useEffect(()=>{engine.current?.setMenuOpen(!!quickPanel||help||!!satellite||streetPhotos||!!garageEngine);},[quickPanel,help,satellite,streetPhotos,garageEngine]);
+  const enterRave=()=>{const e=engine.current;if(!e||hud?.carFlight){toast.error("Atterrissez avant d’entrer dans le stade.");return;}closePanels();setSatellite(null);setStreetPhotos(false);e.leaveInterior();onMode("walk");if(!e.enterStadium())toast.error("Stade indisponible : attendez la fin du déplacement ou du scanner.");};
+  const openGarage=()=>{const e=engine.current;if(hud?.carFlight){toast.error("Atterrissez avant d’ouvrir le garage.");return;}e?.exitStadium();if(!e||!e.openGarage(garageProfile)){toast.error("Garage indisponible : attendez la fin du déplacement ou atterrissez.");return;}closePanels();setSatellite(null);setStreetPhotos(false);setGarageEngine(e);};
+  const finishGarage=(profile:GarageProfile,drive=false)=>{const e=garageEngine;if(!e)return;e.setGarageProfile(profile);e.closeGarage();setGarageEngine(null);if(drive)onMode("car");};
   const onTime = (t: TimeOfDay) => {
     engine.current?.setTimeOfDay(t);
     setTime(t);
   };
 
   return (
-    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-mode={hud?.indoors?"interior":mode} data-immersive={immersive} data-testid="france-3d-explorer-container">
+    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-garage={!!garageEngine} data-mode={hud?.indoors?"interior":mode} data-car-flight={!!hud?.carFlight&&hud.carFlight!=="jump"} data-stadium={!!hud?.raveStadium} data-overlay={satellite?"satellite":streetPhotos?"street":help?"help":""} data-touch={navigator.maxTouchPoints>0||matchMedia("(any-pointer: coarse)").matches} data-immersive={immersive} data-testid="france-3d-explorer-container">
       <div ref={mount} className="absolute inset-0" />
       {plan && hud && !hud.indoors && !immersive && (
         <div data-testid="world-minimap"
@@ -245,9 +254,9 @@ export default function Explorer() {
             <details className="niko-destination"><summary>{t("Changer de lieu")}</summary><SearchBar onGo={r=>{onSearch(r);closePanels();}}/></details>
           </div>
           <div className="flex flex-col items-end gap-2">
-          <details className="world-options"><summary>{t("Réglages du monde")}</summary><LanguageSelect/><AvatarEditor engine={engine} onPreview={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");setWalkThird(true);engine.current?.setWalkView(true);}}/>
+          <details className="world-options"><summary>{t("Réglages du monde")}</summary><LanguageSelect/><AvatarEditor engine={engine} onPreview={()=>{closePanels();engine.current?.exitStadium();engine.current?.leaveInterior();onMode("walk");setWalkThird(true);engine.current?.setWalkView(true);}}/>
           <div className="niko-settings-section"><h3>Ambiance et aide</h3><ControlsBar mode={mode} onMode={onMode} time={time} onTime={onTime} weatherLabel={hud?.weatherLabel} onHelp={() => setHelp(true)} /></div>
-          <h3 className="niko-settings-heading">Conduite et fluidité</h3>
+          <h3 className="niko-settings-heading">Conduite et fluidité</h3><button type="button" data-testid="garage-settings" onClick={openGarage}>Garage 3D</button>
           <div className="world-settings"><label><input type="checkbox" checked={traffic} onChange={ev=>{setTraffic(ev.target.checked);engine.current?.setTraffic(ev.target.checked);}}/> Circulation et piétons simulés</label><label>Qualité <select value={graphics} onChange={ev=>{const v=ev.target.value as GraphicsMode;setGraphics(v);engine.current?.setGraphicsMode(v);}}><option value="auto">Automatique</option><option value="smooth">Fluidité</option><option value="detail">Détails</option></select></label>
           <label>Sensibilité <input type="range" min=".45" max="2" step=".05" value={sensitivity} onChange={ev=>{const v=Number(ev.target.value);setSensitivity(v);engine.current?.setLookSensitivity(v);}}/><output>{sensitivity.toFixed(2)}</output></label>
           <label>Vitesse à pied <input type="range" min="1" max="3.2" step=".1" value={walkSpeed} onChange={ev=>{const v=Number(ev.target.value);setWalkSpeed(v);engine.current?.setWalkSpeed(v);}}/><output>{walkSpeed.toFixed(1)} m/s</output></label>
@@ -282,8 +291,10 @@ export default function Explorer() {
         </div>
         </header>
 
-        <div className="absolute bottom-4 left-4 flex flex-col gap-3">
-          {!quickPanel&&!help&&!satellite&&!streetPhotos&&<TouchPad mode={mode} flight={hud?.carFlight} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} onAnalog={(x,y)=>engine.current?.setAnalog(x,y)} />}
+        <div className="world-touch-dock pointer-events-none absolute bottom-4 left-4 right-4">
+          {!quickPanel&&!help&&!satellite&&!streetPhotos&&!garageEngine&&!travel&&<TouchPad mode={mode} flight={hud?.carFlight} stadium={!!hud?.raveStadium} interior={!!hud?.indoors} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} onAnalog={(x,y)=>engine.current?.setAnalog(x,y)} />}
+        </div>
+        <div className="world-position-telemetry absolute bottom-4 left-4">
           {panneaux.position && (
             <div className="pointer-events-auto">
               <Telemetry hud={hud} />
@@ -318,15 +329,17 @@ export default function Explorer() {
 
       {!splash && <>
         <nav className="niko-dock" aria-label={t("Commandes rapides")} data-testid="niko-dock">
-          <button type="button" aria-label={t("À pied")} aria-pressed={mode==="walk"&&!hud?.indoors} onClick={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");}}><Footprints/><span>{t("À pied")}</span></button>
+          <button type="button" aria-label={t("À pied")} aria-pressed={mode==="walk"&&!hud?.indoors&&!hud?.raveStadium} onClick={()=>{closePanels();engine.current?.exitStadium();engine.current?.leaveInterior();onMode("walk");}}><Footprints/><span>{t("À pied")}</span></button>
           <button type="button" aria-label={t("Voiture")} aria-pressed={mode==="car"} onClick={()=>{closePanels();onMode("car");}}><Car/><span>{t("Voiture")}</span></button>
+          <button type="button" data-testid="mode-rave" aria-label="Mode Rave" aria-pressed={!!hud?.raveStadium} onClick={()=>{if(hud?.raveStadium){closePanels();engine.current?.exitStadium();}else enterRave();}}><Music2/><span>Rave</span></button>
+          <button type="button" data-testid="mode-garage" aria-label="Mode Garage" aria-pressed={!!garageEngine} onClick={openGarage}><Car/><span>Garage</span></button>
           <button type="button" aria-label={t("Survol")} aria-pressed={mode==="fly"} disabled={!!hud?.carFlight} onClick={()=>{closePanels();onMode("fly");}}><Plane/><span>{t("Survol")}</span></button>
-          <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?t("Sortir"):t("Intérieur")}</span></button>
+          <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.exitStadium();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?t("Sortir"):t("Intérieur")}</span></button>
           <button type="button" aria-label="Mode satellite" aria-pressed={!!satellite} onClick={()=>{closePanels();setStreetPhotos(false);if(document.pointerLockElement)document.exitPointerLock();setSatellite(v=>v?null:"local");}}><Satellite/><span>Satellite</span></button>
           <button type="button" aria-label="Photos de rue Panoramax" aria-pressed={streetPhotos} onClick={()=>{closePanels();setSatellite(null);if(document.pointerLockElement)document.exitPointerLock();setStreetPhotos(v=>!v);}}><Camera/><span>Rue réelle</span></button>
           <button type="button" aria-label="Métrologie NIKO" disabled={!hud||hud.indoors} onClick={()=>{if(!hud||hud.indoors)return;const url=metrologyUrl(hud.lat,hud.lon);if(url)window.open(url,"_blank","noopener,noreferrer");}}><Crosshair/><span>Métrologie</span></button>
           <button type="button" aria-label="Mode d’emploi" onClick={()=>{closePanels();setSatellite(null);setStreetPhotos(false);setHelp(true);}}><BookOpen/><span>Aide</span></button>
-          <button type="button" aria-label={t("Scanner le décor réel")} aria-expanded={quickPanel==="capture"} onClick={()=>{if(hud?.carFlight){toast.error("Atterrissez avant de scanner.");return;}if(mode!=="walk")onMode("walk");togglePanel("capture");}}><Camera/><span>{t("Scanner")}</span></button>
+          <button type="button" aria-label={t("Scanner le décor réel")} aria-expanded={quickPanel==="capture"} onClick={()=>{if(hud?.carFlight){toast.error("Atterrissez avant de scanner.");return;}if(hud?.raveStadium)engine.current?.exitStadium();if(mode!=="walk")onMode("walk");togglePanel("capture");}}><Camera/><span>{t("Scanner")}</span></button>
           <button type="button" aria-label={t("Propriété privée")} aria-expanded={quickPanel==="home"} onClick={()=>togglePanel("home")}><House/><span>{t("Privé")}</span></button>
           <i aria-hidden="true"/>
           <button type="button" aria-label={t("Amis")} aria-expanded={quickPanel==="social"} onClick={()=>togglePanel("social")}><Users/><span>{t("Amis")}{socialToken?` (${roomPlayers.length+1})`:""}</span></button>
@@ -336,7 +349,7 @@ export default function Explorer() {
           <button type="button" aria-label={t("Réglages")} aria-expanded={quickPanel==="settings"} onClick={()=>togglePanel("settings")}><Settings2/><span>{t("Options")}</span></button>
           <button type="button" aria-label={t("Mode cinéma")} aria-pressed={immersive} onClick={()=>{closePanels();setImmersive(v=>!v);}}><Eye/><span>{t("Vue")}</span></button>
         </nav>
-        <div className="niko-mode-strip" data-testid="niko-mode-strip"><strong>{hud?.depthRoom?"Reconstruction réelle":hud?.photoRoom?"Décor photo":hud?.indoors?"Visite intérieure":hud?.worldScanVisible?"Monde + relevé privé":mode==="car"?"Conduite":mode==="fly"?"Survol":"Exploration à pied"}</strong><span>{hud?.depthRoom?"Surfaces mesurées · local":hud?.photoRoom?"Projection · local":hud?.indoors?"Intérieur privé ou simulé":mode==="car"?`${Math.round(hud?.speedKmh??0)} km/h`:mode==="fly"?`${Math.round(hud?.altitude??0)} m AGL`:hud?.worldScanVisible?(hud.worldScanGeoreferenced?"Recalage GPS/Wi-Fi · estimé":"Placement virtuel · non GPS"):"Monde 3D · carte"}</span></div>
+        <div className="niko-mode-strip" data-testid="niko-mode-strip"><strong>{hud?.raveStadium?"NIKO RAVE STADIUM":hud?.depthRoom?"Reconstruction réelle":hud?.photoRoom?"Décor photo":hud?.indoors?"Visite intérieure":hud?.worldScanVisible?"Monde + relevé privé":mode==="car"?"Conduite":mode==="fly"?"Survol":"Exploration à pied"}</strong><span>{hud?.raveStadium?"Stade virtuel · mode piéton":hud?.depthRoom?"Surfaces mesurées · local":hud?.photoRoom?"Projection · local":hud?.indoors?"Intérieur privé ou simulé":mode==="car"?`${Math.round(hud?.speedKmh??0)} km/h`:mode==="fly"?`${Math.round(hud?.altitude??0)} m AGL`:hud?.worldScanVisible?(hud.worldScanGeoreferenced?"Recalage GPS/Wi-Fi · estimé":"Placement virtuel · non GPS"):"Monde 3D · carte"}</span></div>
         {streetPhotos&&hud&&<StreetPhotos lat={hud.lat} lon={hud.lon} onClose={()=>setStreetPhotos(false)} onGo={(lat,lon)=>{setStreetPhotos(false);goTo(lat,lon,"Point de vue Panoramax");}}/>}
         {satellite&&hud&&<SatelliteMap key={satellite} lat={hud.lat} lon={hud.lon} heading={hud.heading} players={roomPlayers} room={!!socialToken} world={satellite==="world"} onClose={()=>setSatellite(null)}/>}
         {quickPanel&&<button type="button" className="niko-close-panel" aria-label={t("Fermer le panneau")} onClick={closePanels}><X/></button>}
@@ -354,19 +367,21 @@ export default function Explorer() {
       {!splash && <RadarPanel hud={hud} players={roomPlayers} engine={engine}/>}
       {!splash && hud?.indoors && <div className="niko-interior-notice" data-testid="interior-notice">{hud.depthRoom?(hud.scanPhotoIncomplete?"Relevé partiel · placement bloqué":"Relevé de profondeur · données mesurées"):hud.photoRoom?"Projection photo locale · géométrie approximative":hud.privateHome?"Reconstruction privée · mesures déclarées":"Intérieur fictif · non relevé"} {!hud.privateHome&&<button type="button" onClick={()=>togglePanel("radar")}>{t("Scanner")}</button>}{hud.depthRoom&&!hud.scanPhotoIncomplete&&<button type="button" data-testid="place-world-scan" onClick={()=>{if(!engine.current?.placeMeasuredAroundPlayer())toast.error("Attendez le chargement du terrain et passez à pied.");}}>Placer autour de moi</button>}<button type="button" onClick={()=>engine.current?.leaveInterior()}>{t("Sortir")}</button></div>}
       {!splash&&!hud?.indoors&&hud?.worldScan&&<div className="niko-world-scan-control"><small>{hud.worldScanGeoreferenced?"Relevé privé · recalage estimé ±"+(hud.worldScanAccuracy??0).toFixed(1)+" m":"Relevé privé · placement virtuel, sans recalage GPS"}</small><button type="button" onClick={()=>engine.current?.eraseMeasuredScan()}>{t("Retirer")}</button></div>}
-      {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers} onSession={setSocialToken} onWorldMap={()=>{closePanels();setSatellite("world");}}/>}
+      {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers} onSession={setSocialToken} onEnterStadium={closePanels} onOpenRave={()=>togglePanel("rave")} onOpenSocial={()=>togglePanel("social")} onWorldMap={()=>{closePanels();setSatellite("world");}}/>}
       {!splash && <HomePanel engine={engine} session={socialToken}/>}
       {!splash && <RealityDirect engine={engine} onPreview={closePanels}/>}
-      {!splash && mode==="walk" && !hud?.indoors && !quickPanel && !immersive && <button type="button" className="world-walk-camera" data-testid="walk-view-toggle" aria-pressed={walkThird} onClick={()=>{const v=!walkThird;setWalkThird(v);engine.current?.setWalkView(v);}}>{walkThird?t("Vue subjective"):t("Vue personnage")}</button>}
-      {!splash && mode==="car" && !quickPanel && !immersive && <div className="world-car-options"><button type="button" data-testid="car-flight-toggle" onClick={()=>engine.current?.toggleCarFlight()}>{hud?.carFlight==="landing"?"Annuler descente":hud?.carFlight==="jump"?"Décoller":hud?.carFlight?"Atterrir":"Décoller"}</button>{!hud?.carFlight&&<button type="button" onClick={()=>engine.current?.jumpCar()}>Saut</button>}<button type="button" onClick={()=>{const v=!chase;setChase(v);engine.current?.setCarView(v);}}>{chase?"Vue capot":"Vue poursuite"}</button><details className="niko-car-extra"><summary>Plus</summary><label>Carrosserie <input aria-label="Couleur carrosserie" type="color" value={carColor} onChange={ev=>{setCarColor(ev.target.value);engine.current?.setCarColor(ev.target.value);}}/></label></details></div>}
-      {!splash && mode==="car" && hud && <div className="world-speedometer" data-testid="car-speedometer" aria-label="Vitesse voiture"><strong>{Math.round(hud.speedKmh)}</strong><span>KM/H · {hud.carFlight?"VOL":"V8 7.0"}</span>{hud.carFlight&&<span className="world-flight-readout">{Math.round(hud.carFlightHeight??0)} M · {hud.carFlight==="landing"?"DESCENTE":hud.carFlight==="takeoff"?"DÉCOLLAGE":hud.carFlight==="jump"?"SAUT":"HOVER"}</span>}<div className="world-rpm"><i style={{width:Math.min(100,(hud.engineRpm??850)/6500*100)+"%"}}/></div><span>{hud.gear===-1?"R":hud.gear??1} · {Math.round(hud.engineRpm??850)} TR/MIN{(hud.tractionSlip??0)>.2?" · TCS":""}</span></div>}
+      {!splash && hud?.raveStadium && !quickPanel && <div className="niko-stadium-actions"><button type="button" data-testid="stadium-live" onClick={()=>togglePanel("rave")}>Live Rave</button><button type="button" data-testid="stadium-exit" onClick={()=>engine.current?.exitStadium()}>Quitter le stade</button></div>}
+      {!splash && mode==="walk" && !hud?.raveStadium && !hud?.indoors && !quickPanel && !immersive && <button type="button" className="world-walk-camera" data-testid="walk-view-toggle" aria-pressed={walkThird} onClick={()=>{const v=!walkThird;setWalkThird(v);engine.current?.setWalkView(v);}}>{walkThird?t("Vue subjective"):t("Vue personnage")}</button>}
+      {!splash && mode==="car" && !quickPanel && !immersive && <div className="world-car-options"><button type="button" data-testid="car-flight-toggle" onClick={()=>engine.current?.toggleCarFlight()}>{hud?.carFlight==="landing"?"Annuler descente":hud?.carFlight==="jump"?"Décoller":hud?.carFlight?"Atterrir":"Décoller"}</button>{!hud?.carFlight&&<button type="button" onClick={()=>engine.current?.jumpCar()}>Saut</button>}<button type="button" onClick={()=>{const v=!chase;setChase(v);engine.current?.setCarView(v);}}>{chase?"Vue capot":"Vue poursuite"}</button><button type="button" data-testid="garage-open" onClick={openGarage}>Garage</button>{(hud?.carHealth??100)<100&&<button type="button" data-testid="car-repair" disabled={!!hud?.carFlight||(hud?.speedKmh??0)>3.6} onClick={()=>{if(engine.current?.repairCar())toast.success("Voiture réparée");}}>Réparer</button>}</div>}
+      {!splash && mode==="car" && hud && <div className="world-speedometer" data-testid="car-speedometer" aria-label="Vitesse voiture"><strong>{Math.round(hud.speedKmh)}</strong><span>KM/H · {hud.carFlight?"VOL":"V8 7.0"}</span><span data-testid="car-health" style={{color:(hud.carHealth??100)<40?"#ff8b79":"#b9ebd2"}}>ÉTAT {hud.carHealth??100}%{hud.carDisabled?" · MOTEUR HS":""}</span>{(hud.carShock??0)>0&&<span role="status">CHOC {Math.round(hud.carImpactSpeed??0)} km/h · {hud.carImpactKind==="traffic"?"circulation":"obstacle"}</span>}{hud.carFlight&&<span className="world-flight-readout">{Math.round(hud.carFlightHeight??0)} M · {hud.carFlight==="landing"?"DESCENTE":hud.carFlight==="takeoff"?"DÉCOLLAGE":hud.carFlight==="jump"?"SAUT":"HOVER"}</span>}<div className="world-rpm"><i style={{width:Math.min(100,(hud.engineRpm??850)/6500*100)+"%"}}/></div><span>{hud.gear===-1?"R":hud.gear??1} · {Math.round(hud.engineRpm??850)} TR/MIN{(hud.tractionSlip??0)>.2?" · TCS":""}</span></div>}
       {!splash && mode==="fly" && hud && <div className="world-speedometer" data-testid="flight-instruments"><strong>{Math.round(hud.altitude)}</strong><span>M AGL · {Math.round(hud.speedKmh)} KM/H</span></div>}
-      {!splash && !immersive && (routeMode || route) && <aside className="aaa-route" aria-live="polite" data-testid="world-route">
+      {!splash && !immersive && !hud?.raveStadium && !hud?.indoors && !quickPanel && !satellite && !streetPhotos && (routeMode || route) && <aside className="aaa-route" aria-live="polite" data-testid="world-route">
         <strong>{route?.label ?? "Itinéraire routier"}</strong>
         <p>{!route ? "Rechercher une destination pour calculer un trajet, sans téléportation." : route.error ?? (route.distance === undefined ? "Calcul en cours…" : `${(route.distance / 1000).toFixed(1)} km · ${Math.round((route.duration ?? 0) / 60)} min estimées`)}</p>
         <p>OSRM / OpenStreetMap · tracé indicatif, pas de guidage vocal.</p>
         <button type="button" onClick={() => {clearRoute();setRouteMode(false);}}>{t("Fermer")}</button>
       </aside>}
+      {garageEngine&&<GaragePanel engine={garageEngine} profile={garageProfile} onApply={p=>{garageCommitted.current=p;setGarageProfile(p);}} onClose={()=>finishGarage(garageCommitted.current)} onDrive={()=>finishGarage(garageCommitted.current,true)}/>}
       {/* Travel overlay */}
       <AnimatePresence>
         {travel && travel.phase !== "arriving" && !splash && (
@@ -487,6 +502,7 @@ export default function Explorer() {
         plan={plan}
         onPlan={() => setPlan((v) => !v)}
       />
+      <div id="niko-media-tray" className="niko-media-tray" aria-label="Commandes multimédias"/>
       <Toaster richColors />
     </div>
   );

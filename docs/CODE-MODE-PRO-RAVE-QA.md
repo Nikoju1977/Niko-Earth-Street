@@ -1,0 +1,3 @@
+# Code Mode Pro — validation gate
+Audit of the integrated feature branch: prevent entering a stadium during a lost graphics context, prevent stacking private interiors over the stadium, expose the stadium in diagnostics, honor changed reduced-motion preferences and suppress bass-driven flashes when reduced, surface Web Audio resume failures, and prevent recursive PeerJS destroy events.
+Release requires a successful integrated CI on the exact promoted commit. Browser tests use controlled room API fixtures and actual decoded WAV/WebM, not a live multi-device voice test. Public scan reconstruction is validated independently; import alignment and mobile hardware remain manual checks. No external AutoCoder service execution is asserted.

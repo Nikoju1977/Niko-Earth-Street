@@ -30,7 +30,7 @@ export class DepthSurface{
  // Raw local-floor coordinates; never recenter during an immersive scan.
  liveGeometry(){return {positions:new Float32Array(this.cells.flatMap(c=>c.p)),indices:new Uint16Array(this.confirmed().flat())};}
  addGrid(grid:(Point|null)[],width:number,height:number,depths?:number[]){
-  if(!Number.isInteger(width)||!Number.isInteger(height)||width<2||height<2||width>128||height>128||grid.length!==width*height||(depths&&depths.length!==grid.length))return;
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<2||height<2||width>160||height>128||grid.length!==width*height||(depths&&depths.length!==grid.length))return;
   const frame=++this.frameId;if(depths)this.measuredDepth=true;
   // Only link immediate neighbours from the same tracked depth image.
   const ids=new Int32Array(grid.length).fill(-1);

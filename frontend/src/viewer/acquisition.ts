@@ -1,12 +1,12 @@
 // Measured depth only. Never fill a missing pixel or join separate depth layers.
 export const usableDepth=(v:number)=>Number.isFinite(v)&&v>=.25&&v<=8;
-export function depthGridSize(light:boolean,w?:number,h?:number,budget=1){
- const scale=Math.max(.5,Math.min(1,Number.isFinite(budget)?budget:1));const cap=(light?[80,60]:[128,96]).map(v=>Math.max(2,Math.floor(v*scale)));
+export function depthGridSize(light:boolean,w?:number,h?:number,budget=1,ultra=false){
+ const scale=Math.max(.5,Math.min(1,Number.isFinite(budget)?budget:1));const cap=(light?[80,60]:ultra?[160,120]:[128,96]).map(v=>Math.max(2,Math.floor(v*scale)));
  const bound=(n:number|undefined,max:number)=>Number.isFinite(n)&&n!>=2?Math.max(2,Math.min(max,Math.floor(n!))):max;
  return {columns:bound(w,cap[0]),rows:bound(h,cap[1])};
 }
 export function cleanDepthGrid(raw:number[],columns:number,rows:number){
- if(columns<2||rows<2||columns>128||rows>96||raw.length!==columns*rows)throw Error("Invalid depth grid");
+ if(columns<2||rows<2||columns>160||rows>120||raw.length!==columns*rows)throw Error("Invalid depth grid");
  const out=raw.map(v=>usableDepth(v)?v:NaN);
  let valid=0,rejected=0;
  for(let y=0;y<rows;y++)for(let x=0;x<columns;x++){const at=y*columns+x,v=raw[at];if(!usableDepth(v))continue;

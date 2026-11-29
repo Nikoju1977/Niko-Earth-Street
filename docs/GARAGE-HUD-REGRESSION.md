@@ -1,0 +1,2 @@
+# HUD and garage regression fixes
+Three separately constructed procedural bodies, shared wheelbase and drivetrain. The showroom renders in the area actually left free by the dialog, instead of using a guessed camera offset. The main mode buttons remain visible in compact grid layouts; touch controls split into three zones even on devices reporting a secondary touch pointer. This is not a licensed vehicle catalogue or a physical mobile device test. Browser QA verifies the actual active meshes and both mode buttons inside the viewport.

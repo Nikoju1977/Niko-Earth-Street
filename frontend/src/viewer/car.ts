@@ -7,7 +7,7 @@ const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const approach=(a:number,b:number,d:number)=>a<b?Math.min(b,a+d):Math.max(b,a-d);
 export const initialDrive={rpm:V8.idle,gear:1,shift:0,slip:0};
 export function engineTorque(rpm:number){const r=clamp(rpm,V8.idle,V8.redline);for(let i=1;i<curve.length;i++){const [x,y]=curve[i], [a,b]=curve[i-1];if(r<=x)return b+(y-b)*(r-a)/(x-a);}return curve[curve.length-1][1];}
-export function driveCar(state:CarState,input:CarInput,dt:number,blocked:(x:number,z:number,yaw:number)=>boolean):CarState{
+export function driveCar(state:CarState,input:CarInput,dt:number,blocked:(x:number,z:number,yaw:number)=>boolean,onImpact?:(speed:number,x:number,z:number,yaw:number)=>void):CarState{
  let s={...state};
  const duration=clamp(Number.isFinite(dt)?dt:0,0,.05);
  const steps=Math.max(1,Math.ceil(duration*120)),h=duration/steps;
@@ -44,7 +44,7 @@ export function driveCar(state:CarState,input:CarInput,dt:number,blocked:(x:numb
   else speed=clamp(speed+(direction*traction-resist)/V8.mass*h,-6,61.1);
   const yaw=s.yaw-speed*curvature*h;
   const x=s.x-Math.sin(yaw)*speed*h,z=s.z-Math.cos(yaw)*speed*h;
-  if(Math.abs(speed)>0.0001&&blocked(x,z,yaw)){s={...s,speed:0,steer,rpm:V8.idle,gear:1,shift:0,slip:0};break;}
+  if(Math.abs(speed)>0.0001&&blocked(x,z,yaw)){onImpact?.(speed,x,z,yaw);s={...s,speed:0,steer,rpm:V8.idle,gear:1,shift:0,slip:0};break;}
   s={x,z,yaw,speed,steer,rpm,gear,shift,slip};
  }
  return s;

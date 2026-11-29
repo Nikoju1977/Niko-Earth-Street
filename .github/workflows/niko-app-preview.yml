@@ -1,0 +1,39 @@
+name: NIKO installable app preview
+on:
+  push:
+    branches: ['feature/garage-design-pro']
+    paths: ['frontend/**','.github/workflows/niko-app-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build preview PWA
+        working-directory: frontend
+        env:
+          VITE_PUBLIC_BASE: /
+          VITE_API_BASE: https://raus-photoreal-v6.vercel.app/api
+        run: |
+          npm ci
+          npm run build
+          git rev-parse HEAD > dist/version.txt
+          touch dist/.nojekyll
+          node --input-type=module -e 'import {readFileSync as r} from "node:fs";const m=JSON.parse(r("dist/manifest.webmanifest"));if(m.display!=="standalone"||m.start_url!=="./")throw Error("Manifest invalid");for(const i of m.icons){const b=r("dist/"+i.src);if(i.type==="image/png"){const [w,h]=i.sizes.split("x").map(Number);if(b.readUInt32BE(16)!==w||b.readUInt32BE(20)!==h)throw Error("Icon size invalid");}}if(!r("dist/index.html","utf8").includes("manifest.webmanifest"))throw Error("Manifest not linked");if(!r("dist/sw.js","utf8").includes("navigate"))throw Error("Service worker missing");console.log("PWA assets validated");'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: niko-earth-street-pwa-preview
+          path: frontend/dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
