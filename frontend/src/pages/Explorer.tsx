@@ -84,6 +84,7 @@ export default function Explorer() {
   const [geoInfo, setGeoInfo] = useState<{ city: string; country: string; road: string }>({ city: "", country: "", road: "" });
   const revCache = useRef(new Map<string, { city: string; country: string; road: string }>());
   const splash = origin === null;
+  useEffect(()=>{const el=root.current;if(!el||splash)return;const dock=el.querySelector<HTMLElement>(".niko-dock"),tray=el.querySelector<HTMLElement>(".niko-media-tray");if(!dock)return;const measure=()=>{const r=el.getBoundingClientRect(),b=dock.getBoundingClientRect();el.style.setProperty("--niko-dock-bottom",Math.ceil(b.bottom-r.top)+"px");const media=tray?.getBoundingClientRect();el.style.setProperty("--niko-media-reserve",media&&tray?.querySelector("aside")?Math.ceil(media.height+8)+"px":"0px");};const ro=new ResizeObserver(measure);ro.observe(el);ro.observe(dock);if(tray)ro.observe(tray);const mo=new MutationObserver(measure);if(tray)mo.observe(tray,{childList:true,subtree:true});measure();return()=>{ro.disconnect();mo.disconnect();};},[splash]);
 
   // Résolution ville/village + pays par cellule ~500 m (Nominatim caché côté serveur)
   const cellKey = hud ? `${(Math.round(hud.lat * 200) / 200).toFixed(3)},${(Math.round(hud.lon * 200) / 200).toFixed(3)}` : "";
@@ -121,7 +122,7 @@ export default function Explorer() {
               window.setTimeout(() => setTravel((t) => (t && t.phase === phase ? null : t)), 30000);
             }
           },
-          onError: (m) => toast.error(m,{id:"niko-engine-"+m,duration:4500}),
+          onError: (m) => {if(m.startsWith("Garage indisponible")){engine.current?.setGarageProfile(garageCommitted.current);setGarageEngine(null);}toast.error(m,{id:"niko-engine-"+m,duration:4500});},
           onLockChange: setLocked,
         },
         { lat: origin.lat, lon: origin.lon },
@@ -171,6 +172,7 @@ export default function Explorer() {
     });
   };
   const onMode = (m: Mode) => {
+    setSatellite(null);setStreetPhotos(false);
     engine.current?.setMode(m);
     setModeState(engine.current?.getMode()??m);
   };
@@ -188,7 +190,7 @@ export default function Explorer() {
   };
 
   return (
-    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-garage={!!garageEngine} data-mode={hud?.indoors?"interior":mode} data-car-flight={!!hud?.carFlight&&hud.carFlight!=="jump"} data-stadium={!!hud?.raveStadium} data-immersive={immersive} data-testid="france-3d-explorer-container">
+    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-garage={!!garageEngine} data-mode={hud?.indoors?"interior":mode} data-car-flight={!!hud?.carFlight&&hud.carFlight!=="jump"} data-stadium={!!hud?.raveStadium} data-overlay={satellite?"satellite":streetPhotos?"street":help?"help":""} data-touch={navigator.maxTouchPoints>0||matchMedia("(any-pointer: coarse)").matches} data-immersive={immersive} data-testid="france-3d-explorer-container">
       <div ref={mount} className="absolute inset-0" />
       {plan && hud && !hud.indoors && !immersive && (
         <div data-testid="world-minimap"
@@ -290,7 +292,7 @@ export default function Explorer() {
         </header>
 
         <div className="world-touch-dock pointer-events-none absolute bottom-4 left-4 right-4">
-          {!quickPanel&&!help&&!satellite&&!streetPhotos&&<TouchPad mode={mode} flight={hud?.carFlight} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} onAnalog={(x,y)=>engine.current?.setAnalog(x,y)} />}
+          {!quickPanel&&!help&&!satellite&&!streetPhotos&&!garageEngine&&!travel&&<TouchPad mode={mode} flight={hud?.carFlight} stadium={!!hud?.raveStadium} interior={!!hud?.indoors} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} onAnalog={(x,y)=>engine.current?.setAnalog(x,y)} />}
         </div>
         <div className="world-position-telemetry absolute bottom-4 left-4">
           {panneaux.position && (
@@ -373,7 +375,7 @@ export default function Explorer() {
       {!splash && mode==="car" && !quickPanel && !immersive && <div className="world-car-options"><button type="button" data-testid="car-flight-toggle" onClick={()=>engine.current?.toggleCarFlight()}>{hud?.carFlight==="landing"?"Annuler descente":hud?.carFlight==="jump"?"Décoller":hud?.carFlight?"Atterrir":"Décoller"}</button>{!hud?.carFlight&&<button type="button" onClick={()=>engine.current?.jumpCar()}>Saut</button>}<button type="button" onClick={()=>{const v=!chase;setChase(v);engine.current?.setCarView(v);}}>{chase?"Vue capot":"Vue poursuite"}</button><button type="button" data-testid="garage-open" onClick={openGarage}>Garage</button>{(hud?.carHealth??100)<100&&<button type="button" data-testid="car-repair" disabled={!!hud?.carFlight||(hud?.speedKmh??0)>3.6} onClick={()=>{if(engine.current?.repairCar())toast.success("Voiture réparée");}}>Réparer</button>}</div>}
       {!splash && mode==="car" && hud && <div className="world-speedometer" data-testid="car-speedometer" aria-label="Vitesse voiture"><strong>{Math.round(hud.speedKmh)}</strong><span>KM/H · {hud.carFlight?"VOL":"V8 7.0"}</span><span data-testid="car-health" style={{color:(hud.carHealth??100)<40?"#ff8b79":"#b9ebd2"}}>ÉTAT {hud.carHealth??100}%{hud.carDisabled?" · MOTEUR HS":""}</span>{(hud.carShock??0)>0&&<span role="status">CHOC {Math.round(hud.carImpactSpeed??0)} km/h · {hud.carImpactKind==="traffic"?"circulation":"obstacle"}</span>}{hud.carFlight&&<span className="world-flight-readout">{Math.round(hud.carFlightHeight??0)} M · {hud.carFlight==="landing"?"DESCENTE":hud.carFlight==="takeoff"?"DÉCOLLAGE":hud.carFlight==="jump"?"SAUT":"HOVER"}</span>}<div className="world-rpm"><i style={{width:Math.min(100,(hud.engineRpm??850)/6500*100)+"%"}}/></div><span>{hud.gear===-1?"R":hud.gear??1} · {Math.round(hud.engineRpm??850)} TR/MIN{(hud.tractionSlip??0)>.2?" · TCS":""}</span></div>}
       {!splash && mode==="fly" && hud && <div className="world-speedometer" data-testid="flight-instruments"><strong>{Math.round(hud.altitude)}</strong><span>M AGL · {Math.round(hud.speedKmh)} KM/H</span></div>}
-      {!splash && !immersive && (routeMode || route) && <aside className="aaa-route" aria-live="polite" data-testid="world-route">
+      {!splash && !immersive && !hud?.raveStadium && !hud?.indoors && !quickPanel && !satellite && !streetPhotos && (routeMode || route) && <aside className="aaa-route" aria-live="polite" data-testid="world-route">
         <strong>{route?.label ?? "Itinéraire routier"}</strong>
         <p>{!route ? "Rechercher une destination pour calculer un trajet, sans téléportation." : route.error ?? (route.distance === undefined ? "Calcul en cours…" : `${(route.distance / 1000).toFixed(1)} km · ${Math.round((route.duration ?? 0) / 60)} min estimées`)}</p>
         <p>OSRM / OpenStreetMap · tracé indicatif, pas de guidage vocal.</p>

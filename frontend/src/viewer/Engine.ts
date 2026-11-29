@@ -497,7 +497,7 @@ export class Engine {
 
   setPhotoTerrain(enabled:boolean) { this.tiles.setPhotoTerrain(enabled); this.publish(true); }
 
-  setAnalog(x:number,y:number){ this.analog=this.menuOpen?{x:0,y:0}:stick(x,y); }
+  setAnalog(x:number,y:number){ this.analog=this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy?{x:0,y:0}:stick(x,y); }
   setLookSensitivity(v:number){ if(Number.isFinite(v))this.lookSensitivity=THREE.MathUtils.clamp(v,.45,2); }
   setWalkSpeed(v:number){ if(Number.isFinite(v))this.walkSpeed=THREE.MathUtils.clamp(v,1,3.2); }
   setViewFov(v:number){ if(Number.isFinite(v)){this.viewFov=THREE.MathUtils.clamp(v,50,90);this.camera.fov=this.viewFov;this.camera.updateProjectionMatrix();} }
@@ -555,7 +555,7 @@ export class Engine {
   private resetInput(){this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
 
   setVirtualKey(code: string, down: boolean) {
-    if(this.menuOpen&&down)return;
+    if((this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy)&&down)return;
     if(down&&!this.keys.has(code)&&code==="KeyF"){this.keys.add(code);this.toggleCarFlight();return;}
     if(down&&!this.keys.has(code)&&code==="KeyJ"){this.keys.add(code);this.jumpCar();return;}
     if (down) this.keys.add(code);
@@ -600,10 +600,11 @@ export class Engine {
   }
 
   setMode(mode: Mode) {
+    if(this.garageStage){this.cb.onError("Fermez le garage avant de changer de mode.");return;}
+    if(this.flight&&mode!==this.mode){this.cb.onError("Atterrissez avant de changer de mode.");return;}
     if(this.stadium&&mode!=="walk")this.exitStadium();
     if(this.interior&&mode!=="walk")this.leaveInterior();
     if (mode === this.mode) return;
-    if(this.flight){this.cb.onError("Atterrissez avant de changer de mode.");return;}
     this.mode = mode;
     this.walkCameraReady=false;
     this.chaseReady=false;
@@ -631,7 +632,7 @@ export class Engine {
   }
 
   /** Render stats (debug/QA): triangles and draw calls of the last frame. */
-  scanDiagnostics(){const r=this.renderer.info.render,t=this.tiles.counts();return {frames:r.frame,drawCalls:r.calls,triangles:r.triangles,fps:Math.round(this.fps),contextLost:this.contextLost||this.renderer.getContext().isContextLost(),renderFailed:this.renderFailed,paused:this.scanPaused,scene:this.stadium?"stadium":this.depthRoom?"measured":this.photoRoom?"photo":this.interior?"interior":"world",mapping:{ready:t.ready,loading:t.loading,queued:t.queued,buildings:t.buildings,footprintVisible:!!this.geoOutline?.visible,worldScanVisible:!!this.worldScan?.object.visible}};}
+  scanDiagnostics(){const r=this.renderer.info.render,t=this.tiles.counts();return {garage:!!this.garageStage,menuOpen:this.menuOpen,busy:this.busy,frames:r.frame,drawCalls:r.calls,triangles:r.triangles,fps:Math.round(this.fps),contextLost:this.contextLost||this.renderer.getContext().isContextLost(),renderFailed:this.renderFailed,paused:this.scanPaused,scene:this.garageStage?"garage":this.stadium?"stadium":this.depthRoom?"measured":this.photoRoom?"photo":this.interior?"interior":"world",mapping:{ready:t.ready,loading:t.loading,queued:t.queued,buildings:t.buildings,footprintVisible:!!this.geoOutline?.visible,worldScanVisible:!!this.worldScan?.object.visible}};}
   stats() {
     const r = this.renderer.info.render;
     return { triangles: r.triangles, calls: r.calls, quality: this.quality, fps: this.fps, busy: this.busy, anim: !!this.anim, y: this.agl };
@@ -825,7 +826,7 @@ export class Engine {
       return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "BUTTON" || t.isContentEditable);
     };
     const kd = (e: KeyboardEvent) => {
-      if (this.menuOpen||isTyping(e)) return;
+      if (this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy||isTyping(e)) return;
       if(e.code==="KeyF"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.toggleCarFlight();return;}
       if(e.code==="KeyJ"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.jumpCar();return;}
       if (e.code === "KeyV" && !e.repeat) {
@@ -847,7 +848,7 @@ export class Engine {
       if (!this.menuOpen&&document.pointerLockElement === el) look(e.movementX, e.movementY);
     };
     const pd = (e: PointerEvent) => {
-      if(this.menuOpen||this.drag || (e.pointerType==="mouse" && e.button!==0) || document.pointerLockElement===el)return;
+      if(this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy||this.drag || (e.pointerType==="mouse" && e.button!==0) || document.pointerLockElement===el)return;
       this.drag = { id:e.pointerId,x: e.clientX, y: e.clientY, moved: 0,type:e.pointerType };
       try {
         el.setPointerCapture(e.pointerId);
