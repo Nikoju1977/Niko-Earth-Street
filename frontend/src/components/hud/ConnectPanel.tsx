@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from "react";
+import VoicePanel from "./VoicePanel";
 import type {Engine,HudState} from "@/viewer/Engine";
 import {remotePlayers,remoteMessages} from "@/viewer/networkPose";
 import {connectRequest,type RoomSession,type RemotePlayer,type RoomMessage} from "@/viewer/connect";
@@ -32,7 +33,7 @@ export default function ConnectPanel({engine,hud,onPlayers,onSession,onWorldMap}
  <div className="niko-room-code"><span>Invitation privée</span><input readOnly value={session.room} aria-label="Code du salon" onFocus={e=>e.target.select()}/><button onClick={()=>{void navigator.clipboard.writeText(session.room).then(()=>setStatus("Invitation copiée")).catch(()=>setStatus("Sélectionne et copie le code."));}}>Copier</button></div>
  <div data-testid="room-player-count">{people.length+1}/8 joueurs visibles · salon temporaire</div><button type="button" onClick={onWorldMap}>Carte du monde · joueurs</button>
  <div className="niko-players">{people.map(p=><div key={p.id}><span>{p.nick} · {p.mode==="car"?"voiture":p.mode==="fly"?"survol":"à pied"}</span><button onClick={()=>{void engine.current?.goTo(p.lat,p.lon,{label:"Rejoindre "+p.nick});}}>Rejoindre</button><button onClick={()=>void block(p.id)}>Masquer</button></div>)}</div>
- <div className="niko-chat" role="log" aria-label="Messages du salon">{messages.map(m=><p key={m.id}><strong>{m.nick}</strong> : {m.body}</p>)}</div>
+ {hud?.mode==="walk"&&<VoicePanel key={session.id} session={session} people={people}/>}<div className="niko-chat" role="log" aria-label="Messages du salon">{messages.map(m=><p key={m.id}><strong>{m.nick}</strong> : {m.body}</p>)}</div>
  <form onSubmit={e=>{e.preventDefault();void send();}}><input aria-label="Message" value={draft} maxLength={300} onChange={e=>setDraft(e.target.value)} placeholder="Écrire un message"/><button disabled={!draft.trim()||busy}>Envoyer</button></form>
  <button onClick={()=>void leave()}>Quitter</button>{session.owner&&<button onClick={()=>void leave(true)}>Fermer le salon</button>}</>}
  <small role="status">{status}</small><small>Messages non chiffrés de bout en bout ; ne partage pas d’informations sensibles. La présence expire après 90 s. Le serveur efface les salons expirés lors des nouvelles connexions.</small>
