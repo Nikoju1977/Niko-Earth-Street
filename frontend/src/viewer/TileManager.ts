@@ -9,7 +9,7 @@ import { tileKey, worldToGlobal } from "./geo";
 import { createGroundFacade, type Materials } from "./materials";
 import { sampleGrid } from "./terrain";
 import { inOrthoRegion, loadPhotoTile } from "./ignOrtho";
-import {visualBudget,type GraphicsMode} from "./motion";
+import {visualBudget, residentPhotoSize,type GraphicsMode} from "./motion";
 import { globalToLonLat } from "./geo";
 
 export type TileStatus = "none" | "queued" | "anticipated" | "loading" | "ready" | "error";
@@ -147,13 +147,27 @@ export class TileManager {
     const requested=(e:Entry)=>ring(e)===0?this.photoBudget.centre:this.photoBudget.neighbour;
     for(const [e,p] of [...this.photoMaps.entries()]){
       if(ring(e)>1){this.restorePhoto(e);continue;}
-      // Keep high-resolution neighbours until actual memory pressure requires eviction.
-      // Avoid repeatedly downloading a tile when crossing a boundary.
+      // Keep high-resolution neighbours at full quality, but release GPU storage
+      // when the adaptive budget explicitly requests a lower resolution.
+      const size=residentPhotoSize(p.size,requested(e),this.photoBudget.centre);
+      if(size<p.size){
+        const canvas=document.createElement("canvas");canvas.width=canvas.height=size;
+        const ctx=canvas.getContext("2d");
+        if(ctx){
+          ctx.drawImage(p.photo.image,0,0,size,size);
+          const previous=p.photo.image as HTMLCanvasElement;
+          p.photo.dispose();p.photo.image=canvas;p.photo.needsUpdate=true;
+          previous.width=previous.height=0;
+          p.size=size;p.requested=size;
+          if(size<2048)for(const road of p.roadMeshes)road.visible=true;
+          if(size<1024&&p.roof&&p.roofOriginal){p.roof.material=p.roofOriginal;p.roofPhoto?.dispose();p.roofPhoto=undefined;}
+        }
+      }
       p.photo.anisotropy=Math.min(this.aniso,this.photoBudget.anisotropy);
     }
     const excess=[...this.photoMaps.keys()].sort((a,b)=>ring(b)-ring(a)||b.priority-a.priority);
     while(this.photoMaps.size>limit&&excess.length){const worst=excess.shift();if(worst)this.restorePhoto(worst);}
-    if(this.photoJob){if(ring(this.photoJob.entry)>1||this.photoJob.entry.group!==this.photoJob.group)this.photoJob.ctrl.abort();return;}
+    if(this.photoJob){if(ring(this.photoJob.entry)>1||this.photoJob.entry.group!==this.photoJob.group||(this.photoBudget.centre<=1024&&this.photoJob.size>requested(this.photoJob.entry)))this.photoJob.ctrl.abort();return;}
     // One network job at a time; centre first, then immediate neighbours.
     const candidates=[...this.tiles.values()].filter(e=>{
       if(!e.group||e.status!=="ready"||ring(e)>1||(this.photoRetry.get(e)??0)>performance.now())return false;

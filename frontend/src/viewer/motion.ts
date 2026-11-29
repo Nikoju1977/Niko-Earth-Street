@@ -30,3 +30,14 @@ export function visualBudget(mode:GraphicsMode,level:number,mobile:boolean){
   anisotropy:mobile?(q>=2?2:4):(q>=2?4:8)
  };
 }
+
+// Retain higher-resolution neighbours at full quality to avoid repeated downloads.
+// Under memory pressure, actually reduce resident texture resolution.
+export function residentPhotoSize(current:number,requested:number,centreBudget:number){
+ if(![512,1024,2048].includes(current)||![512,1024,2048].includes(requested)||![1024,2048].includes(centreBudget))throw RangeError("Invalid photo budget");
+ return centreBudget<=1024?Math.min(current,requested):current;
+}
+export function photoTextureBytes(size:number){
+ if(![512,1024,2048].includes(size))throw RangeError("Invalid photo size");
+ let bytes=0;for(let n=size;n>=1;n=Math.floor(n/2))bytes+=n*n*4;return bytes;
+}
