@@ -30,7 +30,7 @@ import { createMaterials, type Materials } from "./materials";
 import { sweepWalk, stepJump, initialJump } from "./walkPhysics";
 import { TileManager, type TileStatus } from "./TileManager";
 import { lonLatToWorld, makeOrigin, tileKey, worldToLonLat } from "./geo";
-import { fallbackWeather, fetchLiveWeather, type LiveWeather } from "./weather";
+import { fallbackWeather, fetchLiveWeather, refreshSolar, weatherZoneKey, weatherRefreshDue, type LiveWeather } from "./weather";
 import { WeatherFx } from "./weatherFx";
 import { OverlayLayer, type GeoJSONInput, type PinHandle, type PinOptions, type TrackHandle, type TrackOptions } from "./overlays";
 
@@ -153,6 +153,9 @@ export class Engine {
   }
   private liveWeather: LiveWeather | null = null;
   private weatherZone = "";
+  private weatherRequest:AbortController|null=null;
+  private weatherLast=0;
+  private solarLast=0;
   private baseSunI = 2.7;
   private fogFactor = 1;
   private nightStrength = 0;
@@ -306,7 +309,7 @@ export class Engine {
     );
     this.tiles.onTileAttached = () => this.overlays.sync();
     this.setTimeOfDay("live");
-    void this.syncLiveWeather(start.lat, start.lon);
+
 
     this.bindInput();
     const canvas=this.renderer.domElement;
@@ -319,6 +322,7 @@ export class Engine {
   // ---------- public API ----------
   dispose() {
     this.disposed = true;
+    this.weatherRequest?.abort();this.weatherRequest=null;
     cancelAnimationFrame(this.raf);
     this.cleanup.forEach((f) => f());
     this.moveListeners.clear();
@@ -603,11 +607,11 @@ export class Engine {
     if (t === "live") {
       const p = this.camera.position;
       const ll = this.tiles ? worldToLonLat(this.tiles.origin, p.x, p.z) : null;
-      if (this.liveWeather) this.applyLiveAtmosphere(this.liveWeather);
-      else if (ll) this.applyLiveAtmosphere(fallbackWeather(ll.lat, ll.lon));
+      if(ll){this.liveWeather=this.liveWeather&&this.weatherZone===weatherZoneKey(ll.lat,ll.lon)?refreshSolar(this.liveWeather,ll.lat,ll.lon):fallbackWeather(ll.lat,ll.lon);this.applyLiveAtmosphere(this.liveWeather);}
       if (ll) void this.syncLiveWeather(ll.lat, ll.lon);
       return;
     }
+    this.weatherRequest?.abort();this.weatherRequest=null;
     this.fogFactor = 1;
     this.cloudCover=.32;
     this.setWetness(0);
@@ -617,14 +621,15 @@ export class Engine {
   }
 
   private async syncLiveWeather(lat: number, lon: number) {
-    this.weatherZone = `${lat.toFixed(1)},${lon.toFixed(1)}`;
-    const w = await fetchLiveWeather(lat, lon);
-    if (this.disposed) return;
-    this.liveWeather = w;
-    if (this.timeMode === "live") {
-      this.applyLiveAtmosphere(w);
-      this.publish(true);
-    }
+    const zone=weatherZoneKey(lat,lon);
+    if(this.disposed||this.timeMode!=="live"||(this.weatherRequest&&zone===this.weatherZone))return;
+    if(zone!==this.weatherZone){this.liveWeather=fallbackWeather(lat,lon);this.applyLiveAtmosphere(this.liveWeather);}
+    this.weatherRequest?.abort();const ctrl=new AbortController();this.weatherRequest=ctrl;
+    this.weatherZone=zone;this.weatherLast=Date.now();
+    const w=await fetchLiveWeather(lat,lon,ctrl.signal);
+    if(this.disposed||ctrl.signal.aborted||this.weatherRequest!==ctrl||this.timeMode!=="live")return;
+    this.weatherRequest=null;this.liveWeather=w;this.solarLast=Date.now();
+    this.applyLiveAtmosphere(w);this.publish(true);
   }
 
   private applyLiveAtmosphere(w: LiveWeather) {
@@ -1029,8 +1034,9 @@ export class Engine {
       this.streetMesh.update(this.tiles.origin,p.x,p.z);
       if (this.timeMode === "live") {
         const ll = worldToLonLat(this.tiles.origin, p.x, p.z);
-        const zKey = `${ll.lat.toFixed(1)},${ll.lon.toFixed(1)}`;
-        if (zKey !== this.weatherZone) void this.syncLiveWeather(ll.lat, ll.lon);
+        const zKey=weatherZoneKey(ll.lat,ll.lon),now=Date.now();
+        if(weatherRefreshDue(now,this.weatherLast,zKey!==this.weatherZone)&&(!this.weatherRequest||zKey!==this.weatherZone))void this.syncLiveWeather(ll.lat,ll.lon);
+        if(this.liveWeather&&now-this.solarLast>=60000){this.solarLast=now;this.liveWeather=refreshSolar(this.liveWeather,ll.lat,ll.lon);this.applyLiveAtmosphere(this.liveWeather);}
       }
       if (this.nightStrength > 0.04) {
         // 1ère lumière : suit notre position (éclairage local là où on se trouve)
