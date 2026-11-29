@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '25d6c3d267c5f2edbbc8ea64489e0693eb08b6cd'
+          ref: '07ffcccf8e5eea15026e640e4828139087156985'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -619,7 +619,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '25d6c3d267c5f2edbbc8ea64489e0693eb08b6cd'
+          ref: '07ffcccf8e5eea15026e640e4828139087156985'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -649,6 +649,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/garage-site"
           ln -s "$GITHUB_WORKSPACE/frontend/dist" "$RUNNER_TEMP/garage-site/Niko-Earth-Street"
           python3 -m http.server 8080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/garage-site" > /tmp/garage-server.log 2>&1 &
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=24 -t 10 -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$RUNNER_TEMP/qa-h264.mp4"
           cat > "$RUNNER_TEMP/garage-qa/test.mjs" <<'JS'
           import {chromium} from "playwright";
           import assert from "node:assert/strict";
@@ -825,11 +826,20 @@ jobs:
                   rec.start();let i=0;const timer=setInterval(()=>{ctx.fillStyle=i++%2?"#8833bb":"#4488aa";ctx.fillRect(0,0,160,90);},100);
                   await new Promise(resolve=>setTimeout(resolve,6000));rec.stop();clearInterval(timer);stream.getTracks().forEach(t=>t.stop());return await done;
                 });
-                await stadium.locator('input[accept="video/mp4,video/webm"]').setInputFiles({name:"qa.webm",mimeType:"video/webm",buffer:Buffer.from(webm)});
-                await page.locator(".niko-stadium-video").waitFor();
+                await stadium.getByTestId("stadium-video-file").setInputFiles({name:"qa.webm",mimeType:"video/webm",buffer:Buffer.from(webm)});
+                await page.waitForFunction(()=>!!window.__france3d.stadium?.screenMat.map&&!window.__france3d.stadium.fractalScreen.visible,null,{timeout:30000});
                 assert(await page.evaluate(()=>!!window.__france3d.stadium?.screenMat.map&&!window.__france3d.stadium.fractalScreen.visible));
                 await page.locator(".niko-stadium-video").getByRole("button",{name:"Arrêter vidéo"}).click();
                 assert(await page.evaluate(()=>!window.__france3d.stadium?.screenMat.map&&window.__france3d.stadium.fractalScreen.visible));
+                await stadium.getByTestId("stadium-video-file").setInputFiles(process.env.RUNNER_TEMP+"/qa-h264.mp4");
+                await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="stadium-media"]');return v&&v.videoWidth===320&&!v.paused&&!!window.__france3d.stadium?.screenMat.map;},null,{timeout:30000});
+                await page.getByTestId("stadium-local-controls").getByRole("button",{name:"Agrandir vidéo"}).click();
+                await page.getByTestId("stadium-native-screen").getByRole("button",{name:"Retour à la LED"}).click();
+                await page.evaluate(()=>document.querySelector('[data-testid="stadium-media"]').pause());
+                await page.getByTestId("stadium-local-controls").getByRole("button",{name:"Lire la vidéo"}).click();
+                await page.waitForFunction(()=>!document.querySelector('[data-testid="stadium-media"]').paused);
+                await page.getByTestId("stadium-local-controls").getByRole("button",{name:"Arrêter vidéo"}).click();
+                console.log("H264 MP4 actual decoding, texture, native controls, pause and resume verified");
                 await stadium.getByTestId("stadium-enter").click();
                 await page.waitForFunction(()=>window.__france3d.scanDiagnostics().scene!=="stadium");
                 assert.deepEqual(errors,[]);
@@ -863,7 +873,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=25d6c3d267c5f2edbbc8ea64489e0693eb08b6cd")" = '25d6c3d267c5f2edbbc8ea64489e0693eb08b6cd'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=07ffcccf8e5eea15026e640e4828139087156985")" = '07ffcccf8e5eea15026e640e4828139087156985'; then exit 0; fi
             sleep 3
           done
           exit 1
