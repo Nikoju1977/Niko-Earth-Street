@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: 'c7cf4aab7a76f234115b7515e63d4d7f865f8a43'
+          ref: 'ff2a0a46b55a93363d62992e9fcb47afdbff0a08'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -619,7 +619,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'c7cf4aab7a76f234115b7515e63d4d7f865f8a43'
+          ref: 'ff2a0a46b55a93363d62992e9fcb47afdbff0a08'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -873,7 +873,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=c7cf4aab7a76f234115b7515e63d4d7f865f8a43")" = 'c7cf4aab7a76f234115b7515e63d4d7f865f8a43'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=ff2a0a46b55a93363d62992e9fcb47afdbff0a08")" = 'ff2a0a46b55a93363d62992e9fcb47afdbff0a08'; then exit 0; fi
             sleep 3
           done
           exit 1
