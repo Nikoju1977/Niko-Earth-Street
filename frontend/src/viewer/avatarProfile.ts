@@ -32,3 +32,10 @@ export function remoteAvatarProfile(id:string):AvatarProfile{
  const styles=["bald","short","long"] as const;
  return normalizeAvatar({...defaultAvatar,skin:skins[h%skins.length],jacket:jackets[(h>>>5)%jackets.length],hair:hairs[(h>>>10)%hairs.length],hairstyle:styles[(h>>>15)%styles.length],height:1.62+((h>>>18)%24)/100,build:.9+((h>>>25)%21)/100});
 }
+
+export const AVATAR_STYLES:Record<string,AvatarProfile>={
+ noir:{...defaultAvatar},
+ urbain:normalizeAvatar({...defaultAvatar,jacket:"#294452",trousers:"#282b33",hairstyle:"short",hair:"#30231f"}),
+ rave:normalizeAvatar({...defaultAvatar,jacket:"#553654",trousers:"#232035",boots:"#171720",hairstyle:"long",hair:"#352629"}),
+ outdoor:normalizeAvatar({...defaultAvatar,jacket:"#44543c",trousers:"#45423b",boots:"#332c24",hairstyle:"short",hair:"#57412e"})
+};

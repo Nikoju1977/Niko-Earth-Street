@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import {AVATAR_MAX_BYTES} from "@/viewer/avatarGLB";
-import {defaultAvatar,loadAvatar,normalizeAvatar,saveAvatar,type AvatarProfile} from "@/viewer/avatarProfile";
+import {AVATAR_STYLES,defaultAvatar,loadAvatar,normalizeAvatar,saveAvatar,type AvatarProfile} from "@/viewer/avatarProfile";
 import type {Engine} from "@/viewer/Engine";
 import {useLanguage} from "@/lib/language";
 const colors=[["skin","Peau"],["jacket","Veste"],["trousers","Pantalon"],["boots","Chaussures"],["hair","Cheveux"]] as const;
@@ -13,6 +13,7 @@ export default function AvatarEditor({engine,onPreview}:{engine:{current:Engine|
  async function importModel(f:File){if(!engine.current||f.size>AVATAR_MAX_BYTES||!f.name.toLowerCase().endsWith(".glb")){setMessage("Fichier GLB de 16 Mio maximum requis.");return;}const id=++generation.current;setBusy(true);try{const ok=await engine.current.importAvatar(await f.arrayBuffer());if(id!==generation.current)return;if(ok){setRigged(true);setMessage("Avatar animé importé.");}else setMessage("Import annulé.");}catch(e){if(id===generation.current)setMessage(e instanceof Error?e.message:"Import impossible");}finally{if(id===generation.current)setBusy(false);}}
  function change(p:AvatarProfile){const next=normalizeAvatar(p);setProfile(next);saveAvatar(next);engine.current?.setAvatarProfile(next);}
  return <section className="niko-settings-section" data-testid="avatar-editor"><h3>{t("Créer mon avatar")}</h3>
+ <fieldset className="world-settings"><legend>Styles de personnage</legend>{Object.entries(AVATAR_STYLES).map(([id,style])=><button type="button" className="rounded border border-white/30 p-2" key={id} onClick={()=>{generation.current++;engine.current?.clearImportedAvatar();setRigged(false);setMessage("Style procédural sélectionné");change(style);}}>{({noir:"Noir classique",urbain:"Urbain",rave:"Rave",outdoor:"Exploration"} as Record<string,string>)[id]}</button>)}</fieldset>
  <div className="world-settings">{colors.map(([key,label])=><label key={key}>{t(label)} <input aria-label={t(label)} type="color" value={profile[key]} onChange={e=>change({...profile,[key]:e.target.value})}/></label>)}
  <label>{t("Coiffure")} <select value={profile.hairstyle} onChange={e=>change({...profile,hairstyle:e.target.value as AvatarProfile["hairstyle"]})}><option value="bald">{t("Chauve")}</option><option value="short">{t("Cheveux courts")}</option><option value="long">{t("Cheveux longs")}</option></select></label>
  <label>{t("Taille")} <input type="range" min="1.45" max="2.05" step=".01" value={profile.height} onChange={e=>change({...profile,height:Number(e.target.value)})}/><output>{profile.height.toFixed(2)} m</output></label>

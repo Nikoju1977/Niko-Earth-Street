@@ -9,6 +9,7 @@ export class GarageStage{
  private car=new MuscleCar();
  private platform=new THREE.Mesh(new THREE.CylinderGeometry(3.2,3.35,.13,48),new THREE.MeshStandardMaterial({color:0x252b34,roughness:.62,metalness:.22}));
  private angle=.7;
+ private rim=new THREE.Mesh(new THREE.RingGeometry(3.04,3.10,64),new THREE.MeshBasicMaterial({color:0x9bd6ee,toneMapped:false}));
  private studio:THREE.WebGLRenderTarget|null=null;
  private studioTried=false;
  private contact=new ContactPatch(this.scene);
@@ -18,7 +19,7 @@ export class GarageStage{
   for(const [x,y,z,power,color] of [[-4,6,3,2.4,0xffffff],[4,4,-3,1.6,0xd7e9ff],[0,5,-5,1.4,0xffffff]]){
    const light=new THREE.DirectionalLight(color,power);light.position.set(x,y,z);this.scene.add(light);
   }
-  this.platform.position.y=-.065;this.scene.add(this.platform,this.car.group);this.car.group.visible=true;this.car.setGarage(profile);
+  this.platform.position.y=-.065;this.rim.rotation.x=-Math.PI/2;this.rim.position.y=.006;this.scene.add(this.platform,this.rim,this.car.group);this.car.group.visible=true;this.car.setGarage(profile);
  }
  setProfile(profile:GarageProfile){this.car.setGarage(profile);}
  rotate(delta:number){if(Number.isFinite(delta))this.angle+=delta;}
@@ -36,5 +37,5 @@ export class GarageStage{
   const previous=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest();
   try{renderer.setScissorTest(false);renderer.setViewport(0,size.y-height,width,height);renderer.render(this.scene,this.camera);}finally{renderer.setViewport(previous);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);}
  }
- dispose(){this.scene.environment=null;this.studio?.dispose();this.contact.dispose();this.car.dispose();this.platform.geometry.dispose();this.platform.material.dispose();this.scene.clear();}
+ dispose(){this.scene.environment=null;this.studio?.dispose();this.contact.dispose();this.car.dispose();this.platform.geometry.dispose();this.platform.material.dispose();this.rim.geometry.dispose();this.rim.material.dispose();this.scene.clear();}
 }
