@@ -790,7 +790,7 @@ jobs:
                 await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://www.youtube.com/watch?v=abcdefghijk");
                 assert(await stadium.getByRole("link",{name:/Ouvrir le live officiel/}).isVisible());
                 assert.equal(await stadium.getByRole("button",{name:"Projeter localement"}).count(),0);
-                await page.route("https://www.tiktok.com/player/v1/**",r=>r.fulfill({contentType:"text/html",body:"<html><body><button onclick='this.textContent=\"Touch OK\"'>Touch</button></body></html>"}));
+                await page.route("https://www.tiktok.com/player/v1/**",r=>{const u=new URL(r.request().url());const done=u.searchParams.get("qa_touch")==="ok";return r.fulfill({contentType:"text/html",body:done?"<!doctype html><html><body><p role='status'>Touch OK</p></body></html>":"<!doctype html><html><body><form method='get'><button name='qa_touch' value='ok' type='submit'>Touch</button></form></body></html>"});});
                 await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://www.tiktok.com/@dj/video/6718335390845095173");
                 await stadium.getByRole("button",{name:"Regarder dans le jeu"}).click();
                 const official=page.getByTestId("stadium-touch-player"),controls=page.getByTestId("stadium-touch-controls");
@@ -799,8 +799,11 @@ jobs:
                 assert.match(await official.locator("iframe").getAttribute("src"),/^https:\/\/www\.tiktok\.com\/player\/v1\/6718335390845095173/);
                 await controls.getByRole("button",{name:"Agrandir écran"}).click();
                 await page.getByRole("dialog",{name:"Live TikTok"}).waitFor();
-                await official.frameLocator("iframe").getByRole("button",{name:"Touch",exact:true}).click();
-                await official.frameLocator("iframe").getByRole("button",{name:"Touch OK"}).waitFor();
+                const touchButton=official.frameLocator("iframe").getByRole("button",{name:"Touch",exact:true});
+                try{
+                  if(viewport.width===1280)await touchButton.click();else await touchButton.tap();
+                  await official.frameLocator("iframe").getByRole("status").filter({hasText:"Touch OK"}).waitFor();
+                }catch(e){console.error("Official player fixture did not receive interaction",JSON.stringify({viewport,frames:page.frames().map(f=>f.url())}));await page.screenshot({path:process.env.RUNNER_TEMP+"/garage-qa/touch-failure.png"}).catch(()=>{});throw e;}
                 await official.getByRole("button",{name:"Retour à la LED"}).click();
                 await controls.getByRole("button",{name:"Fermer lecteur"}).click();
                 await official.waitFor({state:"detached"});
@@ -867,12 +870,12 @@ jobs:
             echo "Browser QA attempt $attempt failed; retry once for external loading and timing variability."
           done
           exit 1
-      - name: Preserve MP4 failure screenshot
+      - name: Preserve player failure screenshots
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: niko-h264-diagnostics
-          path: ${{ runner.temp }}/garage-qa/h264-failure.png
+          path: ${{ runner.temp }}/garage-qa/*-failure.png
           if-no-files-found: ignore
   specialist-qa:
     name: Specialist QA / ${{ matrix.domain }}
