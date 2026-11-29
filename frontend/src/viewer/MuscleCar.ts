@@ -5,6 +5,8 @@ export class MuscleCar {
  readonly group=new THREE.Group();
  private wheels:THREE.Group[]=[];
  private hoverGlow=new THREE.Group();
+ private damageMeshes:{mesh:THREE.Mesh;original:Float32Array}[]=[];
+ private frontDamage=0;private rearDamage=0;
  private cabinGroup=new THREE.Group();
  private rimFinish=new THREE.MeshStandardMaterial({color:0xc2c9cb,metalness:.86,roughness:.3});
  private front:THREE.Group[]=[];
@@ -104,6 +106,8 @@ export class MuscleCar {
   const lift=new THREE.MeshBasicMaterial({color:0x80e8ff,transparent:true,opacity:.35,depthWrite:false,blending:THREE.AdditiveBlending});
   for(const z of [-1.25,1.25])for(const x of [-.56,.56]){const cone=mesh(new THREE.ConeGeometry(.20,.75,12,1,true),lift,x,-.15,z,this.hoverGlow);cone.rotation.z=Math.PI;cone.castShadow=false;cone.receiveShadow=false;}
   g.add(this.hoverGlow);this.hoverGlow.visible=false;
+  // Store original body positions for reversible, bounded visual deformation.
+  g.traverse(o=>{if(o instanceof THREE.Mesh&&o.geometry instanceof THREE.BufferGeometry){const p=o.geometry.getAttribute("position");if(p&&o.material===this.paint&&o.parent===g)this.damageMeshes.push({mesh:o,original:new Float32Array(p.array)});}});
   // Small integrated dashboard visible in bonnet view; no trademark assets.
   this.group.visible=false;
  }
@@ -112,7 +116,11 @@ export class MuscleCar {
   for(const w of this.front)w.rotation.y=-steer*.48;
   for(const w of this.rims)w.rotation.x-=speed*dt/.34;
   this.brakeMat.emissiveIntensity=braking?3:.35;
-  this.lampMat.emissiveIntensity=night?3:1.1;
+  this.lampMat.emissiveIntensity=(night?3:1.1)*(1-.85*this.frontDamage);
+ }
+ setDamage(front:number,rear:number){
+  this.frontDamage=THREE.MathUtils.clamp(front,0,1);this.rearDamage=THREE.MathUtils.clamp(rear,0,1);
+  for(const {mesh,original} of this.damageMeshes){const p=mesh.geometry.getAttribute("position");for(let i=0;i<p.count;i++){const j=i*3,z=original[j+2],worldZ=z+mesh.position.z,weight=Math.max(0,Math.min(1,(Math.abs(worldZ)-1.2)/1.2)),d=(worldZ<0?this.frontDamage:this.rearDamage)*weight;p.setXYZ(i,original[j]*(1-.10*d),original[j+1]-.08*d*Math.sin(i*1.7),z-Math.sign(worldZ)*.30*d);}p.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingSphere();}
  }
  setColor(hex:string){if(/^#[0-9a-f]{6}$/i.test(hex))this.paint.color.set(hex);}
  setGarage(input:GarageProfile){

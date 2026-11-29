@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { stick, damping, renderBudget, visualBudget, type GraphicsMode } from "./motion";
 import { driveCar, initialDrive } from "./car";
+import {newDamage,impact,tickDamage,health,driveFactor,type ImpactKind} from "./carDamage";
 import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
 import {GarageStage} from "./GarageStage";
@@ -64,6 +65,12 @@ export interface HudState {
   gear?:number;
   tractionSlip?:number;
   carThrottle?:number;
+  carHealth?:number;
+  carImpactSpeed?:number;
+  carImpactCount?:number;
+  carImpactKind?:ImpactKind;
+  carShock?:number;
+  carDisabled?:boolean;
   trafficCars?:number;
   trafficPeople?:number;
   carFlight?:FlightPhase;
@@ -203,6 +210,7 @@ export class Engine {
   private chaseDesired=new THREE.Vector3();
   private drivetrain={...initialDrive};
   private flight:FlightState|null=null;
+  private damage=newDamage();
   private carSpeed=0;
   private carSteer=0;
   private targetY = EYE; // desired height above ground (fly)
@@ -485,6 +493,7 @@ export class Engine {
   setHeadBob(v:boolean){this.bobEnabled=v;}
   toggleCarFlight(){
     if(this.mode!=="car"||this.busy)return;
+    if(!this.flight&&driveFactor(this.damage)===0){this.cb.onError("Moteur hors service : réparez la voiture.");return;}
     if(this.flight){
       if(this.flight.phase==="landing")this.flight={...this.flight,phase:"hover"};
       else if(this.flight.phase==="jump")this.flight={...this.flight,phase:"takeoff"};
@@ -495,7 +504,7 @@ export class Engine {
     }
     this.publish(true);
   }
-  jumpCar(){if(this.mode!=="car"||this.busy||this.flight)return;const p=this.camera.position,g=this.tiles.heightAt(p.x,p.z);if(g===null)return;this.flight={phase:"jump",y:Math.max(g,this.ground),vy:6,speed:this.carSpeed};this.publish(true);}
+  jumpCar(){if(this.mode!=="car"||this.busy||this.flight||driveFactor(this.damage)===0)return;const p=this.camera.position,g=this.tiles.heightAt(p.x,p.z);if(g===null)return;this.flight={phase:"jump",y:Math.max(g,this.ground),vy:6,speed:this.carSpeed};this.publish(true);}
   private canLandHere(){const p=this.camera.position;return this.canLandAt(p.x,p.z);}
   private canLandAt(x:number,z:number){
     if(this.carBlocked(x,z,this.yaw))return false;
@@ -512,6 +521,9 @@ export class Engine {
   setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;if(third&&this.graphicsMode==="detail")void this.ensureReferenceAvatar();}
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
+  repairCar():boolean{if(this.mode!=="car"||this.flight||this.busy||Math.abs(this.carSpeed)>1)return false;this.damage=newDamage();this.muscleCar.setDamage(0,0);this.resetInput();this.publish(true);return true;}
+  private registerImpact(speed:number,kind:ImpactKind){const next=impact(this.damage,speed,kind);if(next===this.damage)return;this.damage=next;this.muscleCar.setDamage(next.front,next.rear);}
+
   setGarageProfile(profile:GarageProfile){const p=normalizeGarage(profile);this.muscleCar.setGarage(p);this.garageStage?.setProfile(p);}
   openGarage(profile:GarageProfile):boolean{
     if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed)return false;
@@ -904,7 +916,16 @@ export class Engine {
     }
     return false;
   }
+  private impactKind(x:number,z:number,yaw:number):ImpactKind{
+    const sy=Math.sin(yaw),cy=Math.cos(yaw);
+    for(const longitudinal of [-2.4,0,2.4])for(const lateral of [-.92,0,.92]){
+      const a=x-sy*longitudinal+cy*lateral,b=z-cy*longitudinal-sy*lateral;
+      if(this.tiles.heightAt(a,b)!==null&&this.blocked(a,b))return "decor";
+      if(this.traffic.blocks(a,b,true))return "traffic";
+    }return "unknown";
+  }
   private step(dt: number) {
+    this.damage=tickDamage(this.damage,dt);
     const k = this.keys;
     const p = this.camera.position;
     const fwd = THREE.MathUtils.clamp((k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0)+this.analog.y,-1,1);
@@ -961,7 +982,7 @@ export class Engine {
       return;
     }
     if(this.mode==="car"){
-      const s=driveCar({x:p.x,z:p.z,yaw:this.yaw,speed:this.carSpeed,steer:this.carSteer,...this.drivetrain},{throttle:fwd,steer:side,brake:k.has("Space"),boost:sprint},dt,(x,z,yaw)=>this.carBlocked(x,z,yaw));
+      const s=driveCar({x:p.x,z:p.z,yaw:this.yaw,speed:this.carSpeed,steer:this.carSteer,...this.drivetrain},{throttle:fwd*driveFactor(this.damage),steer:side*(1-.55*this.damage.shock),brake:k.has("Space")||driveFactor(this.damage)===0,boost:sprint&&this.damage.engine<.4},dt,(x,z,yaw)=>this.carBlocked(x,z,yaw),(speed,x,z,yaw)=>this.registerImpact(speed,this.impactKind(x,z,yaw)));
       p.x=s.x;p.z=s.z;this.yaw=s.yaw;this.carSpeed=s.speed;this.carSteer=s.steer;this.drivetrain={rpm:s.rpm,gear:s.gear,shift:s.shift,slip:s.slip};
       this.vel.set(-Math.sin(s.yaw)*s.speed,0,-Math.cos(s.yaw)*s.speed);
       this.agl=THREE.MathUtils.lerp(this.agl,CAR_EYE,damping(dt,5));
@@ -1183,6 +1204,7 @@ export class Engine {
       speedKmh,
       engineRpm:this.drivetrain.rpm,gear:this.drivetrain.gear,tractionSlip:this.drivetrain.slip,
       carThrottle:this.busy?0:Math.min(1,Math.abs((this.keys.has("KeyW")||this.keys.has("ArrowUp")?1:0)-(this.keys.has("KeyS")||this.keys.has("ArrowDown")?1:0)+this.analog.y)),
+      carHealth:health(this.damage),carImpactSpeed:this.damage.lastSpeed,carImpactCount:this.damage.count,carImpactKind:this.damage.lastKind,carShock:this.damage.shock,carDisabled:driveFactor(this.damage)===0,
       carFlight:this.flight?.phase,carFlightHeight:this.flight?Math.max(0,this.flight.y-(this.tiles.heightAt(p.x,p.z)??this.ground)):0,carVerticalSpeed:this.flight?.vy??0,
       altitude: this.agl,
       elevation: this.ground,
