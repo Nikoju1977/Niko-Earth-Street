@@ -30,8 +30,8 @@ export default function VoicePanel({session,people}:{session:RoomSession;people:
    if(disposed||generation!==life.current)return;
    const p=new Peer(id);peer.current=p;
    p.on("open",()=>{if(peer.current===p){setReady(true);setStatus("Voix disponible · sélectionnez un piéton");}});
-   p.on("error",()=>{if(peer.current===p){stop("Signalisation indisponible · réactivez la voix");setReady(false);p.destroy();peer.current=null;}});
-   p.on("disconnected",()=>{if(peer.current===p){stop("Signalisation interrompue · réactivez la voix");setReady(false);p.destroy();peer.current=null;}});
+   p.on("error",()=>{if(peer.current===p){stop("Signalisation indisponible · réactivez la voix");setReady(false);peer.current=null;p.destroy();}});
+   p.on("disconnected",()=>{if(peer.current===p){stop("Signalisation interrompue · réactivez la voix");setReady(false);peer.current=null;p.destroy();}});
    p.on("call",(incoming:VoiceCall)=>{void (async()=>{try{
     if(disposed||peer.current!==p||busy.current||call.current){incoming.close();return;}
     const member=await identify(incoming.peer);
