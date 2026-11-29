@@ -649,6 +649,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/garage-site"
           ln -s "$GITHUB_WORKSPACE/frontend/dist" "$RUNNER_TEMP/garage-site/Niko-Earth-Street"
           python3 -m http.server 8080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/garage-site" > /tmp/garage-server.log 2>&1 &
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=24 -t 10 -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$RUNNER_TEMP/qa-h264.mp4"
           cat > "$RUNNER_TEMP/garage-qa/test.mjs" <<'JS'
           import {chromium} from "playwright";
@@ -855,8 +856,56 @@ jobs:
             echo "Browser QA attempt $attempt failed; retry once for external loading and timing variability."
           done
           exit 1
+  specialist-qa:
+    name: Specialist QA / ${{ matrix.domain }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - domain: graphics
+            suite: 'photoreal/test-sky.mts photoreal/test-motion.mts photoreal/test-cross-mode.mts photoreal/test-stadium.mts photoreal/test-avatar.mts'
+          - domain: geography
+            suite: 'photoreal/test-mapping.mts photoreal/test-radar.mts photoreal/test-traffic.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts'
+          - domain: physics
+            suite: 'photoreal/test-flight.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-interior.mts photoreal/test-motion.mts'
+          - domain: vision
+            suite: 'photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-local-mesh.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-continuity.mts photoreal/test-scan-preview.mts photoreal/test-scan-quality.mts photoreal/test-ultra-scan.mts photoreal/test-rf-fusion.mts'
+          - domain: media
+            suite: 'photoreal/test-radio.mts photoreal/test-rave.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-voice.mts photoreal/test-stadium.mts'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'ff2a0a46b55a93363d62992e9fcb47afdbff0a08'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Execute specialist suite
+        env:
+          SUITE: ${{ matrix.suite }}
+          DOMAIN: ${{ matrix.domain }}
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/niko-specialist"
+          node --experimental-strip-types --test $SUITE 2>&1 | tee "$RUNNER_TEMP/niko-specialist/$DOMAIN.log"
+      - name: Preserve actual test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: niko-qa-${{ matrix.domain }}
+          path: ${{ runner.temp }}/niko-specialist
+          if-no-files-found: warn
   deploy:
-    needs: [build, integrated]
+    needs: [build, integrated, specialist-qa]
     runs-on: ubuntu-24.04
     permissions:
       pages: write
