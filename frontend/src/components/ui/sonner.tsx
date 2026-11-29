@@ -24,7 +24,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme}
       // bottom-right: top positions sit on the header nav and swallow clicks; bottom-left is the preview bug button
       position="bottom-right"
-      className="toaster group"
+      className="toaster group niko-game-toaster"
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />
