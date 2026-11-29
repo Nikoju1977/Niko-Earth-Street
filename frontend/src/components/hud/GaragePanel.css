@@ -24,3 +24,5 @@
 .niko-garage .ng-models button[aria-pressed=true] svg{color:#7ad8e9}
 @media(max-width:600px) and (orientation:portrait){.niko-garage{max-height:53dvh}.niko-garage header{position:sticky;top:0;background:#101722;z-index:2}.ng-controls{grid-template-columns:1fr}}
 @media(orientation:landscape) and (max-height:600px){.niko-garage{inset:0 0 0 auto;margin:0;width:min(42vw,420px);height:100dvh;max-height:100dvh;border-radius:12px 0 0 12px;padding:9px}.ng-controls{grid-template-columns:1fr}.niko-garage button{min-height:44px}}
+
+.niko-garage .ng-models{max-height: min(230px,32dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}.niko-garage .ng-models button{min-height:76px}

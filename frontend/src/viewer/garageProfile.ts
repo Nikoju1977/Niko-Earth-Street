@@ -1,4 +1,4 @@
-export const CHASSIS=["classic","sport","suv"] as const;
+export const CHASSIS=["classic","sport","suv","roadster","rally","pickup","gt","electric"] as const;
 export const FINISHES=["gloss","satin","matte"] as const;
 export const RIMS=["chrome","graphite","bronze"] as const;
 export type GarageProfile={chassis:typeof CHASSIS[number];color:string;finish:typeof FINISHES[number];rims:typeof RIMS[number]};
@@ -10,3 +10,14 @@ export function normalizeGarage(value:unknown):GarageProfile{
 }
 export function loadGarage():GarageProfile{try{return normalizeGarage(JSON.parse(localStorage.getItem(KEY)||"null"));}catch{return {...DEFAULT_GARAGE};}}
 export function saveGarage(p:GarageProfile):boolean{try{localStorage.setItem(KEY,JSON.stringify(normalizeGarage(p)));return true;}catch{return false;}}
+
+export const GARAGE_CATALOG:Record<GarageProfile["chassis"],{label:string;description:string;outline:string}>={
+ classic:{label:"Fastback classique",description:"Muscle car",outline:"M5 32L8 22L33 20L44 9L62 9L76 20L94 23L96 32Z"},
+ sport:{label:"Coupé sport",description:"Supercar basse",outline:"M5 32L9 25L34 20L43 14L60 13L78 23L95 20L96 32Z"},
+ suv:{label:"Profil surélevé",description:"SUV tout-terrain",outline:"M5 32L7 15L25 14L33 5L77 5L91 12L96 32Z"},
+ roadster:{label:"Roadster",description:"Cabriolet deux places",outline:"M5 32L10 23L41 21L50 12L53 12L50 22L70 23L92 21L96 32Z"},
+ rally:{label:"Rallye",description:"Compacte avec aileron",outline:"M5 32L8 24L28 21L38 8L66 8L82 21L91 21L91 14L96 14L96 32Z"},
+ pickup:{label:"Pick-up",description:"Cabine et benne",outline:"M5 32L8 19L27 17L35 6L58 6L67 19L96 19L96 32Z"},
+ gt:{label:"Grand Tourisme",description:"Coupé longue distance",outline:"M5 32L8 24L36 18L47 10L63 9L81 18L95 23L96 32Z"},
+ electric:{label:"Berline électrique",description:"Silhouette aérodynamique",outline:"M5 32L8 24L27 20L42 9L66 8L83 19L94 23L96 32Z"}
+};

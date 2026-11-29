@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import {normalizeGarage,type GarageProfile} from "./garageProfile";
+import {EXTRA_BODIES,isExtraChassis,type ExtraChassis} from "./garageBodies";
 // Original 1969 SportsRoof-inspired model. Approximate period proportions, nose points -Z.
 export class MuscleCar {
  readonly group=new THREE.Group();
@@ -9,6 +10,8 @@ export class MuscleCar {
  private frontDamage=0;private rearDamage=0;
  private cabinGroup=new THREE.Group();
  private classicParts:THREE.Object3D[]=[];private sportParts=new THREE.Group();private suvParts=new THREE.Group();
+ private extraParts=new Map<ExtraChassis,THREE.Group>();
+ private makeExtra!:(id:ExtraChassis)=>THREE.Group;
  private rimFinish=new THREE.MeshStandardMaterial({color:0xc2c9cb,metalness:.86,roughness:.3});
  private front:THREE.Group[]=[];
  private rims:THREE.Group[]=[];
@@ -126,6 +129,32 @@ export class MuscleCar {
   };
   alternative(this.sportParts,[[-2.35,.76,.31,.52,.62],[-1.42,.90,.25,.69,.76],[-.65,.91,.25,.65,.71],[.52,.88,.25,.66,.72],[1.40,.92,.26,.75,.80],[2.35,.83,.33,.64,.70]],[[-.85,.70,.70,.72,.74],[-.33,.60,.71,1.04,1.07],[.28,.58,.73,1.04,1.07],[1.13,.73,.77,.84,.85]],false);
   alternative(this.suvParts,[[-2.35,.82,.39,.98,1.05],[-1.42,.90,.29,1.05,1.11],[-.55,.90,.28,1.06,1.12],[.85,.90,.28,1.06,1.12],[1.42,.90,.29,1.05,1.11],[2.35,.82,.39,.99,1.08]],[[-1.04,.77,1.08,1.10,1.14],[-.62,.73,1.10,1.58,1.63],[1.35,.73,1.10,1.58,1.63],[2.04,.78,1.08,1.40,1.46]],true);
+  // Additional models are allocated only on selection; remote cars retain the original budget.
+  this.makeExtra=(id)=>{
+   const parent=new THREE.Group(),spec=EXTRA_BODIES[id],rows=spec.body,arch:number[][]=[];
+   for(let i=0;i<rows.length-1;i++){const a=rows[i],b=rows[i+1],n=Math.ceil((b[0]-a[0])/.075);for(let j=0;j<n;j++){const row=a.map((v,k)=>v+(b[k]-v)*j/n);const dz=Math.min(Math.abs(row[0]+1.37),Math.abs(row[0]-1.37));if(dz<.42)row[2]=Math.max(row[2],.34+Math.sqrt(.42**2-dz**2));arch.push(row);}}arch.push(rows[rows.length-1]);
+   parent.add(loft(arch,this.paint));
+   if(spec.roof.length){parent.add(loft(spec.roof,glass));if(id!=="electric")box(1.23,.035,id==="pickup"?.9:id==="rally"?1.03:.56,this.paint,0,spec.top,.15,parent);}
+   if(id==="roadster"){
+    box(1.12,.025,.59,dark,0,.73,.06,parent);
+    const windshield=box(1.18,.37,.025,glass,0,.90,-.43,parent);windshield.rotation.x=-.30;
+    for(const x of [-.30,.30]){box(.35,.19,.32,satin,x,.83,.13,parent);box(.33,.31,.10,satin,x,.98,.30,parent);}
+   }
+   if(id==="pickup"){
+    box(1.30,.025,1.32,dark,0,.966,1.36,parent);for(const x of [-.71,.71])box(.095,.13,1.40,this.paint,x,1.02,1.35,parent);
+    box(1.44,.14,.08,this.paint,0,1.02,2.25,parent);
+   }
+   if(id==="rally"){for(const x of [-.62,.62])box(.08,.22,.11,trim,x,1.01,1.84,parent);box(1.60,.07,.29,this.paint,0,1.15,1.84,parent);}
+   if(id==="gt"){box(.54,.022,.34,satin,0,.81,-1.45,parent);box(1.4,.06,.12,chrome,0,.40,2.36,parent);}
+   if(id==="electric")box(1.35,.032,.025,this.lampMat,0,spec.lamp,-2.36,parent);
+   else for(const x of [-.65,.65])box(.27,.095,.035,this.lampMat,x,spec.lamp,-2.36,parent);
+   for(const x of [-.65,.65])box(.30,.075,.035,this.brakeMat,x,spec.lamp,2.36,parent);
+   box(1.55,.085,.09,dark,0,.41,-2.35,parent);box(1.55,.085,.09,dark,0,.41,2.35,parent);
+   for(const x of [-.84,.84]){box(.12,.06,.14,this.paint,x,spec.top*.78,-.56,parent);box(.022,.035,.14,chrome,x,spec.lamp+.07,.25,parent);}
+   parent.name="chassis-"+id;g.add(parent);parent.visible=false;
+   parent.traverse(o=>{if(o instanceof THREE.Mesh&&o.material===this.paint){const pos=o.geometry.getAttribute("position");if(pos)this.damageMeshes.push({mesh:o,original:new Float32Array(pos.array)});}});
+   return parent;
+  };
   // Fictional lift glow, hidden under the original body when grounded.
   const lift=new THREE.MeshBasicMaterial({color:0x80e8ff,transparent:true,opacity:.35,depthWrite:false,blending:THREE.AdditiveBlending});
   for(const z of [-1.25,1.25])for(const x of [-.56,.56]){const cone=mesh(new THREE.ConeGeometry(.20,.75,12,1,true),lift,x,-.15,z,this.hoverGlow);cone.rotation.z=Math.PI;cone.castShadow=false;cone.receiveShadow=false;}
@@ -154,6 +183,8 @@ export class MuscleCar {
   this.rimFinish.color.set(p.rims==="chrome"?0xc2c9cb:p.rims==="bronze"?0xb38750:0x343b43);
   for(const part of this.classicParts)part.visible=p.chassis==="classic";
   this.sportParts.visible=p.chassis==="sport";this.suvParts.visible=p.chassis==="suv";
+  if(isExtraChassis(p.chassis)&&!this.extraParts.has(p.chassis)){this.extraParts.set(p.chassis,this.makeExtra(p.chassis));this.setDamage(this.frontDamage,this.rearDamage);}
+  for(const [id,part] of this.extraParts)part.visible=p.chassis===id;
  }
  dispose(){const geos=new Set<THREE.BufferGeometry>(),mats=new Set<THREE.Material>();this.group.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])mats.add(m);}});geos.forEach(g=>g.dispose());const textures=new Set<THREE.Texture>();mats.forEach(m=>{if(m instanceof THREE.MeshStandardMaterial&&m.bumpMap)textures.add(m.bumpMap);m.dispose();});textures.forEach(t=>t.dispose());}
 }
