@@ -2,6 +2,7 @@ import * as THREE from "three";
 import {normalizeGarage,type GarageProfile} from "./garageProfile";
 import {EXTRA_BODIES,isExtraChassis,type ExtraChassis} from "./garageBodies";
 import {makeWheelGeometry,wheelSpokeAngles} from "./wheelDetail";
+import {makeBodySurface} from "./carBodySurface";
 // Original 1969 SportsRoof-inspired model. Approximate period proportions, nose points -Z.
 export class MuscleCar {
  readonly group=new THREE.Group();
@@ -36,21 +37,8 @@ export class MuscleCar {
   const box=(w:number,h:number,d:number,mat:THREE.Material,x:number,y:number,z:number,parent:THREE.Object3D=g)=>mesh(new THREE.BoxGeometry(w,h,d),mat,x,y,z,parent);
   // Cross sections: z, half width, sill, shoulder, bonnet/deck height.
   const profile=[[-2.36,.79,.32,.66,.73],[-2.17,.87,.28,.74,.79],[-1.43,.91,.26,.81,.83],[-.70,.88,.25,.79,.81],[.22,.87,.25,.77,.80],[1.31,.91,.26,.82,.86],[2.11,.88,.30,.76,.80],[2.34,.83,.33,.70,.74]];
-  const sections:number[][]=[];
-  // Extra sections define wheel-arch cutouts instead of solid slab sides.
-  for(let i=0;i<profile.length-1;i++){
-   const a=profile[i],b=profile[i+1],n=Math.ceil((b[0]-a[0])/.075);
-   for(let j=0;j<n;j++){const t=j/n;const row=a.map((v,k)=>v+(b[k]-v)*t);const dz=Math.min(Math.abs(row[0]+1.37),Math.abs(row[0]-1.37));if(dz<.42)row[2]=Math.max(row[2],.34+Math.sqrt(.42**2-dz**2));sections.push(row);}
-  }
-  sections.push(profile[profile.length-1]);
-  const loft=(rows:number[][],material:THREE.Material)=>{
-   const verts:number[]=[],idx:number[]=[];
-   for(const [z,w,b,s,t] of rows)verts.push(-w*.86,b,z,-w,s-.10,z,-w*.94,s,z,-w*.72,t,z,w*.72,t,z,w*.94,s,z,w,s-.10,z,w*.86,b,z);
-   for(let j=0;j<rows.length-1;j++)for(let k=0;k<8;k++){const a=j*8+k,b=j*8+(k+1)%8,c=a+8,d=b+8;idx.push(a,c,b,b,c,d);}
-   for(let k=1;k<7;k++){idx.push(0,k,k+1);const a=(rows.length-1)*8;idx.push(a,a+k+1,a+k);}
-   const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();return mesh(geo,material);
-  };
-  const body=loft(sections,this.paint);body.material.side=THREE.DoubleSide;
+  const loft=(rows:number[][],material:THREE.Material,arches=false)=>mesh(makeBodySurface(rows,arches),material);
+  const body=loft(profile,this.paint,true);body.material.side=THREE.DoubleSide;
   // Fastback canopy: steep windscreen, broad roof and sloping rear glass.
   const cabin=[[-.83,.72,.81,.83,.85],[-.22,.64,.82,1.20,1.25],[.38,.64,.82,1.20,1.25],[.95,.68,.83,1.08,1.12],[1.74,.77,.85,.86,.88]];
   const canopy=loft(cabin,glass);canopy.material.side=THREE.DoubleSide;
@@ -119,8 +107,7 @@ export class MuscleCar {
   // Three separate visual body designs share the tested wheelbase and collision envelope.
   this.classicParts=g.children.filter(o=>!this.wheels.includes(o as THREE.Group));
   const alternative=(parent:THREE.Group,rows:number[][],roof:number[][],isSUV:boolean)=>{
-   const arch:number[][]=[];for(let i=0;i<rows.length-1;i++){const a=rows[i],b=rows[i+1],n=Math.ceil((b[0]-a[0])/.075);for(let j=0;j<n;j++){const row=a.map((v,k)=>v+(b[k]-v)*j/n);const dz=Math.min(Math.abs(row[0]+1.37),Math.abs(row[0]-1.37));if(dz<.42)row[2]=Math.max(row[2],.34+Math.sqrt(.42**2-dz**2));arch.push(row);}}arch.push(rows[rows.length-1]);
-   parent.add(loft(arch,this.paint),loft(roof,glass));
+   parent.add(loft(rows,this.paint,true),loft(roof,glass));
    if(isSUV){
     box(1.43,.07,2.50,this.paint,0,1.63,.13,parent);
     for(const x of [-.57,.57])box(.065,.07,2.12,chrome,x,1.71,.12,parent);
@@ -141,9 +128,8 @@ export class MuscleCar {
   alternative(this.suvParts,[[-2.35,.82,.39,.98,1.05],[-1.42,.90,.29,1.05,1.11],[-.55,.90,.28,1.06,1.12],[.85,.90,.28,1.06,1.12],[1.42,.90,.29,1.05,1.11],[2.35,.82,.39,.99,1.08]],[[-1.04,.77,1.08,1.10,1.14],[-.62,.73,1.10,1.58,1.63],[1.35,.73,1.10,1.58,1.63],[2.04,.78,1.08,1.40,1.46]],true);
   // Additional models are allocated only on selection; remote cars retain the original budget.
   this.makeExtra=(id)=>{
-   const parent=new THREE.Group(),spec=EXTRA_BODIES[id],rows=spec.body,arch:number[][]=[];
-   for(let i=0;i<rows.length-1;i++){const a=rows[i],b=rows[i+1],n=Math.ceil((b[0]-a[0])/.075);for(let j=0;j<n;j++){const row=a.map((v,k)=>v+(b[k]-v)*j/n);const dz=Math.min(Math.abs(row[0]+1.37),Math.abs(row[0]-1.37));if(dz<.42)row[2]=Math.max(row[2],.34+Math.sqrt(.42**2-dz**2));arch.push(row);}}arch.push(rows[rows.length-1]);
-   parent.add(loft(arch,this.paint));
+   const parent=new THREE.Group(),spec=EXTRA_BODIES[id],rows=spec.body;
+   parent.add(loft(rows,this.paint,true));
    if(spec.roof.length){parent.add(loft(spec.roof,glass));if(id!=="electric")box(1.23,.035,id==="pickup"?.9:id==="rally"?1.03:.56,this.paint,0,spec.top,.15,parent);}
    if(id==="roadster"){
     box(1.12,.025,.59,dark,0,.73,.06,parent);
