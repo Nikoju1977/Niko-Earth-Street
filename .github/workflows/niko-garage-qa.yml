@@ -58,11 +58,18 @@ jobs:
               await page.waitForFunction(()=>window.__france3d&&!window.__france3d.scanDiagnostics().renderFailed);
               await page.waitForFunction(()=>window.__france3d.scanDiagnostics().frames>1);
               await page.getByTestId("travel-overlay").waitFor({state:"hidden",timeout:60000});
+              for(const id of ["mode-garage","mode-rave"]){const b=await page.getByTestId(id).boundingBox();assert(b&&b.x>=0&&b.y>=0&&b.x+b.width<=viewport.width+1&&b.y+b.height<=viewport.height+1,"Mode outside viewport: "+id);}
               await page.getByTestId("mode-garage").click({timeout:30000});
               const panel=page.getByTestId("garage-panel");
               await panel.waitFor({state:"visible"});
               await panel.getByRole("button",{name:"Coupé sport"}).click();
               assert.equal(await panel.getByRole("button",{name:"Coupé sport"}).getAttribute("aria-pressed"),"true");
+              await page.waitForFunction(()=>window.__france3d.garageStage?.car.sportParts.visible&&!window.__france3d.garageStage.car.suvParts.visible);
+              await panel.getByRole("button",{name:"Profil surélevé"}).click();
+              await page.waitForFunction(()=>window.__france3d.garageStage?.car.suvParts.visible&&!window.__france3d.garageStage.car.sportParts.visible);
+              await panel.getByRole("button",{name:"Fastback classique"}).click();
+              await page.waitForFunction(()=>window.__france3d.garageStage?.car.classicParts.every(o=>o.visible)&&!window.__france3d.garageStage.car.suvParts.visible);
+              await panel.getByRole("button",{name:"Coupé sport"}).click();
               await panel.getByRole("button",{name:"Mat",exact:true}).click();
               await panel.getByRole("button",{name:"Bronze",exact:true}).click();
               await panel.getByRole("button",{name:"Tourner à droite"}).click();

@@ -19,14 +19,15 @@ export class GarageStage{
  rotate(delta:number){if(Number.isFinite(delta))this.angle+=delta;}
  render(renderer:THREE.WebGLRenderer,aspect:number,env:THREE.Texture|null){
   this.scene.environment=env;this.scene.environmentIntensity=.85;
-  this.camera.aspect=Math.max(.2,aspect);this.camera.updateProjectionMatrix();
-  const r=Math.max(7.8,5.8/Math.max(.3,aspect));
-  this.camera.position.set(Math.sin(this.angle)*r,3.4,Math.cos(this.angle)*r);
-  this.camera.lookAt(0,.15,0);
-  // Shift the car above the controls without creating another WebGL context.
-  const h=aspect<1?.22:.16;
-  const w=1000*Math.max(.2,aspect);this.camera.setViewOffset(w,1000,0,1000*h,w,1000);
-  renderer.render(this.scene,this.camera);
+  const size=renderer.getSize(new THREE.Vector2()),canvas=renderer.domElement.getBoundingClientRect(),panel=document.querySelector<HTMLDialogElement>(".niko-garage[open]")?.getBoundingClientRect();
+  const landscape=!!panel&&panel.left>canvas.left+size.x*.30&&panel.height>size.y*.65;
+  const width=Math.max(1,landscape?Math.floor(panel!.left-canvas.left):size.x);
+  const height=Math.max(1,!landscape&&panel?Math.floor(panel.top-canvas.top):size.y);
+  this.camera.clearViewOffset();this.camera.aspect=width/height;this.camera.updateProjectionMatrix();
+  const r=Math.max(8.7,3.05/(Math.tan(THREE.MathUtils.degToRad(this.camera.fov/2))*Math.min(1,this.camera.aspect)));
+  this.camera.position.set(Math.sin(this.angle)*r,r*.28,Math.cos(this.angle)*r);this.camera.lookAt(0,.75,0);
+  const previous=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest();
+  try{renderer.setScissorTest(false);renderer.setViewport(0,size.y-height,width,height);renderer.render(this.scene,this.camera);}finally{renderer.setViewport(previous);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);}
  }
  dispose(){this.scene.environment=null;this.car.dispose();this.platform.geometry.dispose();this.platform.material.dispose();this.scene.clear();}
 }

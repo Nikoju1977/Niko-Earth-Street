@@ -16,3 +16,11 @@
 
 .raus-world[data-garage=true] > :not(:first-child):not(.niko-garage){visibility:hidden!important}
 .niko-garage{visibility:visible!important}
+
+/* Model catalogue is always first; the preview has its own measured viewport. */
+.niko-garage .ng-models{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.niko-garage .ng-models button{min-width:0;display:grid;justify-items:center;gap:3px;padding:4px;font-size:10px;line-height:1.15;overflow-wrap:anywhere;min-height:70px}
+.ng-models svg{width:100%;height:34px;color:#a6bad0}.ng-models strong{font-size:11px}.ng-models small{font-size:9px;letter-spacing:0}
+.niko-garage .ng-models button[aria-pressed=true] svg{color:#7ad8e9}
+@media(max-width:600px) and (orientation:portrait){.niko-garage{max-height:53dvh}.niko-garage header{position:sticky;top:0;background:#101722;z-index:2}.ng-controls{grid-template-columns:1fr}}
+@media(orientation:landscape) and (max-height:600px){.niko-garage{inset:0 0 0 auto;margin:0;width:min(42vw,420px);height:100dvh;max-height:100dvh;border-radius:12px 0 0 12px;padding:9px}.ng-controls{grid-template-columns:1fr}.niko-garage button{min-height:44px}}

@@ -8,6 +8,7 @@ export class MuscleCar {
  private damageMeshes:{mesh:THREE.Mesh;original:Float32Array}[]=[];
  private frontDamage=0;private rearDamage=0;
  private cabinGroup=new THREE.Group();
+ private classicParts:THREE.Object3D[]=[];private sportParts=new THREE.Group();private suvParts=new THREE.Group();
  private rimFinish=new THREE.MeshStandardMaterial({color:0xc2c9cb,metalness:.86,roughness:.3});
  private front:THREE.Group[]=[];
  private rims:THREE.Group[]=[];
@@ -102,12 +103,35 @@ export class MuscleCar {
    const lip=mesh(new THREE.TorusGeometry(.221,.015,8,32),this.rimFinish,side,0,0,spin);lip.rotation.y=Math.PI/2;
    for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const bolt=mesh(new THREE.CylinderGeometry(.012,.012,.015,6),this.rimFinish,side+Math.sign(x)*.015,Math.cos(a)*.078,Math.sin(a)*.078,spin);bolt.rotation.z=Math.PI/2;bolt.castShadow=false;}
   }
+  // Three separate visual body designs share the tested wheelbase and collision envelope.
+  this.classicParts=g.children.filter(o=>!this.wheels.includes(o as THREE.Group));
+  const alternative=(parent:THREE.Group,rows:number[][],roof:number[][],isSUV:boolean)=>{
+   const arch:number[][]=[];for(let i=0;i<rows.length-1;i++){const a=rows[i],b=rows[i+1],n=Math.ceil((b[0]-a[0])/.075);for(let j=0;j<n;j++){const row=a.map((v,k)=>v+(b[k]-v)*j/n);const dz=Math.min(Math.abs(row[0]+1.37),Math.abs(row[0]-1.37));if(dz<.42)row[2]=Math.max(row[2],.34+Math.sqrt(.42**2-dz**2));arch.push(row);}}arch.push(rows[rows.length-1]);
+   parent.add(loft(arch,this.paint),loft(roof,glass));
+   if(isSUV){
+    box(1.43,.07,2.50,this.paint,0,1.63,.13,parent);
+    for(const x of [-.57,.57])box(.065,.07,2.12,chrome,x,1.71,.12,parent);
+    for(const x of [-.88,.88]){box(.06,.21,1.82,dark,x,.35,.08,parent);box(.055,.035,.15,chrome,x,1.08,.38,parent);}
+    box(1.70,.22,.11,dark,0,.51,-2.34,parent);box(1.70,.22,.11,dark,0,.51,2.34,parent);
+    box(1.28,.27,.055,trim,0,.86,-2.36,parent);
+    for(const x of [-.65,.65]){box(.31,.16,.04,this.lampMat,x,1.04,-2.34,parent);box(.18,.29,.04,this.brakeMat,x,.91,2.34,parent);}
+   }else{
+    box(1.22,.045,.66,this.paint,0,1.07,-.04,parent);
+    box(1.76,.05,.16,dark,0,.31,-2.33,parent);box(1.68,.06,.12,dark,0,.37,2.34,parent);
+    for(const x of [-.66,.66]){box(.38,.063,.045,this.lampMat,x,.65,-2.33,parent);box(.36,.065,.045,this.brakeMat,x,.68,2.34,parent);box(.18,.20,.10,this.paint,x,.83,1.80,parent);}
+    box(1.70,.065,.27,this.paint,0,.98,1.84,parent);box(1.02,.12,.045,dark,0,.49,-2.36,parent);
+   }
+   for(const x of [-.83,.83]){box(.09,.06,.14,this.paint,x,isSUV?1.22:.82,-.53,parent);box(.025,.035,.14,chrome,x,isSUV?.99:.65,.35,parent);}
+   g.add(parent);parent.visible=false;
+  };
+  alternative(this.sportParts,[[-2.35,.76,.31,.52,.62],[-1.42,.90,.25,.69,.76],[-.65,.91,.25,.65,.71],[.52,.88,.25,.66,.72],[1.40,.92,.26,.75,.80],[2.35,.83,.33,.64,.70]],[[-.85,.70,.70,.72,.74],[-.33,.60,.71,1.04,1.07],[.28,.58,.73,1.04,1.07],[1.13,.73,.77,.84,.85]],false);
+  alternative(this.suvParts,[[-2.35,.82,.39,.98,1.05],[-1.42,.90,.29,1.05,1.11],[-.55,.90,.28,1.06,1.12],[.85,.90,.28,1.06,1.12],[1.42,.90,.29,1.05,1.11],[2.35,.82,.39,.99,1.08]],[[-1.04,.77,1.08,1.10,1.14],[-.62,.73,1.10,1.58,1.63],[1.35,.73,1.10,1.58,1.63],[2.04,.78,1.08,1.40,1.46]],true);
   // Fictional lift glow, hidden under the original body when grounded.
   const lift=new THREE.MeshBasicMaterial({color:0x80e8ff,transparent:true,opacity:.35,depthWrite:false,blending:THREE.AdditiveBlending});
   for(const z of [-1.25,1.25])for(const x of [-.56,.56]){const cone=mesh(new THREE.ConeGeometry(.20,.75,12,1,true),lift,x,-.15,z,this.hoverGlow);cone.rotation.z=Math.PI;cone.castShadow=false;cone.receiveShadow=false;}
   g.add(this.hoverGlow);this.hoverGlow.visible=false;
   // Store original body positions for reversible, bounded visual deformation.
-  g.traverse(o=>{if(o instanceof THREE.Mesh&&o.geometry instanceof THREE.BufferGeometry){const p=o.geometry.getAttribute("position");if(p&&o.material===this.paint&&o.parent===g)this.damageMeshes.push({mesh:o,original:new Float32Array(p.array)});}});
+  g.traverse(o=>{if(o instanceof THREE.Mesh&&o.geometry instanceof THREE.BufferGeometry){const p=o.geometry.getAttribute("position");if(p&&o.material===this.paint&&(o.parent===g||o.parent===this.sportParts||o.parent===this.suvParts))this.damageMeshes.push({mesh:o,original:new Float32Array(p.array)});}});
   // Small integrated dashboard visible in bonnet view; no trademark assets.
   this.group.visible=false;
  }
@@ -128,8 +152,8 @@ export class MuscleCar {
   const surface=p.finish==="gloss"?[.23,1,.13]:p.finish==="satin"?[.39,.45,.32]:[.78,.04,.65];
   this.paint.roughness=surface[0];this.paint.clearcoat=surface[1];this.paint.clearcoatRoughness=surface[2];
   this.rimFinish.color.set(p.rims==="chrome"?0xc2c9cb:p.rims==="bronze"?0xb38750:0x343b43);
-  // Same wheelbase, collision envelope and drivetrain; only visual roof proportions vary.
-  this.cabinGroup.scale.set(p.chassis==="suv"?1.07:1,p.chassis==="sport"?.73:p.chassis==="suv"?1.75:1,p.chassis==="sport"?.88:p.chassis==="suv"?1.1:1);
+  for(const part of this.classicParts)part.visible=p.chassis==="classic";
+  this.sportParts.visible=p.chassis==="sport";this.suvParts.visible=p.chassis==="suv";
  }
  dispose(){const geos=new Set<THREE.BufferGeometry>(),mats=new Set<THREE.Material>();this.group.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])mats.add(m);}});geos.forEach(g=>g.dispose());const textures=new Set<THREE.Texture>();mats.forEach(m=>{if(m instanceof THREE.MeshStandardMaterial&&m.bumpMap)textures.add(m.bumpMap);m.dispose();});textures.forEach(t=>t.dispose());}
 }

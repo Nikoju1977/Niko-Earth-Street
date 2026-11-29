@@ -442,3 +442,41 @@
 .niko-rave-console-body small{color:#d2c9e6;line-height:1.4}
 @media(pointer:coarse) and (max-width:600px) and (min-height:481px){.raus-world .niko-rave-console{top:calc(158px + env(safe-area-inset-top));max-height:calc(100dvh - 170px);width:calc(100% - 24px)}.raus-world:has(.niko-media-tray>aside) .niko-rave-console{max-height:calc(100dvh - 232px)}}
 @media(max-height:480px){.raus-world .niko-rave-console{top:60px;width:min(440px,65vw);max-height:calc(100dvh - 72px)}.raus-world:has(.niko-media-tray>aside) .niko-rave-console{max-height:calc(100dvh - 130px)}}
+
+/* Final HUD layout: fixed compact mode grid, all primary modes visible without horizontal scroll. */
+@media(max-width:1050px){
+ .raus-world .niko-dock{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));width:calc(100% - 16px);max-width:unset;box-sizing:border-box;overflow:visible;gap:2px;top:max(5px,env(safe-area-inset-top))}
+ .raus-world .niko-dock i{display:none}
+ .raus-world .niko-dock button{min-width:0;width:100%;min-height:44px;padding:2px 0;white-space:normal;line-height:1.05;font-size:10px}
+ .raus-world .niko-mode-strip{top:calc(152px + env(safe-area-inset-top))}
+ .raus-world [data-testid=world-header]{top:calc(184px + env(safe-area-inset-top))}
+ .raus-world .niko-connect,.raus-world .niko-radar,.raus-world .world-radio,.raus-world .niko-home,.raus-world .niko-reality-direct,.raus-world .niko-rave-console,.raus-world .world-options[open],.raus-world .niko-destination[open]{top:calc(152px + env(safe-area-inset-top));max-height:calc(100dvh - 164px)}
+ .raus-world .niko-close-panel{top:calc(157px + env(safe-area-inset-top))}
+}
+@media(max-width:1050px) and (orientation:landscape) and (max-height:480px){
+ .raus-world .niko-dock{grid-template-columns:repeat(9,minmax(0,1fr))}
+ .raus-world .niko-mode-strip{top:calc(105px + env(safe-area-inset-top))}
+ .raus-world [data-testid=world-header]{top:calc(134px + env(safe-area-inset-top))}
+ .raus-world .niko-connect,.raus-world .niko-radar,.raus-world .world-radio,.raus-world .niko-home,.raus-world .niko-reality-direct,.raus-world .niko-rave-console,.raus-world .world-options[open],.raus-world .niko-destination[open]{top:calc(105px + env(safe-area-inset-top));max-height:calc(100dvh - 117px)}
+ .raus-world .niko-close-panel{top:calc(110px + env(safe-area-inset-top))}
+}
+/* Coarse OR touch-capable narrow display: don't depend on Android pointer reporting. */
+@media(max-width:1050px) and (any-pointer:coarse){
+ .raus-world .world-touch-dock{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:var(--touch-bottom,12px);z-index:28}
+ .raus-world .world-touch{display:flex;width:100%;justify-content:space-between;align-items:flex-end;gap:0;pointer-events:none}
+ .raus-world .world-stick{width:clamp(84px,24vw,110px);flex:none}
+ .raus-world .world-touch-keys{display:grid;grid-template-columns:56px;gap:6px;max-height:none}
+ .raus-world .world-touch[data-airborne=true] .world-touch-keys{grid-template-columns:repeat(2,56px)}
+ .raus-world .world-touch .world-move-key{width:56px;height:48px;min-height:48px}
+ .raus-world .world-speedometer{width:88px;min-width:0;max-width:88px;bottom:var(--touch-bottom,12px);padding:4px;left:50%}
+ .raus-world[data-car-flight=true] .world-speedometer,.raus-world[data-mode=fly] .world-speedometer{bottom:calc(var(--touch-bottom,12px) + 108px)}
+ .raus-world .world-car-options{bottom:calc(var(--touch-bottom,12px) + 166px);right:8px;max-width:calc(100% - 16px);flex-direction:row}
+ .raus-world .world-walk-camera,.raus-world .niko-stadium-actions{bottom:calc(var(--touch-bottom,12px) + 120px)}
+ .raus-world [data-testid=world-minimap]{bottom:calc(var(--touch-bottom,12px) + 116px)}
+ .raus-world [data-testid=gps-info-box]{display:none}
+}
+@media(orientation:landscape) and (max-height:480px) and (any-pointer:coarse){
+ .raus-world .world-stick{width:84px}
+ .raus-world .world-car-options{bottom:calc(var(--touch-bottom,12px) + 112px);right:76px}
+ .raus-world[data-car-flight=true] .world-speedometer,.raus-world[data-mode=fly] .world-speedometer{bottom:var(--touch-bottom,12px)}
+}
