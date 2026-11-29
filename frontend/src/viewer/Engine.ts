@@ -7,6 +7,7 @@ import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightP
 import { MuscleCar } from "./MuscleCar";
 import {GarageStage} from "./GarageStage";
 import {RaveStadium} from "./RaveStadium";
+import {normalizeSpectrum,quietSpectrum,type Spectrum} from "./psyAudio";
 import {loadGarage,normalizeGarage,type GarageProfile} from "./garageProfile";
 import { Walker } from "./Walker";
 import { loadAvatar, normalizeAvatar, type AvatarProfile } from "./avatarProfile";
@@ -133,6 +134,7 @@ export class Engine {
   private streetMesh: StreetLayer;
   private raveLight=new THREE.DirectionalLight(0xe063d7,0);
   private raveTarget=0;
+  private raveSpectrum=quietSpectrum();
   private sun = new THREE.DirectionalLight();
   private hemi = new THREE.HemisphereLight();
   private atmosphere: Atmosphere;
@@ -1034,13 +1036,17 @@ export class Engine {
     if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden)return;
     try{this.renderFrame(dt);}catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
   };
-  enterStadium():boolean{if(this.disposed||this.busy||this.flight||this.scanPaused||this.garageStage||this.interior||this.mode!=="walk")return false;if(this.stadium)return true;try{const stadium=new RaveStadium();this.stadiumLook={yaw:this.yaw,pitch:this.pitch};this.stadium=stadium;this.yaw=0;this.pitch=0;this.resetInput();stadium.setPlayers(this.stadiumPlayers);this.publish(true);return true;}catch(err){console.error("Stadium unavailable",err);return false;}}
+  enterStadium():boolean{if(this.disposed||this.busy||this.flight||this.scanPaused||this.garageStage||this.interior||this.mode!=="walk")return false;if(this.stadium)return true;try{const stadium=new RaveStadium();this.stadiumLook={yaw:this.yaw,pitch:this.pitch};this.stadium=stadium;this.yaw=0;this.pitch=0;this.resetInput();stadium.setPlayers(this.stadiumPlayers);stadium.setSpectrum(this.raveSpectrum);this.publish(true);return true;}catch(err){console.error("Stadium unavailable",err);return false;}}
   exitStadium(){if(!this.stadium)return;this.stadium.dispose();this.stadium=null;if(this.stadiumLook){this.yaw=this.stadiumLook.yaw;this.pitch=this.stadiumLook.pitch;}this.stadiumLook=null;this.resetInput();this.publish(true);}
   setStadiumVideo(video:HTMLVideoElement|null){if(!this.stadium)return false;this.stadium.setVideo(video);return true;}
   async importStadiumScan(bytes:ArrayBuffer){if(!this.stadium)return false;return this.stadium.importScan(bytes);}
   alignStadiumScan(rotation:number,offset:number,scale:number){this.stadium?.alignScan(rotation,offset,scale);}
   clearStadiumScan(){this.stadium?.clearScan();}
-  setRaveLight(energy:number){this.raveTarget=Number.isFinite(energy)?THREE.MathUtils.clamp(energy,0,1)*.65:0;}
+  setRaveLight(energy:number){this.setRaveSpectrum({bass:energy,mids:0,highs:0,energy});}
+  setRaveSpectrum(value:Spectrum){this.raveSpectrum=normalizeSpectrum(value);this.raveTarget=this.raveSpectrum.energy*.65;this.stadium?.setSpectrum(this.raveSpectrum);}
+  setPsyPreset(p:unknown){this.stadium?.setPsyPreset(p);}
+  setPsyIntensity(v:number){this.stadium?.setPsyIntensity(v);}
+
   private renderFrame(dt:number){
     if(this.stadium){try{const k=this.keys,forward=THREE.MathUtils.clamp((k.has("KeyW")||k.has("ArrowUp")?1:0)-(k.has("KeyS")||k.has("ArrowDown")?1:0)+this.analog.y,-1,1),side=THREE.MathUtils.clamp((k.has("KeyD")||k.has("ArrowRight")?1:0)-(k.has("KeyA")||k.has("ArrowLeft")?1:0)+this.analog.x,-1,1);this.stadium.update(this.renderer,this.camera.aspect,this.yaw,this.pitch,forward,side,k.has("ShiftLeft")||k.has("ShiftRight"),dt,this.raveTarget);this.publish(false);}catch(err){console.error("Stadium render failed",err);this.exitStadium();this.cb.onError("Rendu du stade interrompu.");}return;}
     if(this.garageStage){try{this.garageStage.render(this.renderer,this.camera.aspect,this.scene.environment);}catch(err){console.error("Garage render failed",err);this.closeGarage();this.cb.onError("Garage indisponible : fermez le panneau pour reprendre.");}return;}

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import {PsyShow} from "./PsyShow";
+import {quietSpectrum,type Spectrum} from "./psyAudio";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {RemoteAvatars} from "./RemoteAvatars";
 import type {RemotePlayer} from "./connect";
@@ -11,6 +13,7 @@ export class RaveStadium{
  private videoTexture:THREE.VideoTexture|null=null;private screenMat=new THREE.MeshBasicMaterial({color:0x151827,toneMapped:false});
  private screen:THREE.Mesh;private lights:THREE.SpotLight[]=[];private remotes=new RemoteAvatars(this.scene);
  private lightEnergy=0;private elapsed=0;
+ private show=new PsyShow();private audioSpectrum=quietSpectrum();private fractalScreen:THREE.Mesh;
  constructor(){
   this.scene.background=new THREE.Color(0x080a15);this.scene.fog=new THREE.FogExp2(0x080a15,.0035);
   this.scene.add(new THREE.HemisphereLight(0xb7c9f8,0x35324d,1.9),this.architecture,this.stage);
@@ -27,6 +30,7 @@ export class RaveStadium{
   box(this.stage,0,1.1,-31,42,2.2,10,black);box(this.stage,0,3,-32,7,1.6,2.4,steel);
   box(this.stage,0,12.5,-35,34,19.5,.9,black);
   this.screen=new THREE.Mesh(new THREE.PlaneGeometry(30,16.875),this.screenMat);this.screen.position.set(0,12.5,-34.5);this.stage.add(this.screen);
+  this.fractalScreen=new THREE.Mesh(new THREE.PlaneGeometry(30,16.875),this.show.material);this.fractalScreen.position.copy(this.screen.position);this.fractalScreen.position.z+=.02;this.stage.add(this.fractalScreen);this.screen.visible=false;this.scene.add(this.show.root);
   const neon=new THREE.MeshBasicMaterial({color:0xc43bd5,toneMapped:false});
   for(const x of [-18,18]){box(this.stage,x,12,-34,1,22,1,steel);box(this.stage,x,12,-33.4,.15,20,.15,neon);}
   box(this.stage,0,23,-34,37,1,1,steel);box(this.stage,0,22.4,-33.4,34,.15,.15,neon);
@@ -34,7 +38,11 @@ export class RaveStadium{
  }
  position(){return stadiumPosition(this.pos.x,this.pos.z);}
  setPlayers(players:RemotePlayer[]){this.remotes.set(players.filter(p=>p.mode==="walk"&&inStadium(p.lat,p.lon)));}
+ setPsyPreset(p:unknown){this.show.setPreset(p);}
+ setPsyIntensity(v:number){this.show.setIntensity(v);}
+ setSpectrum(s:Spectrum){this.audioSpectrum=s;}
  setVideo(video:HTMLVideoElement|null){
+  this.fractalScreen.visible=!video;this.screen.visible=!!video;
   this.videoTexture?.dispose();this.videoTexture=null;this.screenMat.map=null;this.screenMat.color.set(0x151827);this.screen.scale.set(1,1,1);
   if(video){const texture=new THREE.VideoTexture(video);texture.colorSpace=THREE.SRGBColorSpace;texture.minFilter=THREE.LinearFilter;texture.magFilter=THREE.LinearFilter;texture.generateMipmaps=false;this.videoTexture=texture;this.screenMat.map=texture;this.screenMat.color.set(0xffffff);const aspect=video.videoWidth/Math.max(1,video.videoHeight),target=16/9;if(Number.isFinite(aspect)&&aspect>0){if(aspect>target)this.screen.scale.y=target/aspect;else this.screen.scale.x=aspect/target;}}
   this.screenMat.needsUpdate=true;
@@ -52,9 +60,9 @@ export class RaveStadium{
   this.pos=stadiumStep(this.pos.x,this.pos.z,yaw,forward,side,sprint,dt);this.elapsed+=dt;
   this.camera.aspect=Math.max(.2,aspect);this.camera.updateProjectionMatrix();this.camera.position.set(this.pos.x,1.75,this.pos.z);this.camera.rotation.order="YXZ";this.camera.rotation.set(pitch,yaw,0);
   this.lightEnergy=THREE.MathUtils.lerp(this.lightEnergy,Math.max(0,Math.min(1,energy)),1-Math.exp(-dt*2));
-  for(let i=0;i<this.lights.length;i++)this.lights[i].intensity=30+this.lightEnergy*32;
+  this.show.update(dt,this.audioSpectrum,this.lights);
   this.remotes.update(STADIUM_ORIGIN,this.pos.x,this.pos.z,dt,(x,z)=>Math.abs(x)<=40&&z>=-26&&z<=28?0:null);
   renderer.render(this.scene,this.camera);
  }
- dispose(){this.disposed=true;this.token++;this.setVideo(null);this.remotes.clear();this.clearScan();release(this.scene);this.geometry.dispose();this.scene.clear();}
+ dispose(){this.disposed=true;this.token++;this.setVideo(null);this.remotes.clear();this.clearScan();this.scene.remove(this.show.root);this.stage.remove(this.fractalScreen);this.fractalScreen.geometry.dispose();this.show.dispose();release(this.scene);this.geometry.dispose();this.scene.clear();}
 }

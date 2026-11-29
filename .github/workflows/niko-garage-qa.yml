@@ -20,7 +20,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Validate garage profile
-        run: node --experimental-strip-types --test photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts
+        run: node --experimental-strip-types --test photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts
       - name: Compile existing frontend and garage
         working-directory: frontend
         env:
