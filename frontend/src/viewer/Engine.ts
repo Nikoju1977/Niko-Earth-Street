@@ -1,3 +1,4 @@
+import {CarHeadlights,nextHeadlightMode,type HeadlightMode} from "./carHeadlights";
 // Three.js engine: daylight scene, first-person walk + fly controls, streaming world.
 import * as THREE from "three";
 import { stick, damping, renderBudget, visualBudget, type GraphicsMode } from "./motion";
@@ -70,6 +71,7 @@ export interface HudState {
   tractionSlip?:number;
   carThrottle?:number;
   carHealth?:number;
+  headlightMode?:HeadlightMode;
   carImpactSpeed?:number;
   carImpactCount?:number;
   carImpactKind?:ImpactKind;
@@ -195,6 +197,8 @@ export class Engine {
   private vel = new THREE.Vector3();
   private mode: Mode = "walk";
   private muscleCar=new MuscleCar();
+  private headlightMode:HeadlightMode="auto";
+  private headlights=new CarHeadlights();
   private garageStage:GarageStage|null=null;
   private stadium:RaveStadium|null=null;
   private stadiumLook:{yaw:number;pitch:number}|null=null;
@@ -267,6 +271,7 @@ export class Engine {
     this.walkCamera.aspect=this.camera.aspect;this.walkCamera.updateProjectionMatrix();
     const avatar=loadAvatar();this.walker.setProfile(avatar);this.avatarHeight=avatar.height;
     this.scene.add(this.muscleCar.group,this.walker.group);
+    this.muscleCar.group.add(this.headlights.group);
     this.muscleCar.setGarage(loadGarage());
 
     this.mats = createMaterials(this.renderer.capabilities.getMaxAnisotropy());
@@ -357,6 +362,7 @@ export class Engine {
     this.tiles.dispose();
     this.stadium?.dispose();this.stadium=null;
     this.garageStage?.dispose();this.garageStage=null;
+    this.headlights.dispose();
     this.muscleCar.dispose();
     this.walker.dispose();
     this.mats.dispose();
@@ -530,6 +536,7 @@ export class Engine {
 
   setWalkShoulder(side:number){this.walkShoulder=Number.isFinite(side)?THREE.MathUtils.clamp(side,-.45,.45):0;}
   setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;if(third&&this.graphicsMode==="detail")void this.ensureReferenceAvatar();}
+  cycleHeadlights(){this.headlightMode=nextHeadlightMode(this.headlightMode);this.publish(true);}
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
   repairCar():boolean{if(this.mode!=="car"||this.flight||this.busy||Math.abs(this.carSpeed)>1)return false;this.damage=newDamage();this.muscleCar.setDamage(0,0);this.resetInput();this.publish(true);return true;}
@@ -1142,9 +1149,11 @@ export class Engine {
     this.walker.group.visible=walking;
     if(driving||walking)this.contactPatch.update(p.x,p.z,this.yaw,driving,this.flight?Math.max(0,this.flight.y-this.ground):walking?this.walkJump.offset:0,this.nightStrength,(x,z)=>this.tiles.heightAt(x,z));else this.contactPatch.hide();
     this.muscleCar.group.visible=driving;
+    const beamOn=this.headlights.update(this.headlightMode,this.nightStrength,driving,!!this.flight&&this.flight.phase!=="jump",this.damage.front);
+    if(driving&&this.streetLights[0])this.streetLights[0].intensity=0;
     if(driving){
       const carY=this.flight?.y??this.ground;
-      this.muscleCar.update(p.x,carY,p.z,this.yaw,this.carSpeed,this.carSteer,dt,this.keys.has("Space")||this.analog.y<-.1,this.nightStrength>.1,!!this.flight&&this.flight.phase!=="jump");
+      this.muscleCar.update(p.x,carY,p.z,this.yaw,this.carSpeed,this.carSteer,dt,this.keys.has("Space")||this.analog.y<-.1,beamOn,!!this.flight&&this.flight.phase!=="jump");
       if(this.chaseView){
         const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw);
         const velocity=THREE.MathUtils.clamp(Math.abs(this.carSpeed)/61.4,0,1);
@@ -1232,6 +1241,7 @@ export class Engine {
       speedKmh,
       engineRpm:this.drivetrain.rpm,gear:this.drivetrain.gear,tractionSlip:this.drivetrain.slip,
       carThrottle:this.busy?0:Math.min(1,Math.abs((this.keys.has("KeyW")||this.keys.has("ArrowUp")?1:0)-(this.keys.has("KeyS")||this.keys.has("ArrowDown")?1:0)+this.analog.y)),
+      headlightMode:this.headlightMode,
       carHealth:health(this.damage),carImpactSpeed:this.damage.lastSpeed,carImpactCount:this.damage.count,carImpactKind:this.damage.lastKind,carShock:this.damage.shock,carDisabled:driveFactor(this.damage)===0,
       carFlight:this.flight?.phase,carFlightHeight:this.flight?Math.max(0,this.flight.y-(this.tiles.heightAt(p.x,p.z)??this.ground)):0,carVerticalSpeed:this.flight?.vy??0,
       altitude: this.agl,

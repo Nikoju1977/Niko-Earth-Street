@@ -554,3 +554,5 @@
 [data-sonner-toaster].niko-game-toaster { pointer-events:none !important; }
 [data-sonner-toaster].niko-game-toaster [data-sonner-toast]:not(.niko-passive-toast):not([data-removed="true"]){pointer-events:auto}
 [data-sonner-toaster].niko-game-toaster [data-sonner-toast]:not(.niko-passive-toast) :is(button,a,input,[role="button"]){pointer-events:auto}
+
+.raus-world .world-car-options [data-testid="car-headlights"][data-beam="high"]{background:#194b98;color:#dcecff;border-color:#94bfff}.raus-world .world-car-options [data-testid="car-headlights"][data-beam="low"]{background:#194e3f;color:#d8fff1;border-color:#84eac1}.raus-world .world-car-options [data-testid="car-headlights"]{white-space:nowrap;min-width:64px}
