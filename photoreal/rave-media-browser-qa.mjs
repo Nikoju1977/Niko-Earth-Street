@@ -33,8 +33,11 @@ try{
     await panel.getByRole("button",{name:"Regarder dans le jeu"}).click();
     const official=page.getByTestId("stadium-touch-player");
     await page.waitForFunction(()=>document.querySelector('[data-testid="stadium-touch-player"]')?.dataset.projected==="true");
+    await official.locator("iframe").evaluate(el=>{window.qaProviderFrame=el;});
     await page.getByTestId("stadium-touch-controls").getByRole("button",{name:"Agrandir écran"}).click();
-    await page.waitForFunction(()=>document.querySelector('[data-testid="stadium-touch-player"]')?.matches(":modal"));
+    await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el?.open&&el.dataset.interaction==="focused"&&document.getElementById("root")?.inert===true;});
+    assert(await official.evaluate(el=>!el.matches(":modal")&&getComputedStyle(el).position==="fixed"));
+    assert(await official.locator("iframe").evaluate(el=>window.qaProviderFrame===el),"Provider iframe identity survives zoom");
     const frame=official.frameLocator("iframe"),button=frame.getByRole("button",{name:"Touch",exact:true});
     await button.waitFor();
     await button.evaluate(el=>{const events=[];Object.assign(el.ownerDocument.defaultView,{qaEvents:events});for(const type of ["pointerdown","pointerup","click","touchstart","touchend"])el.addEventListener(type,e=>{events.push({type:e.type,trusted:e.isTrusted});if(e.type==="click"&&e.isTrusted)el.ownerDocument.querySelector('[role=status]').textContent="Touch OK";});});
@@ -49,7 +52,7 @@ try{
     const events=await button.evaluate(el=>el.ownerDocument.defaultView.qaEvents);
     assert(events.some(e=>e.type==="click"&&e.trusted));console.log(name,"mocked official iframe trusted click",JSON.stringify(events));
     await official.getByRole("button",{name:"Retour à la LED"}).click();
-    await page.waitForFunction(()=>{const e=document.querySelector('[data-testid="stadium-touch-player"]');return e?.open&&!e.matches(":modal");});
+    await page.waitForFunction(()=>{const e=document.querySelector('[data-testid="stadium-touch-player"]');return e?.open&&!e.matches(":modal")&&!e.dataset.interaction&&!document.getElementById("root")?.inert&&e.dataset.projected==="true";});
    }else throw Error("Unknown QA mode");
    assert.deepEqual(errors,[]);
   }catch(e){

@@ -22,12 +22,24 @@ export default function StadiumPanel({engine,session,people,messages,stadium,onE
  // the next update, destroying the playing video and revoking its DOM identity.
  const host=document.body;
  useEffect(()=>{if(!player||!stadium||focused)return;let frame=0;let previous="";const draw=()=>{const el=surface.current;const points=engine.current?.stadiumScreenCorners();const matrix=points?screenMatrix(points,960,540):null;if(el){el.style.visibility=matrix?"visible":"hidden";el.dataset.projected=matrix?"true":"false";if(matrix&&matrix!==previous){el.style.transform=matrix;previous=matrix;}}frame=requestAnimationFrame(draw);};draw();return()=>cancelAnimationFrame(frame);},[player,stadium,focused,engine]);
- // A native top-layer modal isolates the provider from the 3D canvas and HUD.
+ // Keep the cross-origin browsing context open across presentation changes.
+ // A fixed overlay with explicitly inert siblings isolates the game without
+ // cycling the iframe through the browser's native modal top layer.
  useEffect(()=>{const el=surface.current;if(!el||!player||!stadium)return;
-   if(el.open)el.close();
-   if(focused){if(document.pointerLockElement)document.exitPointerLock();el.showModal();}
-   else el.show();
+   if(!el.open)el.show();
    return()=>{if(el.open)el.close();};
+ },[player,stadium]);
+ useEffect(()=>{const el=surface.current;if(!el||!player||!stadium||!focused)return;
+   if(document.pointerLockElement)document.exitPointerLock();
+   const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
+   const siblings=Array.from(document.body.children).filter((node):node is HTMLElement=>node instanceof HTMLElement&&node!==el&&!node.matches("script,style,link"));
+   const saved=siblings.map(node=>({node,inert:node.inert}));
+   for(const {node} of saved)node.inert=true;
+   el.dataset.interaction="focused";
+   el.querySelector<HTMLButtonElement>("header button")?.focus({preventScroll:true});
+   const trap=(event:KeyboardEvent)=>{if(event.key!=="Tab")return;const items=Array.from(el.querySelectorAll<HTMLElement>("button,iframe,a[href]"));const first=items[0],last=items[items.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}};
+   el.addEventListener("keydown",trap);
+   return()=>{el.removeEventListener("keydown",trap);delete el.dataset.interaction;for(const {node,inert} of saved)node.inert=inert;if(previous?.isConnected&&!previous.closest("[inert]"))previous.focus({preventScroll:true});};
  },[player,stadium,focused]);
  const kind=classifyLiveLink(url),embed=officialPlayer(url,window.location.hostname);
  useEffect(()=>{if(!stadium){setPlayer(null);setFocused(false);}},[stadium]);

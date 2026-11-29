@@ -761,9 +761,12 @@ jobs:
                 await controls.waitFor();
                 await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el&&el.dataset.projected==="true"&&getComputedStyle(el).transform!=="none"&&getComputedStyle(el).visibility==="visible";});
                 assert.match(await official.locator("iframe").getAttribute("src"),/^https:\/\/www\.tiktok\.com\/player\/v1\/6718335390845095173/);
+                await official.locator("iframe").evaluate(el=>{window.qaProviderFrame=el;});
                 await controls.getByRole("button",{name:"Agrandir écran"}).click();
                 await page.getByRole("dialog",{name:"Live TikTok"}).waitFor();
-                assert(await official.evaluate(el=>el.matches(":modal")),"Native player must occupy browser top layer");
+                await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el?.open&&el.dataset.interaction==="focused"&&document.getElementById("root")?.inert===true;});
+                assert(await official.evaluate(el=>!el.matches(":modal")&&getComputedStyle(el).position==="fixed"),"Provider must occupy fixed isolated overlay");
+                assert(await official.locator("iframe").evaluate(el=>window.qaProviderFrame===el),"Provider iframe identity survives zoom");
                 const touchButton=official.frameLocator("iframe").getByRole("button",{name:"Touch",exact:true});
                 // Instrument the mocked provider in its own document. A trusted pointer click
                 // must reach the iframe; do not rely on inline script or cross-origin navigation.
@@ -773,7 +776,7 @@ jobs:
                   await official.frameLocator("iframe").getByRole("status").filter({hasText:"Touch OK"}).waitFor();
                 }catch(e){console.error("Official player fixture did not receive interaction",JSON.stringify({viewport,frames:page.frames().map(f=>f.url()),button:await touchButton.boundingBox().catch(()=>null),status:await official.frameLocator("iframe").getByRole("status").textContent().catch(()=>null)}));await page.screenshot({path:process.env.RUNNER_TEMP+"/garage-qa/touch-failure.png"}).catch(()=>{});throw e;}
                 await official.getByRole("button",{name:"Retour à la LED"}).click();
-                await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el?.open&&!el.matches(":modal")&&el.dataset.projected==="true";});
+                await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el?.open&&!el.matches(":modal")&&!el.dataset.interaction&&!document.getElementById("root")?.inert&&el.dataset.projected==="true";});
                 await controls.getByRole("button",{name:"Fermer lecteur"}).click();
                 await official.waitFor({state:"detached"});
                 await page.getByTestId("stadium-live").click();

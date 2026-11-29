@@ -26,3 +26,7 @@ dialog.niko-stage-touch-player{right:auto;bottom:auto;padding:0}
 dialog.niko-official-player{width:100%;height:100%;overflow:auto}
 dialog.niko-official-player::backdrop{background:#05070bee}
 dialog.niko-stage-touch-player:not([open]),dialog.niko-official-player:not([open]){display:none}
+
+/* Full-screen provider is a stable non-modal browsing context; game siblings are inert. */
+dialog.niko-official-player[data-interaction="focused"]{position:fixed;inset:0;transform:none!important;visibility:visible!important;z-index:2147483646;isolation:isolate;overflow:hidden}
+dialog.niko-official-player iframe{display:block;flex:1 1 0;min-width:0;min-height:0;pointer-events:auto;touch-action:auto}
