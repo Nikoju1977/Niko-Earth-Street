@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: 'f8e73b82183fe38e48699ec88dce6ca523dde3b5'
+          ref: '644e35d9bbfab9634932382064c7036e588ab09b'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -619,7 +619,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'f8e73b82183fe38e48699ec88dce6ca523dde3b5'
+          ref: '644e35d9bbfab9634932382064c7036e588ab09b'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -666,6 +666,13 @@ jobs:
               await page.waitForFunction(()=>window.__france3d.scanDiagnostics().frames>1);
               await page.getByTestId("travel-overlay").waitFor({state:"hidden",timeout:60000});
               for(const id of ["mode-garage","mode-rave"]){const b=await page.getByTestId(id).boundingBox();assert(b&&b.x>=0&&b.y>=0&&b.x+b.width<=viewport.width+1&&b.y+b.height<=viewport.height+1,"Mode outside viewport: "+id);}
+              await page.getByRole("button",{name:"Mode satellite",exact:true}).click();
+              const satellite=page.getByTestId("satellite-view");await satellite.waitFor();
+              const dock=await page.getByTestId("niko-dock").boundingBox(),map=await satellite.boundingBox();assert(dock&&map&&map.y>=dock.y+dock.height-1,"satellite overlaps menu");
+              await satellite.getByRole("button",{name:"Retour 3D"}).click();await satellite.waitFor({state:"hidden"});
+              await page.getByRole("button",{name:"Photos de rue Panoramax",exact:true}).click();
+              const street=page.getByTestId("street-photos");await street.waitFor();const sr=await street.boundingBox();assert(sr&&sr.y>=dock.y+dock.height-1,"street panel overlaps menu");
+              await street.getByRole("button",{name:"Retour 3D"}).click();await street.waitFor({state:"hidden"});
               await page.getByTestId("mode-garage").click({timeout:30000});
               const panel=page.getByTestId("garage-panel");
               await panel.waitFor({state:"visible"});
@@ -699,7 +706,7 @@ jobs:
               await page.getByRole("button",{name:"Fermer le panneau",exact:true}).click();
               await page.getByTestId("stadium-exit").click();
               await page.waitForFunction(()=>window.__france3d.scanDiagnostics().scene!=="stadium");
-              console.log("Independent Garage and Rave modes, solo controls verified");
+              console.log("Satellite and street panel separation, independent Garage and Rave modes, solo controls verified");
               if(viewport.width!==1280){
                 await page.getByRole("button",{name:"Voiture",exact:true}).click({timeout:15000});
                 await page.getByTestId("car-speedometer").waitFor();
@@ -837,7 +844,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=f8e73b82183fe38e48699ec88dce6ca523dde3b5")" = 'f8e73b82183fe38e48699ec88dce6ca523dde3b5'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=644e35d9bbfab9634932382064c7036e588ab09b")" = '644e35d9bbfab9634932382064c7036e588ab09b'; then exit 0; fi
             sleep 3
           done
           exit 1
