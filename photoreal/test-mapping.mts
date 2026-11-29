@@ -15,3 +15,11 @@ test("RGBA8 mipmapped texture storage estimate decreases by about 75 percent per
  assert.equal(photoTextureBytes(512),1398100);
  assert(photoTextureBytes(1024)/photoTextureBytes(2048)<.251);
 });
+
+import {CONIFER_PROFILE,canopyRadius,seededNoise} from "../frontend/src/viewer/landscapeDetail.ts";
+test("tree silhouettes remain bounded and deterministic",()=>{
+ assert.equal(CONIFER_PROFILE[0][0],0);assert.equal(CONIFER_PROFILE.at(-1)?.[0],0);assert.equal(CONIFER_PROFILE.at(-1)?.[1],2.6);
+ assert(CONIFER_PROFILE.length<=12);for(let i=1;i<CONIFER_PROFILE.length;i++)assert(CONIFER_PROFILE[i][1]>=CONIFER_PROFILE[i-1][1]);
+ for(let i=0;i<100;i++){const r=canopyRadius(Math.sin(i),Math.cos(i),Math.sin(i*2));assert(r>=.859&&r<=1.141);}
+});
+test("procedural texture noise is repeatable and stays in range",()=>{const a=seededNoise(123),b=seededNoise(123);for(let i=0;i<100;i++){const x=a();assert.equal(x,b());assert(x>=0&&x<1);}assert.notEqual(seededNoise(1)(),seededNoise(2)());});

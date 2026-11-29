@@ -1,6 +1,7 @@
 // Procedural textures + shared materials (no external assets: everything is drawn on canvases).
 import * as THREE from "three";
 import type { RoadMat } from "./buildTypes";
+import {seededNoise} from "./landscapeDetail";
 
 function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement("canvas");
@@ -11,10 +12,11 @@ function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => voi
 }
 
 function noise(g: CanvasRenderingContext2D, w: number, h: number, amount: number, count: number) {
+  const random=seededNoise(w*73856093^h*19349663^count);
   for (let i = 0; i < count; i++) {
-    const v = Math.random() < 0.5 ? 0 : 255;
-    g.fillStyle = `rgba(${v},${v},${v},${Math.random() * amount})`;
-    g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2);
+    const v = random() < 0.5 ? 0 : 255;
+    g.fillStyle = `rgba(${v},${v},${v},${random() * amount})`;
+    g.fillRect(random() * w, random() * h, 1 + random() * 2, 1 + random() * 2);
   }
 }
 
@@ -69,6 +71,10 @@ export function createMaterials(aniso: number): Materials {
     g.fillRect(74, 194, 109, 2);
     g.fillStyle = "rgba(220,237,251,.10)";
     g.beginPath(); g.moveTo(76,64); g.lineTo(120,64); g.lineTo(76,111); g.closePath(); g.fill();
+    // Interior curtain silhouettes and subdued sky reflections, painted into the existing atlas.
+    g.fillStyle="rgba(226,218,202,.13)";g.fillRect(80,67,13,121);g.fillRect(163,67,12,121);
+    g.strokeStyle="rgba(17,26,34,.10)";g.lineWidth=.8;
+    for(const x of [83,87,91,166,170,174]){g.beginPath();g.moveTo(x,68);g.lineTo(x,187);g.stroke();}
     g.fillStyle = "#d8d1c5";
     g.fillRect(60, 199, 136, 4);
     // Plaster staining, masonry joints and reflected sky, all in the shared facade atlas.

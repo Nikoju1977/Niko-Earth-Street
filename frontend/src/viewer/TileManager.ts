@@ -7,6 +7,7 @@ import { ROAD_MATS } from "./buildTypes";
 import type { Origin } from "./geo";
 import { tileKey, worldToGlobal } from "./geo";
 import { createGroundFacade, type Materials } from "./materials";
+import {CONIFER_PROFILE,canopyRadius} from "./landscapeDetail";
 import { sampleGrid } from "./terrain";
 import { inOrthoRegion, loadPhotoTile } from "./ignOrtho";
 import {visualBudget, residentPhotoSize,type GraphicsMode} from "./motion";
@@ -61,8 +62,18 @@ interface Entry {
   bounds?: { minx: number; minz: number; maxx: number; maxz: number };
 }
 
-const coniferGeo = new THREE.ConeGeometry(1, 2.6, 8).translate(0, 1.3, 0);
-const deciduousGeo = new THREE.IcosahedronGeometry(1,1).scale(1,1.15,.88).translate(0,1.2,0);
+// Same two instanced canopy batches, with bounded geometry for distant forests.
+const coniferGeo = new THREE.LatheGeometry(CONIFER_PROFILE.map(([r,y])=>new THREE.Vector2(r,y)),8);
+const deciduousGeo = new THREE.IcosahedronGeometry(1,1);
+{
+ const p=deciduousGeo.getAttribute("position");
+ for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i),r=canopyRadius(x,y,z);
+   p.setXYZ(i,x*r,y*r,z*r);
+ }
+ deciduousGeo.computeVertexNormals();
+ deciduousGeo.scale(1,1.15,.88).translate(0,1.2,0);
+}
 const LEAFY = ["#57743c","#456333","#6b8144","#38572e"].map(c=>new THREE.Color(c));
 const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1, 5).translate(0, 0.5, 0);
 const poolGeo = new THREE.PlaneGeometry(13, 13);
