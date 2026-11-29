@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import type {Engine,HudState} from "@/viewer/Engine";
+import {remotePlayers,remoteMessages} from "@/viewer/networkPose";
 import {connectRequest,type RoomSession,type RemotePlayer,type RoomMessage} from "@/viewer/connect";
 export default function ConnectPanel({engine,hud,onPlayers,onSession,onWorldMap}:{engine:{current:Engine|null};hud:HudState|null;onPlayers?:(players:RemotePlayer[])=>void;onSession?:(token:string|null)=>void;onWorldMap?:()=>void}){
  const [nick,setNick]=useState(""),[invite,setInvite]=useState(""),[consent,setConsent]=useState(false),[session,setSession]=useState<RoomSession|null>(null),[people,setPeople]=useState<RemotePlayer[]>([]),[messages,setMessages]=useState<RoomMessage[]>([]),[draft,setDraft]=useState(""),[status,setStatus]=useState(""),[busy,setBusy]=useState(false);
@@ -17,7 +18,7 @@ export default function ConnectPanel({engine,hud,onPlayers,onSession,onWorldMap}
   async function poll(){if(!live||!session)return;
    if(document.hidden||!latest.current){timer=setTimeout(poll,3000);return;}
    const h=latest.current;ctrl=new AbortController();const timeout=setTimeout(()=>ctrl?.abort(),10000);
-   try{const data=await connectRequest<{players:RemotePlayer[];messages:RoomMessage[]}>("/sync",{lat:h.lat,lon:h.lon,heading:h.heading,mode:h.mode},session.token,ctrl.signal);if(!live||current.current!==session)return;const players=data.players.filter(p=>!blocked.current.has(p.id));setPeople(players);setMessages(data.messages.filter(m=>!blocked.current.has(m.sender)));engine.current?.setRemotePlayers(players);setStatus("Connecté · positions du jeu");}
+   try{const data=await connectRequest<{players:RemotePlayer[];messages:RoomMessage[]}>("/sync",{lat:h.lat,lon:h.lon,heading:h.heading,mode:h.mode},session.token,ctrl.signal);if(!live||current.current!==session)return;const players=remotePlayers(data.players,session.id,blocked.current);setPeople(players);setMessages(remoteMessages(data.messages,blocked.current));engine.current?.setRemotePlayers(players);setStatus("Connecté · synchronisation serveur 2,5 s · interpolation locale");}
    catch(e){if(!live)return;if((e as {status?:number}).status===401){stop();setStatus("Salon ou session expiré");return;}setStatus("Réseau temporairement indisponible");setPeople([]);engine.current?.setRemotePlayers([]);}
    finally{clearTimeout(timeout);if(live)timer=setTimeout(poll,2500);}
   }
