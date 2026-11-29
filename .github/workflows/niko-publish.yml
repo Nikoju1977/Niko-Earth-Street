@@ -1,4 +1,4 @@
-name: Publish NIKO Reality — RGB-D Autopilot
+name: Publish NIKO Reality — Rave Stadium PWA
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '817e71a7ef4dac0151b8b4a3dfea328d4b0be684'
+          ref: 'd0f87d25471fb13a16b60f5fc090e2054ac47e4b'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -88,6 +88,10 @@ jobs:
           npm run build
           touch dist/.nojekyll
           git rev-parse HEAD > dist/version.txt
+          echo 'c869499981bd8dea5a10fc10eb2eb89eb5f9d69544d49b52b17d0c176090342d  dist/stadium/pasadena-lidar.glb' | sha256sum -c -
+          test -s dist/stadium/ATTRIBUTION.md
+          test -s dist/manifest.webmanifest
+          test -s dist/sw.js
       - name: Install Chromium smoke-test tools
         run: |
           npm install --prefix "$RUNNER_TEMP/niko-browser" --no-save --package-lock=false playwright@1.56.1
@@ -609,8 +613,170 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/dist
+  integrated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'd0f87d25471fb13a16b60f5fc090e2054ac47e4b'
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Validate garage profile
+        run: node --experimental-strip-types --test photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts
+      - name: Compile existing frontend and garage
+        working-directory: frontend
+        env:
+          VITE_PUBLIC_BASE: /Niko-Earth-Street/
+          VITE_API_BASE: https://raus-photoreal-v6.vercel.app/api
+        run: |
+          npm ci
+          npm run build
+      - name: Install browser test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/garage-qa" --no-save --package-lock=false playwright@1.56.1
+          for attempt in 1 2 3; do
+            if "$RUNNER_TEMP/garage-qa/node_modules/.bin/playwright" install --with-deps chromium; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Desktop and touch garage and Rave integration smoke test
+        run: |
+          mkdir -p "$RUNNER_TEMP/garage-site"
+          ln -s "$GITHUB_WORKSPACE/frontend/dist" "$RUNNER_TEMP/garage-site/Niko-Earth-Street"
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/garage-site" > /tmp/garage-server.log 2>&1 &
+          cat > "$RUNNER_TEMP/garage-qa/test.mjs" <<'JS'
+          import {chromium} from "playwright";
+          import assert from "node:assert/strict";
+          const browser=await chromium.launch({args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+          try{
+            for(const viewport of [{width:1280,height:800},{width:390,height:844},{width:844,height:390}]){
+              const context=await browser.newContext({locale:"fr-FR",reducedMotion:"no-preference",viewport,hasTouch:viewport.width!==1280});
+              const page=await context.newPage();
+              const errors=[],shaderErrors=[];
+              page.on("pageerror",e=>errors.push(e.message));
+              page.on("console",m=>{if(/WebGLProgram.*(Error|error)|Shader Error|VALIDATE_STATUS|Stadium render failed/.test(m.text()))shaderErrors.push(m.text());});
+              await page.goto("http://127.0.0.1:8080/Niko-Earth-Street/",{waitUntil:"domcontentloaded"});
+              await page.getByRole("button",{name:"Explorer la zone pilote"}).click();
+              await page.waitForFunction(()=>window.__france3d&&!window.__france3d.scanDiagnostics().renderFailed);
+              await page.waitForFunction(()=>window.__france3d.scanDiagnostics().frames>1);
+              await page.getByTestId("travel-overlay").waitFor({state:"hidden",timeout:60000});
+              await page.getByRole("button",{name:"Réglages",exact:true}).click();
+              await page.getByTestId("garage-settings").click({timeout:30000});
+              const panel=page.getByTestId("garage-panel");
+              await panel.waitFor({state:"visible"});
+              await panel.getByRole("button",{name:"Coupé sport"}).click();
+              assert.equal(await panel.getByRole("button",{name:"Coupé sport"}).getAttribute("aria-pressed"),"true");
+              await panel.getByRole("button",{name:"Mat",exact:true}).click();
+              await panel.getByRole("button",{name:"Bronze",exact:true}).click();
+              await panel.getByRole("button",{name:"Tourner à droite"}).click();
+              await panel.getByRole("button",{name:"Enregistrer",exact:true}).click();
+              await panel.waitFor({state:"hidden"});
+              assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko.garage.v1")).rims),"bronze");
+              await page.getByRole("button",{name:"Réglages",exact:true}).click();
+              await page.getByTestId("garage-settings").click();
+              await panel.getByRole("button",{name:"Graphite",exact:true}).click();
+              await panel.getByRole("button",{name:"Fermer le garage"}).click();
+              assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko.garage.v1")).rims),"bronze");
+              assert.equal(await page.evaluate(()=>window.__france3d.scanDiagnostics().renderFailed),false);
+              assert.deepEqual(errors,[]);
+              if(viewport.width===1280){
+                const room="a".repeat(32),member="qa-dj",remote="qa-guest",mixUrl="https://audio.example.com/mix.wav",messages=[];
+                let id=0;
+                const samples=8000*120,wave=Buffer.alloc(44+samples*2);wave.write("RIFF",0);wave.writeUInt32LE(wave.length-8,4);wave.write("WAVEfmt ",8);wave.writeUInt32LE(16,16);wave.writeUInt16LE(1,20);wave.writeUInt16LE(1,22);wave.writeUInt32LE(8000,24);wave.writeUInt32LE(16000,28);wave.writeUInt16LE(2,32);wave.writeUInt16LE(16,34);wave.write("data",36);wave.writeUInt32LE(wave.length-44,40);
+                for(let i=0;i<samples;i++)wave.writeInt16LE(Math.round(6000*Math.sin(i*Math.PI*2*90/8000)),44+i*2);
+                const headers={"access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"authorization, content-type"};
+                await page.route("https://niko-connect.vercel.app/api/**",async route=>{
+                  const req=route.request(),path=new URL(req.url()).pathname;
+                  if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+                  let body={};try{body=req.postDataJSON()||{};}catch{}
+                  let data={};
+                  if(path.endsWith("/join"))data={id:member,room,token:"qa-token",owner:true};
+                  else if(path.endsWith("/sync"))data={players:[{id:remote,nick:"QA guest",lat:47.55,lon:-1.4,heading:0,mode:"walk"}],messages};
+                  else if(path.endsWith("/chat"))messages.push({id:++id,sender:member,nick:"QA DJ",body:body.body});
+                  return route.fulfill({status:200,headers,json:data});
+                });
+                await page.route(mixUrl,route=>route.fulfill({status:200,contentType:"audio/wav",headers:{"access-control-allow-origin":"*"},body:wave}));
+                await page.getByRole("button",{name:"Amis",exact:true}).click();
+                const roomPanel=page.getByTestId("niko-connect");
+                await roomPanel.getByText("Pseudo",{exact:true}).locator("input").fill("QA DJ");
+                await roomPanel.getByRole("checkbox").check();
+                await roomPanel.getByRole("button",{name:"Créer un salon"}).click();
+                const rave=page.getByTestId("niko-rave");
+                await rave.waitFor();
+                await rave.getByPlaceholder("https://…/mix.mp3").fill(mixUrl);
+                await rave.getByRole("button",{name:"Inviter le salon à écouter"}).click();
+                await rave.getByRole("button",{name:"Écouter mon mix"}).waitFor();
+                assert.equal(messages.length,1);
+                await rave.getByRole("button",{name:"Écouter mon mix"}).click();
+                const nowPlaying=page.locator(".niko-rave-now");
+                await nowPlaying.getByText("Lecture",{exact:true}).waitFor();
+                assert(await page.evaluate(()=>Array.from(document.querySelectorAll("audio")).some(a=>!a.paused&&a.readyState>=2)));
+                await nowPlaying.getByRole("button",{name:"Couper musique"}).click();
+                await nowPlaying.waitFor({state:"hidden"});
+                await rave.getByRole("button",{name:"Terminer la fête"}).click();
+                await rave.getByRole("button",{name:"Terminer la fête"}).waitFor({state:"hidden"});
+                assert.equal(messages.length,2);
+                assert.deepEqual(errors,[]);
+                console.log("Rave room announcement, controlled audio playback, stop and termination verified");
+                await rave.getByTestId("stadium-enter").click();
+                await page.getByTestId("stadium-exit").waitFor();
+                await page.waitForFunction(()=>window.__france3d.stadium?.camera?.position.z===20);
+                await page.waitForFunction(()=>window.__france3d.stadium?.show?.material.uniforms.time.value>0 || matchMedia("(prefers-reduced-motion: reduce)").matches);
+                assert(await page.evaluate(()=>window.__france3d.stadium.fractalScreen.visible));
+                assert.deepEqual(shaderErrors,[]);
+                const before=await page.evaluate(()=>window.__france3d.stadium.camera.position.z);
+                await page.evaluate(()=>window.__france3d.setVirtualKey("KeyW",true));
+                await page.waitForFunction(z=>window.__france3d.stadium.camera.position.z<z-.1,before);
+                await page.evaluate(()=>window.__france3d.setVirtualKey("KeyW",false));
+                await page.getByRole("button",{name:"Amis",exact:true}).click();
+                const stadium=page.getByTestId("stadium-panel");
+                await stadium.getByLabel("Show Psytrance / Goa").selectOption("goa-sunrise");
+                await page.waitForFunction(()=>window.__france3d.stadium.show.material.uniforms.symmetry.value===8);
+                await rave.locator('input[type="file"][accept^="audio/"]').setInputFiles({name:"qa-bass.wav",mimeType:"audio/wav",buffer:wave});
+                await nowPlaying.getByText("Lecture",{exact:true}).waitFor();
+                await page.waitForFunction(()=>window.__france3d.stadium?.audioSpectrum.bass>.05,null,{timeout:30000});
+                await page.waitForFunction(()=>window.__france3d.stadium?.show.material.uniforms.bass.value>.01,null,{timeout:30000});
+                console.log("Measured bass and GPU uniform",await page.evaluate(()=>({bass:window.__france3d.stadium.audioSpectrum.bass,uniform:window.__france3d.stadium.show.material.uniforms.bass.value})));
+                await nowPlaying.getByRole("button",{name:"Couper musique"}).click();
+                await nowPlaying.waitFor({state:"hidden"});
+                await page.waitForFunction(()=>window.__france3d.stadium.audioSpectrum.energy===0);
+                await page.waitForFunction(()=>window.__france3d.stadium.show.material.uniforms.bass.value<.01,null,{timeout:30000});
+                console.log("Actual Web Audio WAV signal, frequency bands, shader uniforms and preset verified");
+                const webm=await page.evaluate(async()=>{
+                  const canvas=document.createElement("canvas");canvas.width=160;canvas.height=90;
+                  const ctx=canvas.getContext("2d");ctx.fillStyle="#8833bb";ctx.fillRect(0,0,160,90);
+                  const stream=canvas.captureStream(12),rec=new MediaRecorder(stream,{mimeType:"video/webm"}),chunks=[];
+                  const done=new Promise(resolve=>{rec.ondataavailable=e=>chunks.push(e.data);rec.onstop=async()=>resolve(Array.from(new Uint8Array(await new Blob(chunks,{type:"video/webm"}).arrayBuffer())));});
+                  rec.start();let i=0;const timer=setInterval(()=>{ctx.fillStyle=i++%2?"#8833bb":"#4488aa";ctx.fillRect(0,0,160,90);},100);
+                  await new Promise(resolve=>setTimeout(resolve,6000));rec.stop();clearInterval(timer);stream.getTracks().forEach(t=>t.stop());return await done;
+                });
+                await stadium.locator('input[accept="video/mp4,video/webm"]').setInputFiles({name:"qa.webm",mimeType:"video/webm",buffer:Buffer.from(webm)});
+                await page.locator(".niko-stadium-video").waitFor();
+                assert(await page.evaluate(()=>!!window.__france3d.stadium?.screenMat.map&&!window.__france3d.stadium.fractalScreen.visible));
+                await page.locator(".niko-stadium-video").getByRole("button",{name:"Arrêter vidéo"}).click();
+                assert(await page.evaluate(()=>!window.__france3d.stadium?.screenMat.map&&window.__france3d.stadium.fractalScreen.visible));
+                await stadium.getByTestId("stadium-enter").click();
+                await page.getByTestId("stadium-exit").waitFor({state:"hidden"});
+                assert.deepEqual(errors,[]);
+                assert.deepEqual(shaderErrors,[]);
+                console.log("Stadium entrance, walking, WebM video texture, fractal restore, stop and return verified");
+              }
+              await context.close();
+            }
+          }finally{await browser.close();}
+          JS
+          for attempt in 1 2; do
+            if node "$RUNNER_TEMP/garage-qa/test.mjs"; then exit 0; fi
+            echo "Browser QA attempt $attempt failed; retry only once for external loading and timing variability."
+          done
+          exit 1
   deploy:
-    needs: build
+    needs: [build, integrated]
     runs-on: ubuntu-24.04
     permissions:
       pages: write
@@ -627,7 +793,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=817e71a7ef4dac0151b8b4a3dfea328d4b0be684")" = '817e71a7ef4dac0151b8b4a3dfea328d4b0be684'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=d0f87d25471fb13a16b60f5fc090e2054ac47e4b")" = 'd0f87d25471fb13a16b60f5fc090e2054ac47e4b'; then exit 0; fi
             sleep 3
           done
           exit 1
