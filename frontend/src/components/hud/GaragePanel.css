@@ -13,3 +13,6 @@
 .niko-garage p{font-size:11px;color:#b8c5d5;margin:6px 0 0}
 @media(max-width:520px){.niko-garage{padding:10px;max-height:55dvh}.ng-controls{grid-template-columns:1fr}.niko-garage button{min-height:44px}.niko-garage .ng-swatch{width:44px}}
 @media(max-height:500px) and (orientation:landscape){.niko-garage{max-height:62dvh;width:min(680px,100%);padding:8px}.niko-garage h2{font-size:17px}.niko-garage button{min-height:32px}}
+
+.raus-world[data-garage=true] > :not(:first-child):not(.niko-garage){visibility:hidden!important}
+.niko-garage{visibility:visible!important}

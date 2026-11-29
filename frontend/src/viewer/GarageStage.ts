@@ -20,12 +20,12 @@ export class GarageStage{
  render(renderer:THREE.WebGLRenderer,aspect:number,env:THREE.Texture|null){
   this.scene.environment=env;this.scene.environmentIntensity=.85;
   this.camera.aspect=Math.max(.2,aspect);this.camera.updateProjectionMatrix();
-  const r=aspect<1?8.8:7.8;
+  const r=Math.max(7.8,5.8/Math.max(.3,aspect));
   this.camera.position.set(Math.sin(this.angle)*r,3.4,Math.cos(this.angle)*r);
   this.camera.lookAt(0,.15,0);
   // Shift the car above the controls without creating another WebGL context.
   const h=aspect<1?.22:.16;
-  this.camera.setViewOffset(1000,1000,0,-1000*h,1000,1000);
+  const w=1000*Math.max(.2,aspect);this.camera.setViewOffset(w,1000,0,1000*h,w,1000);
   renderer.render(this.scene,this.camera);
  }
  dispose(){this.scene.environment=null;this.car.dispose();this.platform.geometry.dispose();this.platform.material.dispose();this.scene.clear();}

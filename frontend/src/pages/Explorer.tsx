@@ -187,7 +187,7 @@ export default function Explorer() {
   };
 
   return (
-    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-mode={hud?.indoors?"interior":mode} data-immersive={immersive} data-testid="france-3d-explorer-container">
+    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-garage={!!garageEngine} data-mode={hud?.indoors?"interior":mode} data-immersive={immersive} data-testid="france-3d-explorer-container">
       <div ref={mount} className="absolute inset-0" />
       {plan && hud && !hud.indoors && !immersive && (
         <div data-testid="world-minimap"

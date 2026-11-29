@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from "react";
+import {toast} from "sonner";
 import type {Engine} from "@/viewer/Engine";
 import {DEFAULT_GARAGE,normalizeGarage,saveGarage,type GarageProfile} from "@/viewer/garageProfile";
 import "./GaragePanel.css";
@@ -11,7 +12,7 @@ export default function GaragePanel({engine,profile,onApply,onClose,onDrive}:{en
  const [draft,setDraft]=useState(profile),[message,setMessage]=useState("");
  useEffect(()=>{const d=dialog.current;if(d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[]);
  function update(next:GarageProfile){const p=normalizeGarage(next);setDraft(p);engine.setGarageProfile(p);setMessage("");}
- function commit(drive:boolean){const saved=saveGarage(draft);onApply(draft);if(!saved)setMessage("Stockage indisponible : réglage appliqué pour cette session.");if(drive)onDrive();else onClose();}
+ function commit(drive:boolean){const saved=saveGarage(draft);onApply(draft);if(!saved)toast.warning("Stockage indisponible : réglage appliqué pour cette session.");if(drive)onDrive();else onClose();}
  return <dialog ref={dialog} className="niko-garage" aria-labelledby="niko-garage-title" data-testid="garage-panel" onCancel={e=>{e.preventDefault();onClose();}}>
   <header><div><small>STUDIO NIKO · DESIGN AUTOMOBILE</small><h2 id="niko-garage-title">Garage 3D</h2></div><button type="button" onClick={onClose} aria-label="Fermer le garage">×</button></header>
   <div className="ng-controls">

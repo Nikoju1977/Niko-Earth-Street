@@ -1,0 +1,78 @@
+name: Garage design QA
+on:
+  push:
+    branches: ['feature/garage-design-pro']
+  pull_request:
+    branches: ['reality-engine-source']
+permissions:
+  contents: read
+jobs:
+  garage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Validate garage profile
+        run: node --experimental-strip-types --test photoreal/test-garage.mts
+      - name: Compile existing frontend and garage
+        working-directory: frontend
+        env:
+          VITE_PUBLIC_BASE: /Niko-Earth-Street/
+          VITE_API_BASE: https://raus-photoreal-v6.vercel.app/api
+        run: |
+          npm ci
+          npm run build
+      - name: Install browser test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/garage-qa" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/garage-qa/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Desktop and touch viewport garage smoke test
+        run: |
+          mkdir -p "$RUNNER_TEMP/garage-site"
+          ln -s "$GITHUB_WORKSPACE/frontend/dist" "$RUNNER_TEMP/garage-site/Niko-Earth-Street"
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/garage-site" > /tmp/garage-server.log 2>&1 &
+          cat > "$RUNNER_TEMP/garage-qa/test.mjs" <<'JS'
+          import {chromium} from "playwright";
+          import assert from "node:assert/strict";
+          const browser=await chromium.launch({args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+          try{
+            for(const viewport of [{width:1280,height:800},{width:390,height:844},{width:844,height:390}]){
+              const context=await browser.newContext({viewport,hasTouch:viewport.width!==1280});
+              const page=await context.newPage();
+              const errors=[];
+              page.on("pageerror",e=>errors.push(e.message));
+              await page.goto("http://127.0.0.1:8080/Niko-Earth-Street/",{waitUntil:"domcontentloaded"});
+              await page.getByRole("button",{name:"Explorer la zone pilote"}).click();
+              await page.waitForFunction(()=>window.__france3d&&!window.__france3d.scanDiagnostics().renderFailed);
+              await page.waitForFunction(()=>window.__france3d.scanDiagnostics().frames>1);
+              await page.getByRole("button",{name:"Réglages",exact:true}).click();
+              await page.getByTestId("garage-settings").click({timeout:30000});
+              const panel=page.getByTestId("garage-panel");
+              await panel.waitFor({state:"visible"});
+              await panel.getByRole("button",{name:"Coupé sport"}).click();
+              assert.equal(await panel.getByRole("button",{name:"Coupé sport"}).getAttribute("aria-pressed"),"true");
+              await panel.getByRole("button",{name:"Mat",exact:true}).click();
+              await panel.getByRole("button",{name:"Bronze",exact:true}).click();
+              await panel.getByRole("button",{name:"Tourner à droite"}).click();
+              await panel.getByRole("button",{name:"Enregistrer",exact:true}).click();
+              await panel.waitFor({state:"hidden"});
+              assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko.garage.v1")).rims),"bronze");
+              await page.getByRole("button",{name:"Réglages",exact:true}).click();
+              await page.getByTestId("garage-settings").click();
+              await panel.getByRole("button",{name:"Graphite",exact:true}).click();
+              await panel.getByRole("button",{name:"Fermer le garage"}).click();
+              assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko.garage.v1")).rims),"bronze");
+              assert.equal(await page.evaluate(()=>window.__france3d.scanDiagnostics().renderFailed),false);
+              assert.deepEqual(errors,[]);
+              await context.close();
+            }
+          }finally{await browser.close();}
+          JS
+          node "$RUNNER_TEMP/garage-qa/test.mjs"
