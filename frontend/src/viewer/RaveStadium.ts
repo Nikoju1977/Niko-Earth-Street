@@ -36,6 +36,16 @@ export class RaveStadium{
   box(this.stage,0,23,-34,37,1,1,steel);box(this.stage,0,22.4,-33.4,34,.15,.15,neon);
   for(let i=0;i<6;i++){const light=new THREE.SpotLight(i%2?0x8a5dff:0x34b9eb,30,95,.65,.8,1.5);light.position.set(-16+i*6.4,21,-29);light.target.position.set(-20+i*8,0,10);this.scene.add(light,light.target);this.lights.push(light);}
  }
+ /** DOM overlay uses the real screen geometry and camera, not a screen-space guess. */
+ screenCorners(rect:DOMRect){
+  this.camera.updateMatrixWorld();this.screen.updateWorldMatrix(true,false);
+  const corners=[[-15,8.4375],[15,8.4375],[15,-8.4375],[-15,-8.4375]].map(([x,y])=>new THREE.Vector3(x,y,0).applyMatrix4(this.screen.matrixWorld));
+  if(this.camera.position.z<=this.screen.position.z||rect.width<=0||rect.height<=0)return null;
+  if(corners.some(p=>p.clone().applyMatrix4(this.camera.matrixWorldInverse).z>=-.15))return null;
+  const points=corners.map(p=>p.project(this.camera)).map(p=>({x:rect.left+(p.x+1)*rect.width/2,y:rect.top+(1-p.y)*rect.height/2}));
+  if(Math.max(...points.map(p=>p.x))<rect.left||Math.min(...points.map(p=>p.x))>rect.right||Math.max(...points.map(p=>p.y))<rect.top||Math.min(...points.map(p=>p.y))>rect.bottom)return null;
+  return points;
+ }
  position(){return stadiumPosition(this.pos.x,this.pos.z);}
  setPlayers(players:RemotePlayer[]){this.remotes.set(players.filter(p=>p.mode==="walk"&&inStadium(p.lat,p.lon)));}
  setPsyPreset(p:unknown){this.show.setPreset(p);}
