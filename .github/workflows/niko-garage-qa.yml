@@ -114,6 +114,32 @@ jobs:
                 assert.equal(messages.length,2);
                 assert.deepEqual(errors,[]);
                 console.log("Rave room announcement, controlled audio playback, stop and termination verified");
+                await rave.getByTestId("stadium-enter").click();
+                await page.getByTestId("stadium-exit").waitFor();
+                await page.waitForFunction(()=>window.__france3d.stadium?.camera?.position.z===20);
+                const before=await page.evaluate(()=>window.__france3d.stadium.camera.position.z);
+                await page.evaluate(()=>window.__france3d.setVirtualKey("KeyW",true));
+                await page.waitForFunction(z=>window.__france3d.stadium.camera.position.z<z-.1,before);
+                await page.evaluate(()=>window.__france3d.setVirtualKey("KeyW",false));
+                await page.getByRole("button",{name:"Amis",exact:true}).click();
+                const stadium=page.getByTestId("stadium-panel");
+                const webm=await page.evaluate(async()=>{
+                  const canvas=document.createElement("canvas");canvas.width=160;canvas.height=90;
+                  const ctx=canvas.getContext("2d");ctx.fillStyle="#8833bb";ctx.fillRect(0,0,160,90);
+                  const stream=canvas.captureStream(12),rec=new MediaRecorder(stream,{mimeType:"video/webm"}),chunks=[];
+                  const done=new Promise(resolve=>{rec.ondataavailable=e=>chunks.push(e.data);rec.onstop=async()=>resolve(Array.from(new Uint8Array(await new Blob(chunks,{type:"video/webm"}).arrayBuffer())));});
+                  rec.start();let i=0;const timer=setInterval(()=>{ctx.fillStyle=i++%2?"#8833bb":"#4488aa";ctx.fillRect(0,0,160,90);},100);
+                  await new Promise(resolve=>setTimeout(resolve,2200));rec.stop();clearInterval(timer);stream.getTracks().forEach(t=>t.stop());return await done;
+                });
+                await stadium.locator('input[accept="video/mp4,video/webm"]').setInputFiles({name:"qa.webm",mimeType:"video/webm",buffer:Buffer.from(webm)});
+                await page.locator(".niko-stadium-video").waitFor();
+                assert(await page.evaluate(()=>!!window.__france3d.stadium?.screenMat.map));
+                await page.locator(".niko-stadium-video").getByRole("button",{name:"Arrêter vidéo"}).click();
+                assert(await page.evaluate(()=>!window.__france3d.stadium?.screenMat.map));
+                await stadium.getByTestId("stadium-enter").click();
+                await page.getByTestId("stadium-exit").waitFor({state:"hidden"});
+                assert.deepEqual(errors,[]);
+                console.log("Stadium entrance, walking, WebM video texture, stop and return verified");
               }
               await context.close();
             }
