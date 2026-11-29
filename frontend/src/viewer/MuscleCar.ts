@@ -4,6 +4,7 @@ import {EXTRA_BODIES,isExtraChassis,type ExtraChassis} from "./garageBodies";
 import {makeWheelGeometry,wheelSpokeAngles} from "./wheelDetail";
 import {makeBodySurface} from "./carBodySurface";
 import {makeOptic} from "./vehicleOptics";
+import {vehicleLampLevels} from "./carHeadlights";
 // Original 1969 SportsRoof-inspired model. Approximate period proportions, nose points -Z.
 export class MuscleCar {
  readonly group=new THREE.Group();
@@ -169,8 +170,9 @@ export class MuscleCar {
   this.group.position.set(x,y,z);this.group.rotation.y=yaw;this.hoverGlow.visible=airborne;
   for(const w of this.front)w.rotation.y=-steer*.48;
   for(const w of this.rims)w.rotation.x-=speed*dt/.34;
-  this.brakeMat.emissiveIntensity=braking?3:.35;
-  this.lampMat.emissiveIntensity=(night?3:1.1)*(1-.85*this.frontDamage);
+  const lamps=vehicleLampLevels(braking,night,this.frontDamage);
+  this.brakeMat.emissiveIntensity=lamps.rear;
+  this.lampMat.emissiveIntensity=lamps.front;
  }
  setDamage(front:number,rear:number){
   this.frontDamage=THREE.MathUtils.clamp(front,0,1);this.rearDamage=THREE.MathUtils.clamp(rear,0,1);

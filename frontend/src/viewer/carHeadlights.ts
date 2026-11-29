@@ -32,3 +32,9 @@ export class CarHeadlights{
  }
  dispose(){for(const l of this.lights){l.dispose();l.target.removeFromParent();l.removeFromParent();}this.group.removeFromParent();}
 }
+
+// Distinguish rear position lights from brake lights, and daytime running lights from beams.
+export function vehicleLampLevels(braking:boolean,beamOn:boolean,damage:number){
+ const d=THREE.MathUtils.clamp(Number.isFinite(damage)?damage:0,0,1);
+ return {front:(beamOn?3:.28)*(1-.85*d),rear:braking?3:beamOn?.65:.10};
+}
