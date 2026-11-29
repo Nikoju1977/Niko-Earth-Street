@@ -128,6 +128,8 @@ export class Engine {
   private tiles: TileManager;
   private survey: SurveyLayer;
   private streetMesh: StreetLayer;
+  private raveLight=new THREE.DirectionalLight(0xe063d7,0);
+  private raveTarget=0;
   private sun = new THREE.DirectionalLight();
   private hemi = new THREE.HemisphereLight();
   private atmosphere: Atmosphere;
@@ -270,7 +272,7 @@ export class Engine {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.075;
     this.sun.shadow.radius=2;
-    this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.scene.add(this.sun, this.sun.target, this.hemi,this.raveLight,this.raveLight.target);
 
     // Sky dome + sun disc
     this.atmosphere=new Atmosphere(this.renderer,this.scene,this.coarse);
@@ -1023,11 +1025,13 @@ export class Engine {
     if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden)return;
     try{this.renderFrame(dt);}catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
   };
+  setRaveLight(energy:number){this.raveTarget=Number.isFinite(energy)?THREE.MathUtils.clamp(energy,0,1)*.65:0;}
   private renderFrame(dt:number){
     if(this.garageStage){try{this.garageStage.render(this.renderer,this.camera.aspect,this.scene.environment);}catch(err){console.error("Garage render failed",err);this.closeGarage();this.cb.onError("Garage indisponible : fermez le panneau pour reprendre.");}return;}
     if(this.interior){const k=this.keys,forward=THREE.MathUtils.clamp((k.has("KeyW")||k.has("ArrowUp")?1:0)-(k.has("KeyS")||k.has("ArrowDown")?1:0)+this.analog.y,-1,1),side=THREE.MathUtils.clamp((k.has("KeyD")||k.has("ArrowRight")?1:0)-(k.has("KeyA")||k.has("ArrowLeft")?1:0)+this.analog.x,-1,1);this.interior.update(dt,this.yaw,this.pitch,forward,side,k.has("ShiftLeft")||k.has("ShiftRight"),this.camera.aspect);this.renderer.render(this.interior.scene,this.interior.camera);this.publish(false);return;}
     this.step(dt);
     const p = this.camera.position;
+    this.raveLight.intensity=THREE.MathUtils.lerp(this.raveLight.intensity,this.mode==="walk"?this.raveTarget:0,1-Math.exp(-dt*2));this.raveLight.position.set(p.x+8,p.y+12,p.z+5);this.raveLight.target.position.copy(p);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
 
     // Sky, sun and shadow frustum follow the camera
