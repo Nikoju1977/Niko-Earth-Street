@@ -19,3 +19,10 @@
 .niko-stadium .niko-live-primary{background:linear-gradient(120deg,#5a3576,#333b71)}
 .niko-stadium a,.niko-rave a{overflow-wrap:anywhere}
 .niko-official-player header>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+
+/* Native dialog: remove UA margins, allow projected geometry and top-layer focus. */
+dialog.niko-stage-touch-player,dialog.niko-official-player{margin:0;border:0;max-width:none;max-height:none;pointer-events:auto}
+dialog.niko-stage-touch-player{right:auto;bottom:auto;padding:0}
+dialog.niko-official-player{width:100%;height:100%;overflow:auto}
+dialog.niko-official-player::backdrop{background:#05070bee}
+dialog.niko-stage-touch-player:not([open]),dialog.niko-official-player:not([open]){display:none}
