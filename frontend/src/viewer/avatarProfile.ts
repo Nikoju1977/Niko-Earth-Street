@@ -1,0 +1,24 @@
+export type AvatarProfile={skin:string;jacket:string;trousers:string;boots:string;hair:string;hairstyle:"bald"|"short"|"long";height:number;build:number};
+export const defaultAvatar:AvatarProfile={skin:"#c79576",jacket:"#151518",trousers:"#111114",boots:"#0b0b0d",hair:"#30231f",hairstyle:"bald",height:1.75,build:1};
+const color=(v:unknown,fallback:string)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
+const bounded=(v:unknown,min:number,max:number,fallback:number)=>typeof v==="number"&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
+export function normalizeAvatar(value:unknown):AvatarProfile{
+ const p=(value&&typeof value==="object"?value:{}) as Partial<AvatarProfile>;
+ return {skin:color(p.skin,defaultAvatar.skin),jacket:color(p.jacket,defaultAvatar.jacket),trousers:color(p.trousers,defaultAvatar.trousers),boots:color(p.boots,defaultAvatar.boots),hair:color(p.hair,defaultAvatar.hair),hairstyle:p.hairstyle==="short"||p.hairstyle==="long"?p.hairstyle:"bald",height:bounded(p.height,1.45,2.05,1.75),build:bounded(p.build,.8,1.25,1)};
+}
+export function loadAvatar():AvatarProfile{try{return normalizeAvatar(JSON.parse(localStorage.getItem("niko-avatar-v1")??"null"));}catch{return {...defaultAvatar};}}
+export function saveAvatar(p:AvatarProfile){try{localStorage.setItem("niko-avatar-v1",JSON.stringify(normalizeAvatar(p)));}catch{}}
+export function smoothGait(state:{speed:number;phase:number;gait:number;run:number},speed:number,dt:number){
+ const t=Number.isFinite(dt)?Math.max(0,Math.min(dt,.1)):0;
+ const v=Number.isFinite(speed)?Math.max(0,Math.min(speed,10)):0;
+ const blend=(a:number,b:number,k:number)=>a+(b-a)*(1-Math.exp(-t*k));
+ const filtered=blend(state.speed,v,9);
+ const gait=blend(state.gait,Math.min(1,filtered/1.35),8);
+ const run=blend(state.run,Math.max(0,Math.min(1,(filtered-2)/2)),7);
+ const stride=.65+.35*run;
+ const phase=(state.phase+t*filtered*Math.PI/stride)%(Math.PI*2);
+ return {speed:filtered,phase,gait,run};
+}
+
+/** Hysteresis prevents idle/walk/run clip oscillation near speed thresholds. */
+export function locomotionMode(previous:"idle"|"walk"|"run",speed:number,hasRun:boolean):"idle"|"walk"|"run"{const v=Number.isFinite(speed)?Math.max(0,speed):0;if(v<(previous==="idle"?.17:.08))return "idle";return hasRun&&v>(previous==="run"?2.35:2.85)?"run":"walk";}

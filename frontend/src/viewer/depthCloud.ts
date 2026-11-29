@@ -2,7 +2,10 @@
 export type Point=[number,number,number];
 export function depthPoint(u:number,v:number,depth:number,projection:ArrayLike<number>,transform:ArrayLike<number>):Point|null{
  if(!Number.isFinite(depth)||depth<.25||depth>8||projection.length!==16||transform.length!==16||!projection[0]||!projection[5])return null;
- const x=(2*u-1+projection[8])*depth/projection[0],y=(1-2*v+projection[9])*depth/projection[5],z=-depth;
+ // Invert the two lateral equations of the tracked perspective projection.
+ const q=projection,rx=(2*u-1+q[8])*depth-q[12],ry=(1-2*v+q[9])*depth-q[13],det=q[0]*q[5]-q[4]*q[1];
+ if(!Number.isFinite(det)||Math.abs(det)<1e-8)return null;
+ const x=(q[5]*rx-q[4]*ry)/det,y=(q[0]*ry-q[1]*rx)/det,z=-depth;
  const p:Point=[transform[0]*x+transform[4]*y+transform[8]*z+transform[12],transform[1]*x+transform[5]*y+transform[9]*z+transform[13],transform[2]*x+transform[6]*y+transform[10]*z+transform[14]];
  return p.every(Number.isFinite)&&p.every(q=>Math.abs(q)<=20)?p:null;
 }

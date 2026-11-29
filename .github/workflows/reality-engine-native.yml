@@ -1,0 +1,136 @@
+name: Reality Engine - iOS compile and web regression
+on:
+  push:
+    branches: [reality-engine-source]
+    paths:
+      - 'native/ios/**'
+      - 'rf-android/**'
+      - 'frontend/src/**'
+      - 'photoreal/test-native-scan.mts'
+      - 'photoreal/test-avatar.mts'
+      - 'photoreal/test-scan-continuity.mts'
+      - 'photoreal/test-depth-surface.mts'
+      - 'photoreal/test-live-depth.mts'
+      - 'photoreal/test-dense-acquisition.mts'
+      - 'photoreal/fetch_pbr.py'
+      - 'photoreal/fetch_avatar.py'
+      - '.github/workflows/reality-engine-native.yml'
+  pull_request:
+    branches: [reality-engine-validation]
+  workflow_dispatch:
+concurrency:
+  group: reality-engine-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Code Mode Pro audit of scanner sources (pinned, offline analysis)
+        run: |
+          git init -q "$RUNNER_TEMP/code-mode-pro"
+          git -C "$RUNNER_TEMP/code-mode-pro" fetch --no-tags --depth=1 https://github.com/Nikoju1977/AutoCoder-Studio-Niko.git 0b539eacd016822fd81809728fed409c5227a500
+          git -C "$RUNNER_TEMP/code-mode-pro" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/code-mode-pro" rev-parse HEAD)" = 0b539eacd016822fd81809728fed409c5227a500
+          node --input-type=module <<'JS'
+          import {execFileSync} from "node:child_process";
+          import {writeFileSync} from "node:fs";
+          import {pathToFileURL} from "node:url";
+          const {readSnapshot}=await import(pathToFileURL(process.env.RUNNER_TEMP+"/code-mode-pro/code-mode-x-factory.mjs"));
+          const files=["frontend/src/components/hud/DepthScan.tsx","frontend/src/components/hud/NativeScanPanel.tsx","frontend/src/viewer/localScanBundle.ts","frontend/src/viewer/scanPhoto.ts","frontend/src/viewer/humanSegmenter.ts","frontend/src/viewer/cameraReadback.ts","frontend/src/viewer/Engine.ts","frontend/src/viewer/Walker.ts","frontend/src/viewer/RiggedAvatar.ts","frontend/src/viewer/avatarProfile.ts","frontend/src/viewer/SceneArchiveRender.ts","frontend/src/viewer/depthSurface.ts","frontend/src/viewer/meshTopology.ts","frontend/src/components/hud/AvatarEditor.tsx","frontend/src/viewer/wifiRtt.ts","frontend/src/viewer/radioVolume.ts","frontend/src/viewer/realityGeoref.ts","frontend/src/viewer/sectorLod.ts","frontend/src/viewer/sceneArchive.ts","frontend/src/viewer/satelliteMap.ts","frontend/src/components/SatelliteMap.tsx","frontend/src/components/hud/ConnectPanel.tsx","frontend/src/components/hud/HelpDialog.tsx","frontend/src/pages/Explorer.tsx","frontend/src/viewer/streetPhotos.ts","frontend/src/components/StreetPhotos.tsx","frontend/src/viewer/ignOrtho.ts","frontend/src/viewer/TileManager.ts","frontend/src/viewer/acquisitionAuto.ts","frontend/src/viewer/realityBridge.ts","frontend/src/viewer/walkPhysics.ts","frontend/src/components/hud/TouchPad.tsx","frontend/src/viewer/weather.ts","frontend/src/viewer/networkPose.ts","frontend/src/viewer/RemoteAvatars.ts"];
+          const read=(root,args,encoding="utf8")=>execFileSync("git",["-C",root,...args,...(args[0]==="ls-tree"?["--",...files]:[])],{encoding,maxBuffer:8*1024*1024,timeout:15000});
+          const {report}=readSnapshot(process.cwd(),{maxFiles:40,maxBytes:1500000,read});
+          writeFileSync(process.env.RUNNER_TEMP+"/code-mode-pro-scan-audit.json",JSON.stringify(report,null,2));
+          console.log(JSON.stringify({commit:report.commit,coverage:report.inventory.map(x=>({path:x.path,status:x.status})),findings:report.findings,testsExecuted:report.testsExecuted}));
+          if(files.some(p=>!report.inventory.some(x=>x.path===p&&x.status==="scanned"))||report.findings.some(x=>x.severity==="error"))process.exitCode=1;
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: code-mode-pro-scan-audit
+          path: ${{ runner.temp }}/code-mode-pro-scan-audit.json
+          if-no-files-found: warn
+          retention-days: 7
+      - run: node --experimental-strip-types --test photoreal/test-native-scan.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-depth-surface.mts photoreal/test-live-depth.mts photoreal/test-dense-acquisition.mts
+      - name: Fetch verified CC0 photographic textures
+        run: python3 photoreal/fetch_pbr.py
+      - name: Fetch CC0 animated reference model
+        run: python3 photoreal/fetch_avatar.py
+      - run: npm ci
+        working-directory: frontend
+      - name: Validate downloaded reference avatar
+        run: |
+          node --experimental-strip-types --input-type=module -e 'import {readFileSync} from "node:fs"; import {inspectAvatarGLB} from "./frontend/src/viewer/avatarGLB.ts"; const b=readFileSync("frontend/public/avatars/casual-walker.glb"); console.log(inspectAvatarGLB(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),true));'
+      - name: Audit production and development dependencies
+        working-directory: frontend
+        run: |
+          npm audit --omit=dev --json > "$RUNNER_TEMP/npm-audit-production.json" || true
+          npm audit --json > "$RUNNER_TEMP/npm-audit-full.json" || true
+          node -e 'const fs=require("fs"); for(const name of ["production","full"]){const d=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/npm-audit-"+name+".json","utf8"));console.log(name,JSON.stringify(d.metadata??d.error));for(const [pkg,v] of Object.entries(d.vulnerabilities??{}))console.log(pkg,JSON.stringify({severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via}));}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit
+          path: ${{ runner.temp }}/npm-audit-*.json
+          if-no-files-found: error
+          retention-days: 7
+      - run: npm run build
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reality-engine-web
+          path: frontend/dist/
+          if-no-files-found: error
+          retention-days: 7
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: brew install xcodegen
+      - run: xcodegen generate
+        working-directory: native/ios
+      - run: xcodebuild -project NikoReality.xcodeproj -scheme NikoReality -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+        working-directory: native/ios
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reality-engine-ios-simulator-unsigned
+          path: native/ios/build/Build/Products/Debug-iphonesimulator/NikoReality.app/
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - run: gradle :app:assembleDebug --no-daemon
+        working-directory: rf-android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: niko-rf-collector-debug
+          path: rf-android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

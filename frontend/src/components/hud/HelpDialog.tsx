@@ -44,9 +44,9 @@ export default function HelpDialog({ open, onOpenChange, panneaux, onToggle, pla
   { open: boolean; onOpenChange: (o: boolean) => void; panneaux: Panneaux; onToggle: (k: keyof Panneaux) => void; plan: boolean; onPlan: () => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="border-cyan-500/20 bg-slate-950/95 backdrop-blur-2xl sm:max-w-lg" data-testid="controls-help-dialog">
+      <DialogContent className="border-cyan-500/20 bg-slate-950/95 backdrop-blur-2xl sm:max-w-lg max-h-[85dvh] overflow-y-auto" data-testid="controls-help-dialog">
         <DialogHeader>
-          <DialogTitle className="font-heading text-xl tracking-[-0.03em]">Menu</DialogTitle>
+          <DialogTitle className="font-heading text-xl tracking-[-0.03em]">Mode d’emploi · NIKO Earth Street</DialogTitle>
           <DialogDescription>Claviers AZERTY et QWERTY reconnus automatiquement.</DialogDescription>
         </DialogHeader>
         <button
@@ -68,7 +68,7 @@ export default function HelpDialog({ open, onOpenChange, panneaux, onToggle, pla
             </button>
           ))}
         </div>
-        <KeyRows />
+        <div className="space-y-2 text-sm text-slate-200"><h3 className="font-semibold">Démarrage rapide</h3><p><strong>Explorer :</strong> choisissez un lieu, puis À pied, Voiture ou Survol. Glissez pour orienter la caméra.</p><p><strong>Satellite :</strong> IGN France ou NASA Monde, zoom +/−, glisser, recentrer et Retour 3D.</p><p><strong>Scanner :</strong> autorisez la profondeur et le RGB si disponible, déplacez-vous lentement, verrouillez la géométrie, complétez les zones rouges puis terminez.</p><p><strong>Human Twin :</strong> scannez un sujet consentant et immobile, exportez RGB-D, calibrez son squelette dans NIKO 3D Vibes et importez le GLB animé.</p><p><strong>Multijoueur :</strong> créez ou rejoignez un salon privé ; Carte du monde affiche les joueurs visibles du salon.</p><p><strong>Diagnostic :</strong> Scanner → Afficher / exporter le diagnostic → Copier le diagnostic.</p></div><details><summary className="cursor-pointer">Commandes clavier détaillées</summary><KeyRows /></details>
         <p className="text-xs leading-relaxed text-slate-500">
           Données : <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer" className="underline decoration-slate-600 underline-offset-2 hover:text-slate-300">OpenFreeMap</a>
           {" · "}<a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer" className="underline decoration-slate-600 underline-offset-2 hover:text-slate-300">© OpenMapTiles</a>

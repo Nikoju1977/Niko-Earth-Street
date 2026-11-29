@@ -132,7 +132,7 @@ export function createMaterials(aniso: number): Materials {
     g.fillRect(88, 0, 6, 256);
   });
 
-  const textures = [facade, plaster, grass, asphalt(true), asphalt(false), gravel, paving, rail].map((c) => tex(c, aniso));
+  const textures: THREE.Texture[] = [facade, plaster, grass, asphalt(true), asphalt(false), gravel, paving, rail].map((c) => tex(c, aniso));
   const [tFacade, tPlaster, tGrass, tMajor, tMinor, tGravel, tPaving, tRail] = textures;
   tGrass.colorSpace = THREE.SRGBColorSpace;
   // Shared height texture: shallow frame relief and recessed glass, no added geometry.
@@ -153,6 +153,7 @@ export function createMaterials(aniso: number): Materials {
   const road = (map: THREE.Texture) =>
     new THREE.MeshStandardMaterial({ map, bumpMap:map===tMajor||map===tMinor?roadHeight:null,bumpScale:.012,roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
+  let disposed=false;
   const m: Materials = {
     walls: new THREE.MeshStandardMaterial({ map: tFacade, bumpMap: facadeHeight, bumpScale: 0.035, roughnessMap:facadeRoughness,vertexColors: true, roughness: 0.84, metalness: 0,envMapIntensity:.35 }),
     stone: new THREE.MeshStandardMaterial({ map: tPlaster, vertexColors: true, roughness: 0.9 }),
@@ -162,12 +163,42 @@ export function createMaterials(aniso: number): Materials {
     trunk: new THREE.MeshStandardMaterial({ color: "#5a4334", roughness: 1 }),
     leaves: new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.94, flatShading: false,envMapIntensity:.22 }),
     dispose: () => {
+      disposed=true;
       textures.forEach((t) => t.dispose());
       Object.values(m.roads).forEach((r) => r.dispose());
       [m.walls, m.stone, m.roofs, m.ground, m.trunk, m.leaves].forEach((x) => x.dispose());
     },
   };
   m.roads.paving.polygonOffsetFactor = -1;
+  // Photographic PBR maps are bundled locally at build time (CC0 Poly Haven).
+  // Keep the existing procedural maps if the pack is absent; never replace geometry.
+  const base=import.meta.env.BASE_URL+"pbr/";
+  const loader=new THREE.TextureLoader();
+  const maps=(name:string)=>Promise.allSettled(["color","normal","roughness"].map(async kind=>{
+    const t=await loader.loadAsync(base+name+"-"+kind+".jpg");
+    t.colorSpace=kind==="color"?THREE.SRGBColorSpace:THREE.NoColorSpace;
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
+    t.anisotropy=Math.min(aniso,window.matchMedia("(pointer:coarse)").matches?4:8);
+    return t;
+  })).then(results=>{
+    const loaded=results.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
+    if(disposed||loaded.length!==3){loaded.forEach(t=>t.dispose());return null;}
+    textures.push(...loaded);return loaded;
+  });
+  void maps("asphalt").then(pack=>{
+    if(!pack||disposed)return;const [color,normal,rough]=pack;
+    // Keep major-road lane marking atlas. The minor-road material gets a real albedo.
+    m.roads.minor.map=color;
+    for(const road of [m.roads.major,m.roads.minor]){
+      road.bumpMap=null;road.normalMap=normal;road.normalScale.set(.65,.65);
+      road.roughnessMap=rough;road.roughness=1;road.needsUpdate=true;
+    }
+  });
+  void maps("plaster").then(pack=>{
+    if(!pack||disposed)return;const [color,normal,rough]=pack;
+    m.stone.map=color;m.stone.normalMap=normal;m.stone.normalScale.set(.45,.45);
+    m.stone.roughnessMap=rough;m.stone.roughness=1;m.stone.needsUpdate=true;
+  });
   return m;
 }
 

@@ -16,3 +16,16 @@ export function renderBudget(w:number,h:number,dpr:number,mode:GraphicsMode,leve
   const ratio=Math.max(.35,base*(factors[Math.min(4,Math.max(0,Math.round(level)))]??1));
   return {ratio,shadow:level<(mode==="smooth"?1:mode==="detail"?3:2)};
 }
+
+/** Photo and shadow budgets stay bounded independently of screen resolution. */
+export function visualBudget(mode:GraphicsMode,level:number,mobile:boolean){
+ const q=Math.max(0,Math.min(4,Number.isFinite(level)?Math.round(level):0));
+ const reduced=mode==="smooth"||q>=2;
+ return {
+  centre:reduced?1024:2048,
+  neighbour:reduced?512:1024,
+  tiles:mobile?(q>=3?3:5):(q>=3?5:9),
+  shadowExtent:mobile?24:32,
+  anisotropy:mobile?(q>=2?2:4):(q>=2?4:8)
+ };
+}

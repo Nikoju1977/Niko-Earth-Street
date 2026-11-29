@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { RiggedAvatar } from "./RiggedAvatar";
+import { defaultAvatar, normalizeAvatar, smoothGait, type AvatarProfile } from "./avatarProfile";
 // Original procedural adult avatar, metres. Forward is -Z.
 export class Walker {
  readonly group=new THREE.Group();
@@ -9,9 +11,17 @@ export class Walker {
  private knees:THREE.Group[]=[];
  private arms:THREE.Group[]=[];
  private elbows:THREE.Group[]=[];
- private phase=0;
- private gait=0;
+ private motion={speed:0,phase:0,gait:0,run:0};
+ private idle=0;
+ private palette!: {skin:THREE.MeshStandardMaterial;jacket:THREE.MeshPhysicalMaterial;trousers:THREE.MeshStandardMaterial;boots:THREE.MeshStandardMaterial;hair:THREE.MeshStandardMaterial};
+ private shortHair=new THREE.Group();
+ private longHair=new THREE.Group();
  private heading=0;
+ private rig:RiggedAvatar|null=null;
+ private profile=defaultAvatar;
+ private revision=0;
+ private disposed=false;
+ private detailMaps:THREE.DataTexture[]=[];
  constructor(){
   const leather=new THREE.MeshPhysicalMaterial({color:0x151518,roughness:.43,metalness:.06,clearcoat:.32,clearcoatRoughness:.44});
   const seams=new THREE.MeshStandardMaterial({color:0x29292c,roughness:.65});
@@ -19,6 +29,11 @@ export class Walker {
   const boots=new THREE.MeshStandardMaterial({color:0x0b0b0d,roughness:.52});
   const sole=new THREE.MeshStandardMaterial({color:0x252528,roughness:.97});
   const skin=new THREE.MeshStandardMaterial({color:0xc79576,roughness:.75});
+  const hair=new THREE.MeshStandardMaterial({color:0x30231f,roughness:.92});
+  // Small deterministic material microstructure, not photographic evidence.
+  const detail=(woven:boolean)=>{const n=64,data=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=(y*n+x)*4,noise=((x*73+y*151+x*y*19)%37)/37,pattern=woven?((x%4===0||y%4===0)?22:0):0,v=Math.round(110+noise*32+pattern);data[i]=data[i+1]=data[i+2]=v;data[i+3]=255;}const t=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(4,4);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;this.detailMaps.push(t);return t;};
+  leather.bumpMap=detail(false);leather.bumpScale=.0018;fabric.bumpMap=detail(true);fabric.bumpScale=.0012;boots.bumpMap=leather.bumpMap;boots.bumpScale=.001;
+  this.palette={skin,jacket:leather,trousers:fabric,boots,hair};
   const steel=new THREE.MeshStandardMaterial({color:0x85878a,metalness:.73,roughness:.35});
   const eyes=new THREE.MeshStandardMaterial({color:0x322c28,roughness:.58});
   const sclera=new THREE.MeshStandardMaterial({color:0xe4ded3,roughness:.36});
@@ -67,6 +82,11 @@ export class Walker {
   this.chest.add(this.head);this.head.position.set(0,.485,0);
   oval(this.head,skin,0,.12,0,.087,.119,.093);
   oval(this.head,skin,0,.054,-.031,.071,.061,.071);
+  this.head.add(this.shortHair,this.longHair);
+  oval(this.shortHair,hair,0,.174,.018,.091,.072,.094);
+  oval(this.longHair,hair,0,.169,.025,.094,.077,.098);
+  oval(this.longHair,hair,0,.07,.07,.092,.13,.06);
+  for(const side of [-1,1])oval(this.longHair,hair,side*.075,.055,.025,.033,.125,.061);
   for(const side of [-1,1]){
    oval(this.head,skin,side*.087,.099,-.003,.014,.028,.018);
    oval(this.head,sclera,side*.032,.121,-.085,.015,.006,.007);
@@ -92,34 +112,43 @@ export class Walker {
    capsule(elbow,seams,.049,.064,0,-.22,0);
    oval(elbow,skin,0,-.274,-.006,.039,.061,.025);
   }
+  this.setProfile(defaultAvatar);
   this.group.visible=false;
  }
+ get measuredHeight(){return this.rig?.measuredHeight??null;}
+ setProfile(value:AvatarProfile){const p=normalizeAvatar(value);this.profile=p;for(const k of ['skin','jacket','trousers','boots','hair'] as const)this.palette[k].color.set(p[k]);const s=p.height/1.75;if(this.measuredHeight!==null)this.group.scale.set(1,1,1);else this.group.scale.set(s*p.build,s,s*p.build);this.shortHair.visible=p.hairstyle==='short';this.longHair.visible=p.hairstyle==='long';this.rig?.setSize(this.measuredHeight??1.75,1);}
+ async importRig(bytes:ArrayBuffer,mobile:boolean,renderer:THREE.WebGLRenderer){const id=++this.revision;const next=await RiggedAvatar.load(bytes,mobile,renderer);if(this.disposed||id!==this.revision){next.dispose();return false;}this.rig?.dispose();this.rig=next;this.group.add(next.group);this.pelvis.visible=false;this.setProfile(this.profile);return true;}
+ clearRig(){this.revision++;this.rig?.dispose();this.rig=null;this.pelvis.visible=true;}
  update(x:number,y:number,z:number,cameraYaw:number,vx:number,vz:number,dt:number){
+  dt=Number.isFinite(dt)?Math.max(0,Math.min(dt,.1)):0;
   const speed=Math.hypot(vx,vz),moving=speed>.06;
   const desired=moving?Math.atan2(-vx,-vz):cameraYaw;
   const delta=Math.atan2(Math.sin(desired-this.heading),Math.cos(desired-this.heading));
   this.heading+=delta*(1-Math.exp(-dt*12));
-  this.gait+=(Math.min(1,speed/1.35)-this.gait)*(1-Math.exp(-dt*9));
-  this.phase=(this.phase+dt*Math.min(15,Math.max(1.3,speed*5.2)))%(Math.PI*2);
-  const run=Math.min(1,Math.max(0,(speed-2)/2)),amp=this.gait*(.42+.32*run);
+  this.motion=smoothGait(this.motion,speed,dt);
+  const {phase,gait,run}=this.motion,amp=gait*(.42+.32*run);
+  this.idle=(this.idle+dt*1.7)%(Math.PI*2);
+  const pose=(old:number,target:number)=>old+(target-old)*(1-Math.exp(-dt*18));
   this.group.position.set(x,y,z);this.group.rotation.y=this.heading;
-  this.pelvis.position.y=.91-.023*this.gait*(1-Math.cos(this.phase*2));
-  this.pelvis.rotation.z=Math.sin(this.phase)*.026*this.gait;
-  this.chest.rotation.x=run*.12;this.chest.rotation.y=Math.sin(this.phase)*.085*this.gait;
+  if(this.rig){this.rig.update(this.motion.speed,dt);return;}
+  this.pelvis.position.y=pose(this.pelvis.position.y,.91-.023*gait*(1-Math.cos(phase*2))+.003*Math.sin(this.idle)*(1-gait));
+  this.pelvis.rotation.z=Math.sin(phase)*.026*gait;
+  this.chest.rotation.x=pose(this.chest.rotation.x,run*.12);this.chest.rotation.y=pose(this.chest.rotation.y,Math.sin(phase)*.085*gait);
   this.chest.rotation.z=-this.pelvis.rotation.z*.65;
   this.head.rotation.y=Math.max(-.35,Math.min(.35,Math.atan2(Math.sin(cameraYaw-this.heading),Math.cos(cameraYaw-this.heading))))*(1-run*.6);
   for(let i=0;i<2;i++){
-   const a=this.phase+i*Math.PI,w=Math.sin(a);
-   this.legs[i].rotation.x=w*amp;
-   this.knees[i].rotation.x=Math.max(0,-w)*(.63+.27*run)*this.gait;
-   this.arms[i].rotation.x=-w*amp*.78;
+   const a=phase+i*Math.PI,w=Math.sin(a);
+   this.legs[i].rotation.x=pose(this.legs[i].rotation.x,w*amp);
+   this.knees[i].rotation.x=pose(this.knees[i].rotation.x,Math.max(0,-w)*(.63+.27*run)*gait);
+   this.arms[i].rotation.x=pose(this.arms[i].rotation.x,-w*amp*.78+.015*Math.sin(this.idle+i)*(1-gait));
    this.arms[i].rotation.z=(i===0?1:-1)*.07;
-   this.elbows[i].rotation.x=-.13-run*.38-Math.max(0,w)*.22*this.gait;
+   this.elbows[i].rotation.x=pose(this.elbows[i].rotation.x,-.13-run*.38-Math.max(0,w)*.22*gait);
   }
  }
  dispose(){
+  this.disposed=true;this.clearRig();
   const gs=new Set<THREE.BufferGeometry>(),ms=new Set<THREE.Material>();
   this.group.traverse(o=>{if(o instanceof THREE.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])ms.add(m);}});
-  gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());
+  gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());this.detailMaps.forEach(t=>t.dispose());this.detailMaps=[];
  }
 }

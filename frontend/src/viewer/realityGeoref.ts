@@ -19,3 +19,19 @@ export function localWgs84(f:Fix,c:Calibration,x:number,y:number,z:number){
 }
 export function horizontalDistance(a:{lat:number;lon:number},b:{lat:number;lon:number}){const lat=(a.lat+b.lat)*R/2,s=Math.sin(lat),n=A/Math.sqrt(1-E2*s*s),m=A*(1-E2)/Math.pow(1-E2*s*s,1.5);const dl=((b.lon-a.lon+540)%360-180)*R;return Math.hypot((b.lat-a.lat)*R*m,dl*n*Math.cos(lat));}
 export function footprint(f:Fix,c:Calibration,w:number,d:number){return [[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(([x,z])=>localWgs84(f,c,x,0,z));}
+
+export type VerticalAnchor={groundEllipsoid?:number;verticalAccuracy?:number;mapGroundAltitude?:number;datumOffset?:number};
+/** The supplied offset is h(ellipsoid) minus H(map datum), not a guessed geoid correction. */
+export function verticalAnchor(f:Fix,c:Calibration,datumOffset?:number):VerticalAnchor{
+ if(f.altitude===null||!Number.isFinite(f.altitude)||!Number.isFinite(c.phoneHeight)||c.phoneHeight<0||c.phoneHeight>6)return {};
+ const groundEllipsoid=f.altitude-c.phoneHeight;if(Math.abs(groundEllipsoid)>12000)return {};
+ const verticalAccuracy=f.vertical!==null&&Number.isFinite(f.vertical)&&f.vertical>=0?f.vertical:undefined;
+ const out:VerticalAnchor={groundEllipsoid,verticalAccuracy};
+ if(datumOffset!==undefined){if(!Number.isFinite(datumOffset)||Math.abs(datumOffset)>200)throw Error("Correction de référentiel altimétrique invalide");if(verticalAccuracy===undefined||verticalAccuracy>5)throw Error("Altitude GPS trop incertaine pour un placement absolu (±5 m maximum)");out.datumOffset=datumOffset;out.mapGroundAltitude=groundEllipsoid-datumOffset;}
+ return out;
+}
+export function verticalPlacement(a:VerticalAnchor&{floorOffset?:number},terrain:number|null){
+ if(terrain===null||!Number.isFinite(terrain))return null;
+ if(a.mapGroundAltitude!==undefined&&Number.isFinite(a.mapGroundAltitude)&&a.verticalAccuracy!==undefined&&a.verticalAccuracy<=5)return a.mapGroundAltitude;
+ return terrain+(a.floorOffset??0);
+}

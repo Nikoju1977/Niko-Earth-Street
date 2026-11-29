@@ -2,6 +2,8 @@
 export type OrthoTile = {z:number; x:number; y:number; left:number; top:number};
 export const PILOT = {lat:47.559508, lon:-1.401836, label:'La Meilleraye-de-Bretagne'};
 export function inPilot(lat:number,lon:number) { return Math.abs(lat-PILOT.lat)<=0.085 && Math.abs(lon-PILOT.lon)<=0.125; }
+// Candidate area only; actual provider response determines availability.
+export function inOrthoRegion(lat:number,lon:number){return lat>=41&&lat<=52&&lon>=-6&&lon<=10;}
 export function orthoPlan(x:number,y:number,delta=2):OrthoTile[] {
   if (!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=16384||y>=16384||!Number.isInteger(delta)||delta<1||delta>2) throw new RangeError('Tuile invalide');
   const n=2**delta, out:OrthoTile[]=[];

@@ -22,6 +22,8 @@ export interface LiveWeather {
   isDay: boolean;
   elev: number;           // hauteur du soleil en degrés (-90..90)
   az: number;             // azimut du soleil en degrés (0 = Nord, 90 = Est, 180 = Sud)
+  source?: "model" | "stale" | "fallback";
+  validAt?: number;
   label: string;          // résumé court en français
 }
 
@@ -86,46 +88,33 @@ export function fallbackWeather(lat: number, lon: number): LiveWeather {
   return {
     lat, lon, temp: NaN, code: 0, clouds: 0.2, precip: "none", precipIntensity: 0,
     foggy: false, storm: false, windSpeed: 8, windDir: 240, isDay: elev > -1, elev, az,
-    label: wmoDesc(0, elev),
+    source: "fallback", label: "Météo indisponible · ciel astronomique simulé",
   };
 }
 
-export async function fetchLiveWeather(lat: number, lon: number): Promise<LiveWeather> {
-  const key = `${lat.toFixed(1)},${lon.toFixed(1)}`;
-  const hit = CACHE.get(key);
-  if (hit && Date.now() - hit.at < TTL_MS) {
-    const sol = solarPosition(lat, lon);
-    return { ...hit.data, lat, lon, elev: sol.elev, az: sol.az };
-  }
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`
-    + `&current=weather_code,cloud_cover,precipitation,rain,snowfall,wind_speed_10m,wind_direction_10m,is_day,temperature_2m&timezone=auto`;
-  try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const j = await res.json();
-    const cur = j.current ?? {};
-    const sol = solarPosition(lat, lon);
-    const code = Number(cur.weather_code ?? 0);
-    const clouds = Math.max(0, Math.min(1, Number(cur.cloud_cover ?? 0) / 100));
-    const rain = Number(cur.rain ?? 0);
-    const snow = Number(cur.snowfall ?? 0);
-    const windSpeed = Number(cur.wind_speed_10m ?? 0);
-    const windDir = Number(cur.wind_direction_10m ?? 0);
-    const temp = Number(cur.temperature_2m ?? NaN);
-    const { kind, intensity } = parsePrecip(code, rain, snow);
-    const foggy = code === 45 || code === 48;
-    const storm = code >= 95;
-    const desc = wmoDesc(code, sol.elev);
-    const tStr = Number.isFinite(temp) ? `${Math.round(temp)}°C · ` : "";
-    const wStr = windSpeed >= 20 ? ` · Vent ${Math.round(windSpeed)} km/h` : "";
-    const data: LiveWeather = {
-      lat, lon, temp, code, clouds, precip: kind, precipIntensity: intensity,
-      foggy, storm, windSpeed, windDir, isDay: sol.elev > -1, elev: sol.elev, az: sol.az,
-      label: `${tStr}${desc}${wStr}`,
-    };
-    CACHE.set(key, { at: Date.now(), data });
-    return data;
-  } catch {
-    return fallbackWeather(lat, lon);
-  }
+export const weatherZoneKey=(lat:number,lon:number)=>`${lat.toFixed(1)},${lon.toFixed(1)}`;
+export function refreshSolar(w:LiveWeather,lat:number,lon:number,date=new Date()):LiveWeather{const sol=solarPosition(lat,lon,date);return {...w,lat,lon,...sol,isDay:sol.elev>-1};}
+export function parseCurrentWeather(cur:unknown,lat:number,lon:number,now=Date.now()):LiveWeather|null{
+ if(!cur||typeof cur!=="object")return null;const p=cur as Record<string,unknown>;
+ const required=["time","weather_code","cloud_cover","rain","snowfall","wind_speed_10m","wind_direction_10m","temperature_2m","showers"];
+ if(!required.every(k=>typeof p[k]==="number"&&Number.isFinite(p[k])))return null;
+ const n=(k:string)=>p[k] as number, validAt=n("time")*1000,code=n("weather_code");
+ if(validAt<now-60*60*1000||validAt>now+15*60*1000||!Number.isInteger(code)||code<0||code>99||n("cloud_cover")<0||n("cloud_cover")>100||n("rain")<0||n("showers")<0||n("snowfall")<0||n("wind_speed_10m")<0||n("wind_direction_10m")<0||n("wind_direction_10m")>360)return null;
+ const sol=solarPosition(lat,lon,new Date(now)),temp=n("temperature_2m"),windSpeed=n("wind_speed_10m"),{kind,intensity}=parsePrecip(code,n("rain")+n("showers"),n("snowfall"));
+ return {lat,lon,temp,code,clouds:n("cloud_cover")/100,precip:kind,precipIntensity:intensity,foggy:code===45||code===48,storm:code>=95,windSpeed,windDir:n("wind_direction_10m"),isDay:sol.elev>-1,...sol,source:"model",validAt,label:`${Math.round(temp)}°C · ${wmoDesc(code,sol.elev)} · modèle Open-Meteo · ${new Date(validAt).toISOString().slice(11,16)} UTC`};
+}
+export function weatherRefreshDue(now:number,last:number,changed:boolean){return changed||now-last>=TTL_MS;}
+export async function fetchLiveWeather(lat:number,lon:number,signal?:AbortSignal):Promise<LiveWeather>{
+ const key=weatherZoneKey(lat,lon),hit=CACHE.get(key);
+ if(hit&&Date.now()-hit.at<TTL_MS&&Date.now()-(hit.data.validAt??0)<=60*60*1000)return refreshSolar(hit.data,lat,lon);
+ const ctrl=new AbortController(),abort=()=>ctrl.abort();if(signal?.aborted)ctrl.abort();else signal?.addEventListener("abort",abort,{once:true});const timer=setTimeout(abort,10000);
+ try{
+ const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&current=weather_code,cloud_cover,precipitation,rain,showers,snowfall,wind_speed_10m,wind_direction_10m,is_day,temperature_2m&timezone=GMT&timeformat=unixtime`;
+ const res=await fetch(url,{signal:ctrl.signal});if(!res.ok)throw Error("HTTP "+res.status);
+ const j=await res.json(),data=parseCurrentWeather(j.current,lat,lon);if(!data)throw Error("Incomplete weather");
+ CACHE.delete(key);CACHE.set(key,{at:Date.now(),data});while(CACHE.size>64){const first=CACHE.keys().next().value;if(first===undefined)break;CACHE.delete(first);}return data;
+ }catch{
+ if(hit&&Date.now()-(hit.data.validAt??0)<=60*60*1000)return {...refreshSolar(hit.data,lat,lon),source:"stale",label:hit.data.label+" · dernière donnée, réseau indisponible"};
+ return fallbackWeather(lat,lon);
+ }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
 }

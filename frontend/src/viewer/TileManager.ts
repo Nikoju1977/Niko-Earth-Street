@@ -8,7 +8,8 @@ import type { Origin } from "./geo";
 import { tileKey, worldToGlobal } from "./geo";
 import { createGroundFacade, type Materials } from "./materials";
 import { sampleGrid } from "./terrain";
-import { inPilot, loadPhotoTile } from "./ignOrtho";
+import { inOrthoRegion, loadPhotoTile } from "./ignOrtho";
+import {visualBudget,type GraphicsMode} from "./motion";
 import { globalToLonLat } from "./geo";
 
 export type TileStatus = "none" | "queued" | "anticipated" | "loading" | "ready" | "error";
@@ -114,6 +115,8 @@ export class TileManager {
   private photoMaps = new Map<Entry,{material:THREE.MeshStandardMaterial; original:THREE.Texture|null; photo:THREE.Texture; color:THREE.Color; size:number; requested:number; source:string; roadMeshes:THREE.Object3D[]; roof:THREE.Mesh|undefined; roofOriginal:THREE.Material|undefined; roofPhoto:THREE.MeshStandardMaterial|undefined}>();
   private photoRetry = new Map<Entry,number>();
   private photoMobile=window.matchMedia("(pointer:coarse)").matches;
+  private photoBudget=visualBudget("auto",0,this.photoMobile);
+  setVisualBudget(mode:GraphicsMode,level:number){this.photoBudget=visualBudget(mode,level,this.photoMobile);}
   setPhotoTerrain(enabled:boolean) {
     this.photoEnabled=enabled;
     if(!enabled) {this.photoJob?.ctrl.abort();for(const e of [...this.photoMaps.keys()])this.restorePhoto(e);this.photoRetry.clear();}
@@ -122,7 +125,7 @@ export class TileManager {
     const {tx,ty}=this.tileAt(x,z), e=this.tiles.get(tileKey(tx,ty));
     if(!this.photoEnabled) return "Synthétique";
     const ll=globalToLonLat(tx+.5,ty+.5);
-    if(!inPilot(ll.lat,ll.lon))return "Hors zone pilote";
+    if(!inOrthoRegion(ll.lat,ll.lon))return "Hors zone orthophoto IGN";
     const p=e&&this.photoMaps.get(e);
     if(p)return "IGN "+p.source+" "+p.size+"² · "+this.photoMaps.size+" dalles";
     if(e&&(this.photoRetry.get(e)??0)>performance.now())return "Synthétique (IGN indisponible)";
@@ -139,33 +142,27 @@ export class TileManager {
     if(!this.photoEnabled)return;
     const ring=(e:Entry)=>Math.max(Math.abs(e.x-tx),Math.abs(e.y-ty));
     const ll=globalToLonLat(tx+.5,ty+.5);
-    if(!inPilot(ll.lat,ll.lon)){this.photoJob?.ctrl.abort();for(const old of [...this.photoMaps.keys()])this.restorePhoto(old);return;}
-    const limit=this.photoMobile?5:9;
+    if(!inOrthoRegion(ll.lat,ll.lon)){this.photoJob?.ctrl.abort();for(const old of [...this.photoMaps.keys()])this.restorePhoto(old);return;}
+    const limit=this.photoBudget.tiles;
+    const requested=(e:Entry)=>ring(e)===0?this.photoBudget.centre:this.photoBudget.neighbour;
     for(const [e,p] of [...this.photoMaps.entries()]){
       if(ring(e)>1){this.restorePhoto(e);continue;}
-      // Retain a single full-size texture. Reuse its contents rather than re-download.
-      if(ring(e)>0&&p.requested>1024){
-        p.requested=1024;
-        if(p.size>1024){
-          const canvas=document.createElement("canvas");canvas.width=canvas.height=1024;
-          const g=canvas.getContext("2d");
-          if(!g){this.restorePhoto(e);continue;}
-          g.drawImage(p.photo.image as HTMLCanvasElement,0,0,1024,1024);
-          p.photo.dispose();p.photo.image=canvas;p.photo.needsUpdate=true;p.size=1024;
-          for(const road of p.roadMeshes)road.visible=true;
-        }
-      }
+      // Keep high-resolution neighbours until actual memory pressure requires eviction.
+      // Avoid repeatedly downloading a tile when crossing a boundary.
+      p.photo.anisotropy=Math.min(this.aniso,this.photoBudget.anisotropy);
     }
+    const excess=[...this.photoMaps.keys()].sort((a,b)=>ring(b)-ring(a)||b.priority-a.priority);
+    while(this.photoMaps.size>limit&&excess.length){const worst=excess.shift();if(worst)this.restorePhoto(worst);}
     if(this.photoJob){if(ring(this.photoJob.entry)>1||this.photoJob.entry.group!==this.photoJob.group)this.photoJob.ctrl.abort();return;}
     // One network job at a time; centre first, then immediate neighbours.
     const candidates=[...this.tiles.values()].filter(e=>{
       if(!e.group||e.status!=="ready"||ring(e)>1||(this.photoRetry.get(e)??0)>performance.now())return false;
-      const p=globalToLonLat(e.x+.5,e.y+.5);if(!inPilot(p.lat,p.lon))return false;
-      const size=ring(e)===0?2048:1024;
+      const p=globalToLonLat(e.x+.5,e.y+.5);if(!inOrthoRegion(p.lat,p.lon))return false;
+      const size=requested(e);
       const old=this.photoMaps.get(e);return !old||old.requested<size;
     }).sort((a,b)=>ring(a)-ring(b)||a.priority-b.priority);
     const e=candidates[0];if(!e||!e.group)return;
-    const size=ring(e)===0?2048:1024;
+    const size=requested(e);
     if(!this.photoMaps.has(e)&&this.photoMaps.size>=limit){
       const worst=[...this.photoMaps.keys()].sort((a,b)=>ring(b)-ring(a)||b.priority-a.priority)[0];
       if(!worst||ring(worst)<ring(e)||ring(worst)===ring(e)&&worst.priority<=e.priority)return;
@@ -177,7 +174,7 @@ export class TileManager {
     void loadPhotoTile(e.x,e.y,size,job.ctrl.signal).then(result=>{
       if(job.ctrl.signal.aborted||!this.photoEnabled||e.group!==job.group)return;
       this.restorePhoto(e);
-      const photo=new THREE.CanvasTexture(result.canvas);photo.flipY=false;photo.colorSpace=THREE.SRGBColorSpace;photo.anisotropy=Math.min(this.aniso,this.photoMobile?4:8);
+      const photo=new THREE.CanvasTexture(result.canvas);photo.flipY=false;photo.colorSpace=THREE.SRGBColorSpace;photo.anisotropy=Math.min(this.aniso,this.photoBudget.anisotropy);
       const material=mesh.material;
       const roadMeshes=job.group.children.filter(o=>o.userData.surfaceRoad===true);
       // Retain narrow 3D roads on the lower-resolution fallback, and always retain bridges.

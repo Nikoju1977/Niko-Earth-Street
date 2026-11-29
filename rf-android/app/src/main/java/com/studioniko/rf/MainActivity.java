@@ -22,6 +22,7 @@ public class MainActivity extends Activity {
  private EditText field(LinearLayout layout,String label,String initial){TextView t=new TextView(this);t.setText(label);layout.addView(t);EditText v=new EditText(this);v.setSingleLine(true);v.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED);v.setText(initial);layout.addView(v);return v;}
  @Override public void onCreate(Bundle b){super.onCreate(b);ScrollView sc=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(24,40,24,28);sc.addView(l);setContentView(sc);
  TextView title=new TextView(this);title.setText("NIKO RF Collector");title.setTextSize(25);l.addView(title);
+ Button rtt=new Button(this);rtt.setText("Recalage Wi-Fi RTT + IMU");l.addView(rtt);rtt.setOnClickListener(v->startActivity(new Intent(this,RttActivity.class)));
  TextView info=new TextView(this);info.setText("Mesure ponctuelle du Wi-Fi actuellement connecté. Utiliser uniquement un réseau autorisé, rester sur le même réseau et saisir les coordonnées locales mesurées. Aucun scan des réseaux, identifiant, Internet ou suivi de personnes.");l.addView(info);
  consent=new CheckBox(this);consent.setText("Je dispose de l’autorisation du réseau et du lieu");l.addView(consent);
  x=field(l,"X (m)","0");y=field(l,"Y (m)","1.2");z=field(l,"Z (m)","0");
