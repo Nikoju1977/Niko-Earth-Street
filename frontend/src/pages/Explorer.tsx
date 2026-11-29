@@ -187,7 +187,7 @@ export default function Explorer() {
   };
 
   return (
-    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-garage={!!garageEngine} data-mode={hud?.indoors?"interior":mode} data-car-flight={!!hud?.carFlight&&hud.carFlight!=="jump"} data-immersive={immersive} data-testid="france-3d-explorer-container">
+    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-garage={!!garageEngine} data-mode={hud?.indoors?"interior":mode} data-car-flight={!!hud?.carFlight&&hud.carFlight!=="jump"} data-stadium={!!hud?.raveStadium} data-immersive={immersive} data-testid="france-3d-explorer-container">
       <div ref={mount} className="absolute inset-0" />
       {plan && hud && !hud.indoors && !immersive && (
         <div data-testid="world-minimap"
@@ -251,7 +251,7 @@ export default function Explorer() {
             <details className="niko-destination"><summary>{t("Changer de lieu")}</summary><SearchBar onGo={r=>{onSearch(r);closePanels();}}/></details>
           </div>
           <div className="flex flex-col items-end gap-2">
-          <details className="world-options"><summary>{t("Réglages du monde")}</summary><LanguageSelect/><AvatarEditor engine={engine} onPreview={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");setWalkThird(true);engine.current?.setWalkView(true);}}/>
+          <details className="world-options"><summary>{t("Réglages du monde")}</summary><LanguageSelect/><AvatarEditor engine={engine} onPreview={()=>{closePanels();engine.current?.exitStadium();engine.current?.leaveInterior();onMode("walk");setWalkThird(true);engine.current?.setWalkView(true);}}/>
           <div className="niko-settings-section"><h3>Ambiance et aide</h3><ControlsBar mode={mode} onMode={onMode} time={time} onTime={onTime} weatherLabel={hud?.weatherLabel} onHelp={() => setHelp(true)} /></div>
           <h3 className="niko-settings-heading">Conduite et fluidité</h3><button type="button" data-testid="garage-settings" onClick={openGarage}>Garage 3D</button>
           <div className="world-settings"><label><input type="checkbox" checked={traffic} onChange={ev=>{setTraffic(ev.target.checked);engine.current?.setTraffic(ev.target.checked);}}/> Circulation et piétons simulés</label><label>Qualité <select value={graphics} onChange={ev=>{const v=ev.target.value as GraphicsMode;setGraphics(v);engine.current?.setGraphicsMode(v);}}><option value="auto">Automatique</option><option value="smooth">Fluidité</option><option value="detail">Détails</option></select></label>
@@ -326,15 +326,15 @@ export default function Explorer() {
 
       {!splash && <>
         <nav className="niko-dock" aria-label={t("Commandes rapides")} data-testid="niko-dock">
-          <button type="button" aria-label={t("À pied")} aria-pressed={mode==="walk"&&!hud?.indoors} onClick={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");}}><Footprints/><span>{t("À pied")}</span></button>
+          <button type="button" aria-label={t("À pied")} aria-pressed={mode==="walk"&&!hud?.indoors} onClick={()=>{closePanels();engine.current?.exitStadium();engine.current?.leaveInterior();onMode("walk");}}><Footprints/><span>{t("À pied")}</span></button>
           <button type="button" aria-label={t("Voiture")} aria-pressed={mode==="car"} onClick={()=>{closePanels();onMode("car");}}><Car/><span>{t("Voiture")}</span></button>
           <button type="button" aria-label={t("Survol")} aria-pressed={mode==="fly"} disabled={!!hud?.carFlight} onClick={()=>{closePanels();onMode("fly");}}><Plane/><span>{t("Survol")}</span></button>
-          <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?t("Sortir"):t("Intérieur")}</span></button>
+          <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.exitStadium();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?t("Sortir"):t("Intérieur")}</span></button>
           <button type="button" aria-label="Mode satellite" aria-pressed={!!satellite} onClick={()=>{closePanels();setStreetPhotos(false);if(document.pointerLockElement)document.exitPointerLock();setSatellite(v=>v?null:"local");}}><Satellite/><span>Satellite</span></button>
           <button type="button" aria-label="Photos de rue Panoramax" aria-pressed={streetPhotos} onClick={()=>{closePanels();setSatellite(null);if(document.pointerLockElement)document.exitPointerLock();setStreetPhotos(v=>!v);}}><Camera/><span>Rue réelle</span></button>
           <button type="button" aria-label="Métrologie NIKO" disabled={!hud||hud.indoors} onClick={()=>{if(!hud||hud.indoors)return;const url=metrologyUrl(hud.lat,hud.lon);if(url)window.open(url,"_blank","noopener,noreferrer");}}><Crosshair/><span>Métrologie</span></button>
           <button type="button" aria-label="Mode d’emploi" onClick={()=>{closePanels();setSatellite(null);setStreetPhotos(false);setHelp(true);}}><BookOpen/><span>Aide</span></button>
-          <button type="button" aria-label={t("Scanner le décor réel")} aria-expanded={quickPanel==="capture"} onClick={()=>{if(hud?.carFlight){toast.error("Atterrissez avant de scanner.");return;}if(mode!=="walk")onMode("walk");togglePanel("capture");}}><Camera/><span>{t("Scanner")}</span></button>
+          <button type="button" aria-label={t("Scanner le décor réel")} aria-expanded={quickPanel==="capture"} onClick={()=>{if(hud?.carFlight){toast.error("Atterrissez avant de scanner.");return;}if(hud?.raveStadium)engine.current?.exitStadium();if(mode!=="walk")onMode("walk");togglePanel("capture");}}><Camera/><span>{t("Scanner")}</span></button>
           <button type="button" aria-label={t("Propriété privée")} aria-expanded={quickPanel==="home"} onClick={()=>togglePanel("home")}><House/><span>{t("Privé")}</span></button>
           <i aria-hidden="true"/>
           <button type="button" aria-label={t("Amis")} aria-expanded={quickPanel==="social"} onClick={()=>togglePanel("social")}><Users/><span>{t("Amis")}{socialToken?` (${roomPlayers.length+1})`:""}</span></button>
@@ -365,7 +365,7 @@ export default function Explorer() {
       {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers} onSession={setSocialToken} onEnterStadium={closePanels} onWorldMap={()=>{closePanels();setSatellite("world");}}/>}
       {!splash && <HomePanel engine={engine} session={socialToken}/>}
       {!splash && <RealityDirect engine={engine} onPreview={closePanels}/>}
-      {!splash && hud?.raveStadium && <button type="button" className="niko-stadium-exit" data-testid="stadium-exit" onClick={()=>engine.current?.exitStadium()}>Quitter le stade</button>}
+      {!splash && hud?.raveStadium && !quickPanel && <div className="niko-stadium-actions"><button type="button" data-testid="stadium-live" onClick={()=>togglePanel("social")}>Live Rave</button><button type="button" data-testid="stadium-exit" onClick={()=>engine.current?.exitStadium()}>Quitter le stade</button></div>}
       {!splash && mode==="walk" && !hud?.raveStadium && !hud?.indoors && !quickPanel && !immersive && <button type="button" className="world-walk-camera" data-testid="walk-view-toggle" aria-pressed={walkThird} onClick={()=>{const v=!walkThird;setWalkThird(v);engine.current?.setWalkView(v);}}>{walkThird?t("Vue subjective"):t("Vue personnage")}</button>}
       {!splash && mode==="car" && !quickPanel && !immersive && <div className="world-car-options"><button type="button" data-testid="car-flight-toggle" onClick={()=>engine.current?.toggleCarFlight()}>{hud?.carFlight==="landing"?"Annuler descente":hud?.carFlight==="jump"?"Décoller":hud?.carFlight?"Atterrir":"Décoller"}</button>{!hud?.carFlight&&<button type="button" onClick={()=>engine.current?.jumpCar()}>Saut</button>}<button type="button" onClick={()=>{const v=!chase;setChase(v);engine.current?.setCarView(v);}}>{chase?"Vue capot":"Vue poursuite"}</button><button type="button" data-testid="garage-open" onClick={openGarage}>Garage</button>{(hud?.carHealth??100)<100&&<button type="button" data-testid="car-repair" disabled={!!hud?.carFlight||(hud?.speedKmh??0)>3.6} onClick={()=>{if(engine.current?.repairCar())toast.success("Voiture réparée");}}>Réparer</button>}</div>}
       {!splash && mode==="car" && hud && <div className="world-speedometer" data-testid="car-speedometer" aria-label="Vitesse voiture"><strong>{Math.round(hud.speedKmh)}</strong><span>KM/H · {hud.carFlight?"VOL":"V8 7.0"}</span><span data-testid="car-health" style={{color:(hud.carHealth??100)<40?"#ff8b79":"#b9ebd2"}}>ÉTAT {hud.carHealth??100}%{hud.carDisabled?" · MOTEUR HS":""}</span>{(hud.carShock??0)>0&&<span role="status">CHOC {Math.round(hud.carImpactSpeed??0)} km/h · {hud.carImpactKind==="traffic"?"circulation":"obstacle"}</span>}{hud.carFlight&&<span className="world-flight-readout">{Math.round(hud.carFlightHeight??0)} M · {hud.carFlight==="landing"?"DESCENTE":hud.carFlight==="takeoff"?"DÉCOLLAGE":hud.carFlight==="jump"?"SAUT":"HOVER"}</span>}<div className="world-rpm"><i style={{width:Math.min(100,(hud.engineRpm??850)/6500*100)+"%"}}/></div><span>{hud.gear===-1?"R":hud.gear??1} · {Math.round(hud.engineRpm??850)} TR/MIN{(hud.tractionSlip??0)>.2?" · TCS":""}</span></div>}
@@ -497,6 +497,7 @@ export default function Explorer() {
         plan={plan}
         onPlan={() => setPlan((v) => !v)}
       />
+      <div id="niko-media-tray" className="niko-media-tray" aria-label="Commandes multimédias"/>
       <Toaster richColors />
     </div>
   );

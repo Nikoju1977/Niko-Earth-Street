@@ -388,3 +388,40 @@
  .raus-world[data-car-flight=true] .world-speedometer,.raus-world[data-mode=fly] .world-speedometer{bottom:var(--touch-bottom)}
  .raus-world .world-position-telemetry{display:none}
 }
+
+/* Shared HUD zoning for every mode. */
+.niko-stadium-actions{position:absolute;z-index:29;right:12px;bottom:180px;display:flex;gap:6px;pointer-events:auto}
+.niko-stadium-actions button{min-height:44px;padding:8px 11px;background:#172b44f5;border:1px solid #88a5ce;border-radius:9px;color:white;font-size:12px;font-weight:650}
+.niko-stadium-actions [data-testid=stadium-live]{background:#4b2852;border-color:#bb83d1}
+.niko-media-tray{position:absolute;z-index:46;left:8px;right:8px;bottom:max(5px,env(safe-area-inset-bottom));display:flex;gap:6px;align-items:center;overflow-x:auto;pointer-events:auto;scrollbar-width:thin}
+.niko-media-tray:not(:has(aside)){display:none}
+.niko-media-tray>.niko-rave-now,.niko-media-tray>.niko-stadium-video,.niko-media-tray>.niko-call-overlay{position:static;inset:auto;transform:none;flex:0 0 auto;max-width:100%;margin:0;box-sizing:border-box;padding:4px 6px;font-size:11px;flex-wrap:nowrap;white-space:nowrap;gap:5px}
+.niko-media-tray aside strong,.niko-media-tray aside span{max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.niko-media-tray aside button{min-height:44px;white-space:nowrap}
+@media(pointer:coarse){
+ .raus-world:has(.niko-media-tray>aside){--touch-bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px)}
+ .raus-world .world-walk-camera,.raus-world .niko-stadium-actions{bottom:calc(var(--touch-bottom) + max(var(--touch-stick),2 * var(--touch-key) + var(--touch-gap)) + 12px);right:max(10px,env(safe-area-inset-right))}
+ .raus-world[data-stadium=true] [data-testid=world-minimap],.raus-world[data-stadium=true] [data-testid=gps-info-box]{visibility:hidden}
+ .raus-world[data-panel]:not([data-panel=""]) .world-touch-dock{visibility:hidden}
+ .raus-world .niko-dock button{min-height:44px}
+ .raus-world .niko-connect-panel,.raus-world .niko-radar-panel,.raus-world .world-radio-panel,.raus-world .reality-body{overscroll-behavior:contain;touch-action:pan-y}
+ .raus-world .niko-connect-panel button,.raus-world .reality-body button,.raus-world .world-settings button{min-height:44px}
+ .raus-world .niko-connect-panel input:not([type=checkbox]):not([type=range]),.raus-world .niko-connect-panel textarea,.raus-world .niko-connect-panel select{min-width:0;max-width:100%;font-size:16px}
+}
+@media(pointer:coarse) and (max-width:600px) and (min-height:481px){
+ .raus-world .niko-dock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:calc(100% - 16px);max-width:unset;overflow:visible;gap:2px;box-sizing:border-box}
+ .raus-world .niko-dock button{min-width:0;width:100%;min-height:44px;padding:2px 0;font-size:9px;white-space:normal;line-height:1.04}
+ .raus-world .niko-dock i{display:none}
+ .raus-world .niko-mode-strip{top:calc(158px + env(safe-area-inset-top))}
+ .raus-world [data-testid=world-header]{top:calc(193px + env(safe-area-inset-top))}
+ .raus-world .niko-connect,.raus-world .niko-radar,.raus-world .world-radio,.raus-world .niko-home,.raus-world .niko-reality-direct,.raus-world .world-options[open],.raus-world .niko-destination[open]{top:calc(158px + env(safe-area-inset-top));max-height:calc(100dvh - 170px);overflow:auto;overscroll-behavior:contain}
+ .raus-world .niko-close-panel{top:calc(163px + env(safe-area-inset-top))}
+ .raus-world .niko-connect-panel,.raus-world .niko-radar-panel,.raus-world .world-radio-panel,.raus-world .reality-body{max-height:calc(100dvh - 218px)}
+ .raus-world:has(.niko-media-tray>aside) .niko-connect-panel{max-height:calc(100dvh - 280px)}
+ .raus-world .niko-interior-notice,.raus-world .niko-world-scan-control{top:calc(195px + env(safe-area-inset-top))}
+}
+@media(pointer:coarse) and (max-height:480px){
+ .raus-world .niko-dock{scrollbar-width:thin;overflow-x:auto;max-width:calc(100% - 20px)}
+ .raus-world:has(.niko-media-tray>aside) .niko-connect-panel{max-height:calc(100dvh - 180px)}
+}
+.niko-stadium a,.niko-rave a{display:flex;align-items:center;min-height:44px;overflow-wrap:anywhere}.niko-stadium label,.niko-rave label{min-width:0;overflow-wrap:anywhere}.niko-stadium input,.niko-stadium select,.niko-rave input{max-width:100%;min-width:0}
