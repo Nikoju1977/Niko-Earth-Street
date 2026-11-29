@@ -47,7 +47,7 @@ jobs:
           import assert from "node:assert/strict";
           const browser=await chromium.launch({args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
           try{
-            for(const viewport of [{width:1280,height:800},{width:390,height:844},{width:844,height:390}]){
+            for(const viewport of [{width:1280,height:800},{width:390,height:844},{width:360,height:665},{width:320,height:568},{width:844,height:390}]){
               const context=await browser.newContext({locale:"fr-FR",reducedMotion:"no-preference",viewport,hasTouch:viewport.width!==1280});
               const page=await context.newPage();
               const errors=[],shaderErrors=[];
@@ -77,6 +77,17 @@ jobs:
               assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko.garage.v1")).rims),"bronze");
               assert.equal(await page.evaluate(()=>window.__france3d.scanDiagnostics().renderFailed),false);
               assert.deepEqual(errors,[]);
+              if(viewport.width!==1280){
+                await page.getByRole("button",{name:"Options",exact:true}).click().catch(()=>{});
+                await page.getByRole("button",{name:"Voiture",exact:true}).click({timeout:15000}).catch(async()=>{await page.evaluate(()=>window.__france3d.setMode("car"));});
+                await page.getByTestId("car-speedometer").waitFor();
+                await page.getByTestId("touch-brake").waitFor();
+                const layout=await page.evaluate(()=>{const ids=["analog-stick","touch-sprint","touch-brake","touch-flight","car-speedometer"];const rects=ids.map(id=>{const el=document.querySelector(`[data-testid="${id}"]`);const b=el.getBoundingClientRect();return {id,x:b.x,y:b.y,w:b.width,h:b.height};});const collisions=[];for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){const a=rects[i],b=rects[j];if(Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>1)collisions.push([a.id,b.id]);}return{rects,collisions,width:innerWidth,height:innerHeight};});
+                assert.deepEqual(layout.collisions,[],JSON.stringify(layout));
+                for(const r of layout.rects){assert(r.x>=0&&r.y>=0&&r.x+r.w<=layout.width+1&&r.y+r.h<=layout.height+1,JSON.stringify(layout));if(r.id.startsWith("touch-"))assert(r.w>=48&&r.h>=48);}
+                for(const id of ["touch-sprint","touch-brake"]){const button=page.getByTestId(id);await button.dispatchEvent("pointerdown",{pointerId:17,pointerType:"touch",bubbles:true});assert.equal(await button.getAttribute("aria-pressed"),"true");await button.dispatchEvent("pointercancel",{pointerId:17,pointerType:"touch",bubbles:true});assert.equal(await button.getAttribute("aria-pressed"),"false");}
+                console.log("Mobile drive HUD non-overlap and touch release verified",JSON.stringify(layout));
+              }
               if(viewport.width===1280){
                 const room="a".repeat(32),member="qa-dj",remote="qa-guest",mixUrl="https://audio.example.com/mix.wav",messages=[];
                 let id=0;

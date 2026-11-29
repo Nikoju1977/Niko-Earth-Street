@@ -352,3 +352,39 @@
 @media(max-width:600px) and (min-height:481px){.niko-quick-ui .niko-dock{display:flex;overflow-x:auto;justify-content:flex-start}.niko-quick-ui .niko-dock button{flex:0 0 52px;min-width:52px;min-height:48px}.niko-quick-ui .niko-dock i{display:none}.niko-satellite-view{inset:64px 8px 8px}}
 
 .niko-street-photos{position:absolute;inset:calc(64px + env(safe-area-inset-top)) 8px 8px;z-index:44;display:flex;flex-direction:column;gap:7px;overflow:auto;padding:12px;background:#0a131e;color:#eef8ff;border:1px solid #ffffff38;border-radius:14px;pointer-events:auto;font-size:12px}.niko-street-photos header{display:flex;justify-content:space-between;align-items:center}.niko-street-image{flex:1;min-height:80px;display:grid;place-items:center;overflow:hidden}.niko-street-image img{max-width:100%;max-height:42dvh;object-fit:contain}.niko-street-photos button{min-height:44px;background:#203847;border:1px solid #ffffff44;border-radius:7px;padding:5px 10px}.niko-street-photos button:disabled{opacity:.45}.niko-street-actions{display:flex;gap:5px;flex-wrap:wrap}.niko-street-photos a{text-decoration:underline}
+
+/* Mobile driving HUD: three independent zones, never overlap the speedometer. */
+@media(pointer:coarse){
+ .raus-world{--touch-edge:10px;--touch-bottom:max(12px,env(safe-area-inset-bottom));--touch-stick:clamp(84px,27vw,140px);--touch-key:clamp(48px,15vw,64px);--touch-gap:6px;--touch-row:calc(3 * var(--touch-key) + 2 * var(--touch-gap))}
+ .raus-world .world-touch-dock{left:max(var(--touch-edge),env(safe-area-inset-left));right:max(var(--touch-edge),env(safe-area-inset-right));bottom:var(--touch-bottom);z-index:28;pointer-events:none}
+ .raus-world .world-touch{width:100%;display:flex;justify-content:space-between;align-items:flex-end;gap:0;pointer-events:none;touch-action:auto}
+ .raus-world .world-stick{width:var(--touch-stick);flex:0 0 var(--touch-stick);pointer-events:auto}
+ .raus-world .world-touch-keys{display:grid;grid-template-columns:var(--touch-key);gap:var(--touch-gap);max-height:none;align-content:end;justify-content:end;pointer-events:none}
+ .raus-world .world-touch[data-airborne=true] .world-touch-keys{grid-template-columns:repeat(2,var(--touch-key))}
+ .raus-world .world-touch .world-move-key{width:var(--touch-key);height:var(--touch-key);min-width:48px;min-height:48px;padding:3px;font-size:11px;font-weight:700;pointer-events:auto;touch-action:none}
+ .raus-world .world-touch .world-move-key[aria-pressed=true]{background:#97eac6;color:#102820}
+ .raus-world .world-touch [data-testid=touch-brake]{border-color:#ff9a8b99;background:#3c2024ee}
+ .raus-world .world-touch [data-testid=touch-flight]{border-color:#85b8f5aa;background:#173650ee}
+ .raus-world .world-touch .world-move-key[aria-pressed=true]{background:#97eac6;color:#102820}
+ .raus-world .world-speedometer{bottom:var(--touch-bottom);left:50%;width:clamp(82px,26vw,124px);min-width:0;max-width:124px;padding:6px 4px;box-sizing:border-box;overflow-wrap:anywhere;z-index:23}
+ .raus-world .world-speedometer span{display:block;font-size:9px;letter-spacing:0;line-height:1.2}
+ .raus-world .world-speedometer strong{font-size:clamp(22px,6vw,32px)}
+ .raus-world[data-car-flight=true] .world-speedometer,.raus-world[data-mode=fly] .world-speedometer{bottom:calc(var(--touch-bottom) + 2 * var(--touch-key) + var(--touch-gap) + 8px)}
+ .raus-world .world-car-options{right:max(var(--touch-edge),env(safe-area-inset-right));bottom:calc(var(--touch-bottom) + var(--touch-row) + 10px);max-width:calc(100% - 24px);width:max-content;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;gap:4px;padding:4px}
+ .raus-world .world-car-options button:not([data-testid=car-flight-toggle]){min-height:44px;padding:4px 8px}
+ .raus-world .world-position-telemetry{bottom:calc(var(--touch-bottom) + var(--touch-stick) + 10px);left:max(var(--touch-edge),env(safe-area-inset-left));max-width:45vw;z-index:20}
+ .raus-world [data-testid=world-minimap]{bottom:calc(var(--touch-bottom) + var(--touch-stick) + 12px)}
+ .raus-world .world-position-telemetry:has(>div){bottom:calc(var(--touch-bottom) + var(--touch-stick) + 122px)}
+ .raus-world[data-panel]:not([data-panel=""]) .world-speedometer{visibility:hidden}
+}
+@media(pointer:coarse) and (max-width:360px){
+ .raus-world{--touch-stick:84px;--touch-key:48px;--touch-edge:8px}
+ .raus-world .world-speedometer{width:92px}
+}
+@media(pointer:coarse) and (max-height:480px){
+ .raus-world{--touch-stick:96px;--touch-key:48px;--touch-bottom:max(8px,env(safe-area-inset-bottom))}
+ .raus-world .world-car-options{bottom:calc(var(--touch-bottom) + 2 * var(--touch-key) + var(--touch-gap) + 8px);right:max(76px,calc(env(safe-area-inset-right) + 76px))}
+ .raus-world[data-car-flight=true] .world-car-options{right:max(128px,calc(env(safe-area-inset-right) + 128px))}
+ .raus-world[data-car-flight=true] .world-speedometer,.raus-world[data-mode=fly] .world-speedometer{bottom:var(--touch-bottom)}
+ .raus-world .world-position-telemetry{display:none}
+}

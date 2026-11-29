@@ -187,7 +187,7 @@ export default function Explorer() {
   };
 
   return (
-    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-garage={!!garageEngine} data-mode={hud?.indoors?"interior":mode} data-immersive={immersive} data-testid="france-3d-explorer-container">
+    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-garage={!!garageEngine} data-mode={hud?.indoors?"interior":mode} data-car-flight={!!hud?.carFlight&&hud.carFlight!=="jump"} data-immersive={immersive} data-testid="france-3d-explorer-container">
       <div ref={mount} className="absolute inset-0" />
       {plan && hud && !hud.indoors && !immersive && (
         <div data-testid="world-minimap"
@@ -288,8 +288,10 @@ export default function Explorer() {
         </div>
         </header>
 
-        <div className="absolute bottom-4 left-4 flex flex-col gap-3">
+        <div className="world-touch-dock pointer-events-none absolute bottom-4 left-4 right-4">
           {!quickPanel&&!help&&!satellite&&!streetPhotos&&<TouchPad mode={mode} flight={hud?.carFlight} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} onAnalog={(x,y)=>engine.current?.setAnalog(x,y)} />}
+        </div>
+        <div className="world-position-telemetry absolute bottom-4 left-4">
           {panneaux.position && (
             <div className="pointer-events-auto">
               <Telemetry hud={hud} />
