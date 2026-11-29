@@ -3,8 +3,10 @@ export const STADIUM_ORIGIN=makeOrigin(52.5147,13.2395);
 export const STADIUM_MODEL_MAX=64*1024*1024;
 export function stadiumStep(x:number,z:number,yaw:number,forward:number,side:number,sprint:boolean,dt:number){
  const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
+ if(![x,z].every(Number.isFinite))return{x:0,z:16};
+ if(![yaw,forward,side].every(Number.isFinite))return{x:clamp(x,-39,39),z:clamp(z,-25,27)};
+ forward=clamp(forward,-1,1);side=clamp(side,-1,1);
  const t=clamp(Number.isFinite(dt)?dt:0,0,.05),length=Math.max(1,Math.hypot(forward,side)),speed=sprint?5:2.2;
- if(![x,z,yaw,forward,side].every(Number.isFinite))return{x:0,z:16};
  return {x:clamp(x+(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*speed*t/length,-39,39),z:clamp(z+(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*speed*t/length,-25,27)};
 }
 export function stadiumPosition(x:number,z:number){return worldToLonLat(STADIUM_ORIGIN,x,z);}
