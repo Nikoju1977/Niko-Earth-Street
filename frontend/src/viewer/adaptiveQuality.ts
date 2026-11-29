@@ -10,3 +10,13 @@ export function nextQuality(s: QualityState, fps: number, active = true): Qualit
   if (fast >= 6 && s.level > 0) return {level: s.level - 1, slow: 0, fast: 0};
   return {level: s.level, slow: Math.min(slow, 2), fast: Math.min(fast, 6)};
 }
+
+export type FrameWindow={start:number;frames:number};
+export function sampleFrame(state:FrameWindow,now:number,active:boolean):{window:FrameWindow;fps:number|null}{
+ if(!active||!Number.isFinite(now)||now<0)return {window:{start:-1,frames:0},fps:null};
+ const elapsed=now-state.start;
+ if(state.start<0||!Number.isFinite(elapsed)||elapsed<0||elapsed>3000)return {window:{start:now,frames:1},fps:null};
+ const frames=state.frames+1;
+ if(elapsed<1000)return {window:{start:state.start,frames},fps:null};
+ return {window:{start:now,frames:0},fps:Math.round(frames*1000/elapsed)};
+}

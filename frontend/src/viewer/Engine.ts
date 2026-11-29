@@ -27,7 +27,7 @@ import {validAppearance,type LocalAppearance} from "./photoMesh";
 import {validFix,validPhotos,type Fix,type Photos} from "./realityFix";
 import {footprint,validCalibration,horizontalDistance,verticalAnchor,verticalPlacement,type VerticalAnchor,type Calibration} from "./realityGeoref";
 import type { RemotePlayer } from "./connect";
-import { nextQuality } from "./adaptiveQuality";
+import { nextQuality, sampleFrame, type FrameWindow } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
 import { WORLD_LOOKS, withSceneExposure, type WorldLook } from "./worldLook";
@@ -233,8 +233,7 @@ export class Engine {
   private lastStreet = 0;
   private street: string | null = null;
   private poi: HudState["poi"] = null;
-  private frames = 0;
-  private fpsT = 0;
+  private frameWindow:FrameWindow={start:-1,frames:0};
   private fps = 0;
   private quality = 0; // 0 = best … 4 = lightest (adaptive)
   private goodSeconds = 0;
@@ -1035,8 +1034,13 @@ export class Engine {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, this.clock.getDelta());
-    if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden)return;
-    try{this.renderFrame(dt);}catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
+    if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden){this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;return;}
+    try{
+      this.renderFrame(dt);
+      const measured=sampleFrame(this.frameWindow,performance.now(),!this.busy);
+      this.frameWindow=measured.window;
+      if(measured.fps!==null){this.fps=measured.fps;this.adaptQuality();}
+    }catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
   };
   enterStadium():boolean{if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed||this.garageStage||this.interior||this.mode!=="walk")return false;if(this.stadium)return true;try{const stadium=new RaveStadium();this.stadiumLook={yaw:this.yaw,pitch:this.pitch};this.stadium=stadium;this.yaw=0;this.pitch=0;this.resetInput();stadium.setPlayers(this.stadiumPlayers);stadium.setSpectrum(this.raveSpectrum);this.publish(true);return true;}catch(err){console.error("Stadium unavailable",err);return false;}}
   exitStadium(){if(!this.stadium)return;this.stadium.dispose();this.stadium=null;if(this.stadiumLook){this.yaw=this.stadiumLook.yaw;this.pitch=this.stadiumLook.pitch;}this.stadiumLook=null;this.resetInput();this.publish(true);}
@@ -1127,13 +1131,6 @@ export class Engine {
       this.street = this.tiles.streetAt(p.x, p.z);
       const near = this.tiles.nearestPoi(p.x, p.z);
       this.poi = near ? { name: near.poi.name, kind: near.poi.kind, d: near.d } : null;
-    }
-    this.frames++;
-    if (now - this.fpsT > 1000) {
-      this.fps = Math.round((this.frames * 1000) / (now - this.fpsT));
-      this.frames = 0;
-      this.fpsT = now;
-      this.adaptQuality();
     }
     this.traffic.update(dt,this.tiles,p.x,p.z,this.agl,this.mode==="car",this.coarse,this.quality,!this.busy&&this.mode!=="fly"&&!this.flight);
     this.remotes.update(this.tiles.origin,p.x,p.z,dt,(x,z)=>this.tiles.heightAt(x,z));

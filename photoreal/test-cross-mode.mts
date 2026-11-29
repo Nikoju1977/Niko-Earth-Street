@@ -8,3 +8,17 @@ import {withSceneExposure,SCENE_EXPOSURE} from "../frontend/src/viewer/worldLook
 import {AVATAR_STYLES,normalizeAvatar} from "../frontend/src/viewer/avatarProfile.ts";
 test("separate scene exposure restores world setting even on render failure",()=>{const r={toneMappingExposure:.27};for(const scene of ["garage","stadium","interior"] as const){assert.equal(withSceneExposure(r,scene,()=>r.toneMappingExposure),SCENE_EXPOSURE[scene]);assert.equal(r.toneMappingExposure,.27);assert.throws(()=>withSceneExposure(r,scene,()=>{throw Error("GPU");}));assert.equal(r.toneMappingExposure,.27);}});
 test("character styles preserve the validated profile contract",()=>{assert.equal(Object.keys(AVATAR_STYLES).length,4);for(const p of Object.values(AVATAR_STYLES))assert.deepEqual(normalizeAvatar(p),p);});
+
+import {sampleFrame,nextQuality} from "../frontend/src/viewer/adaptiveQuality.ts";
+test("render timing measures every scene, discards hidden and long gaps",()=>{
+ let w={start:-1,frames:0},fps:number|null=null;
+ for(let i=0;i<=60;i++){const r=sampleFrame(w,i*1000/60,true);w=r.window;fps=r.fps;}
+ assert(fps!==null&&fps>=59&&fps<=61);
+ const pause=sampleFrame(w,1100,false);assert.equal(pause.fps,null);assert.equal(pause.window.start,-1);
+ const resumed=sampleFrame(pause.window,20000,true);assert.equal(resumed.fps,null);
+ assert.equal(sampleFrame(resumed.window,25000,true).fps,null);
+});
+test("adaptive quality responds to sustained slow frames and recovers gradually",()=>{
+ let q={level:0,slow:0,fast:0};q=nextQuality(q,25);assert.equal(q.level,0);q=nextQuality(q,25);assert.equal(q.level,1);
+ for(let i=0;i<5;i++)q=nextQuality(q,60);assert.equal(q.level,1);q=nextQuality(q,60);assert.equal(q.level,0);
+});

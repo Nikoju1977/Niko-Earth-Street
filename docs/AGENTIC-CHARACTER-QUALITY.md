@@ -3,3 +3,5 @@ Source base ff2a0a46b55a93363d62992e9fcb47afdbff0a08. Procedural jacket seam UVs
 Iteration 2: fixed independent exposure for garage, stadium and interior, restoration even on exceptions; untonemapped photographs in the four-wall photo fallback; illuminated garage platform accent; four explicit procedural avatar styles. Two additional regression tests. No claim of visual realism or physical mobile validation.
 
 Iteration 3: cancel stale avatar imports when changing style; explicitly return to customizable avatar on edit; finite motion input; isolated Playwright desktop/mobile viewport capture of four procedural styles and existing CC0 rig. Browser viewport emulation does not prove real phone performance. No new external character assets. No deployment.
+
+Iteration 4: global frame sampling after rendering (including garage, stadium and interior), discard suspended/long frame windows, lazy allocation of visible remote walker/car models; allocated models remain cached until player departure. Two new timing and quality regression tests. No measured FPS improvement claimed until browser/device benchmarks. No production deployment.
