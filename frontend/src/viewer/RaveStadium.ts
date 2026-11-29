@@ -17,11 +17,15 @@ export class RaveStadium{
  private show=new PsyShow();private audioSpectrum=quietSpectrum();private fractalScreen:THREE.Mesh;
  constructor(){
   this.scene.background=new THREE.Color(0x080a15);this.scene.fog=new THREE.FogExp2(0x080a15,.0035);
-  this.scene.add(new THREE.HemisphereLight(0xb7c9f8,0x35324d,1.9),this.architecture,this.stage);
+  this.scene.add(new THREE.HemisphereLight(0xb7c9f8,0x252033,.85),this.architecture,this.stage);
+  const stageFill=new THREE.DirectionalLight(0xa6c7f5,.75);stageFill.position.set(6,15,12);this.scene.add(stageFill);
   const mat=(color:number,metalness=0,roughness=.8)=>new THREE.MeshStandardMaterial({color,metalness,roughness});
   const concrete=mat(0x484c59),seat=mat(0x263e62),steel=mat(0x777e8d,.65,.38),ground=mat(0x242b33),black=mat(0x12131a);
   const box=(root:THREE.Group,x:number,y:number,z:number,w:number,h:number,l:number,m:THREE.Material)=>{const a=new THREE.Mesh(this.geometry,m);a.position.set(x,y,z);a.scale.set(w,h,l);root.add(a);return a;};
   box(this.stage,0,-.16,0,90,.32,66,ground);
+  // Fine, low-cost pavement detail from a shared repeat texture.
+  const floorCanvas=document.createElement("canvas");floorCanvas.width=floorCanvas.height=128;
+  const fc=floorCanvas.getContext("2d");if(fc){fc.fillStyle="#a5a8aa";fc.fillRect(0,0,128,128);let seed=1977;for(let i=0;i<6000;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const x=seed&127,y=(seed>>>8)&127,v=110+((seed>>>16)&63);fc.fillStyle="rgb("+v+","+v+","+v+")";fc.fillRect(x,y,1,1);}const tex=new THREE.CanvasTexture(floorCanvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(28,20);tex.colorSpace=THREE.SRGBColorSpace;ground.map=tex;ground.roughness=.86;}
   // Low-draw-call elliptical seating tiers, shared geometry and material.
   const tiers=12,segments=72,stands=new THREE.InstancedMesh(this.geometry,concrete,tiers*segments),seats=new THREE.InstancedMesh(this.geometry,seat,tiers*segments);
   const o=new THREE.Object3D();let j=0;

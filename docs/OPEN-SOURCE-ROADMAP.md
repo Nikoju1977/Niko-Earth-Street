@@ -15,3 +15,8 @@ Candidates, not integrated:
 - https://github.com/video-dev/hls.js — authorized HLS with CORS; no extraction of TikTok live credentials or player frames.
 
 Licensing: upstream code licences and asset licences are separate. No new external 3D assets copied. Existing imagery attribution remains mandatory.
+
+## Visual realism
+- Garage: Three.js RoomEnvironment (MIT), prefiltered studio reflections generated once per garage instance with PMREM; existing sky map as fallback. Contact shadow below the vehicle, no extra shadow render pass.
+- Rave: directional stage fill, reduced uniform ambient light and fine procedural pavement. Not a photographed stadium texture.
+- Real asset sources for next iteration: https://polyhaven.com (CC0) and https://ambientcg.com (CC0). Existing photographic PBR pipeline retained. Actual facade reconstruction requires licensed georeferenced imagery, calibrated poses and mesh generation; procedural buildings are not exact replicas.

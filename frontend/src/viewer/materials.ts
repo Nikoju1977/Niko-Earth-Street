@@ -151,7 +151,7 @@ export function createMaterials(aniso: number): Materials {
   textures.push(groundTex);
 
   const road = (map: THREE.Texture) =>
-    new THREE.MeshStandardMaterial({ map, bumpMap:map===tMajor||map===tMinor?roadHeight:null,bumpScale:.012,roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    new THREE.MeshStandardMaterial({ map, bumpMap:map===tMajor||map===tMinor?roadHeight:null,bumpScale:.012,roughness: 0.91, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
   let disposed=false;
   const m: Materials = {
