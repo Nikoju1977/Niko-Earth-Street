@@ -17,7 +17,7 @@ export class GarageStage{
  }
  setProfile(profile:GarageProfile){this.car.setGarage(profile);}
  rotate(delta:number){if(Number.isFinite(delta))this.angle+=delta;}
- render(renderer:THREE.WebGLRenderer,aspect:number,env:THREE.Texture|null){
+ render(renderer:THREE.WebGLRenderer,_aspect:number,env:THREE.Texture|null){
   this.scene.environment=env;this.scene.environmentIntensity=.85;
   const size=renderer.getSize(new THREE.Vector2()),canvas=renderer.domElement.getBoundingClientRect(),panel=document.querySelector<HTMLDialogElement>(".niko-garage[open]")?.getBoundingClientRect();
   const landscape=!!panel&&panel.left>canvas.left+size.x*.30&&panel.height>size.y*.65;
