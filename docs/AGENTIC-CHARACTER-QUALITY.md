@@ -17,3 +17,5 @@ Iteration 8: candidate-only full integration workflow derived from reviewed QA s
 Iteration 9: consistent cockpit visual system, mode-specific accents, premium garage and Rave panels, visible keyboard focus, radio wrapping and dock button overlap assertions across five viewports. No geometry changes claimed to pass until tests run. No deployment.
 
 Iteration 10: eight synthetic engine signatures, realtime tyre and slip layers, electric tone, authorized direct HTTPS radio selector, independent music and engine volumes. No station preloaded, no recorded engine samples, no physical-device audio validation. Unit tests cover signal parameter mapping and URL validation. No deployment.
+
+Iteration 11: full candidate run 46217719354 passed world smoke and all five specialist suites; integrated failed at mock TikTok interaction, before MP4. Replace synthetic GET navigation with listener installed by Playwright inside mocked provider document; assert only a browser-trusted click/tap updates visible status. Production iframe unchanged. This verifies event delivery rather than provider playback, retains MP4 gate. No production deployment.
