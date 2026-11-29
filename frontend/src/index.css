@@ -545,3 +545,7 @@
 .raus-world.niko-quick-ui .world-radio-actions{flex-wrap:wrap}
 @media(hover:hover) and (pointer:fine){.raus-world.niko-quick-ui .niko-dock button:hover{background:#ffffff12;color:white}}
 @media(prefers-reduced-motion:reduce){.raus-world.niko-quick-ui .niko-dock button{transition:none}}
+
+/* Passive notifications have an explicit contract independent of portal placement. */
+[data-sonner-toast].niko-passive-toast, [data-sonner-toast].niko-passive-toast * { pointer-events:none !important; }
+[data-sonner-toast][data-removed="true"] { pointer-events:none !important; }

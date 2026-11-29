@@ -1,7 +1,7 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
-import { Toaster as Sonner, type ToasterProps } from "sonner"
+import { Toaster as Sonner, toast, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 // The app's theme is the `dark` class on <html> (index.html or a toggle), never the viewer's OS setting.
@@ -60,4 +60,15 @@ const Toaster = ({ ...props }: ToasterProps) => {
   )
 }
 
+// Engine messages are informational, not actionable: never capture navigation.
+export function notifyEngineError(message: string) {
+  return toast.error(message, {
+    id: "niko-engine-" + message,
+    duration: 4500,
+    dismissible: false,
+    closeButton: false,
+    className: "niko-passive-toast",
+    style: { pointerEvents: "none" },
+  })
+}
 export { Toaster }

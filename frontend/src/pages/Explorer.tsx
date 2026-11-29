@@ -5,7 +5,7 @@ import type { GraphicsMode } from "@/viewer/motion";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
 import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Radar, Music2, Settings2, Search, Eye, X, House, Camera, Plane, Satellite, BookOpen } from "lucide-react";
-import { Toaster } from "@/components/ui/sonner";
+import { Toaster, notifyEngineError } from "@/components/ui/sonner";
 import SearchBar from "@/components/hud/SearchBar";
 import Telemetry from "@/components/hud/Telemetry";
 import PrefetchRadar from "@/components/hud/PrefetchRadar";
@@ -122,7 +122,7 @@ export default function Explorer() {
               window.setTimeout(() => setTravel((t) => (t && t.phase === phase ? null : t)), 30000);
             }
           },
-          onError: (m) => {if(m.startsWith("Garage indisponible")){engine.current?.setGarageProfile(garageCommitted.current);setGarageEngine(null);}toast.error(m,{id:"niko-engine-"+m,duration:4500});},
+          onError: (m) => {if(m.startsWith("Garage indisponible")){engine.current?.setGarageProfile(garageCommitted.current);setGarageEngine(null);}notifyEngineError(m);},
           onLockChange: setLocked,
         },
         { lat: origin.lat, lon: origin.lon },
