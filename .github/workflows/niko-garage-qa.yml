@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   garage:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +32,11 @@ jobs:
       - name: Install browser test
         run: |
           npm install --prefix "$RUNNER_TEMP/garage-qa" --no-save --package-lock=false playwright@1.56.1
-          "$RUNNER_TEMP/garage-qa/node_modules/.bin/playwright" install --with-deps chromium
+          for attempt in 1 2 3; do
+            if "$RUNNER_TEMP/garage-qa/node_modules/.bin/playwright" install --with-deps chromium; then exit 0; fi
+            sleep 5
+          done
+          exit 1
       - name: Desktop and touch viewport garage smoke test
         run: |
           mkdir -p "$RUNNER_TEMP/garage-site"
@@ -52,6 +56,7 @@ jobs:
               await page.getByRole("button",{name:"Explorer la zone pilote"}).click();
               await page.waitForFunction(()=>window.__france3d&&!window.__france3d.scanDiagnostics().renderFailed);
               await page.waitForFunction(()=>window.__france3d.scanDiagnostics().frames>1);
+              await page.getByTestId("travel-overlay").waitFor({state:"hidden",timeout:60000});
               await page.getByRole("button",{name:"Réglages",exact:true}).click();
               await page.getByTestId("garage-settings").click({timeout:30000});
               const panel=page.getByTestId("garage-panel");
