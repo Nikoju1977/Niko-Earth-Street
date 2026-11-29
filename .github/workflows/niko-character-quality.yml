@@ -1,7 +1,7 @@
 name: NIKO Character and cross-mode QA
 on:
   push:
-    branches: ['upgrade/agentic-character-quality']
+    branches: ['upgrade/agentic-character-quality','upgrade/vehicle-wheel-detail']
 permissions:
   contents: read
 jobs:

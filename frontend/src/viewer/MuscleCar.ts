@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import {normalizeGarage,type GarageProfile} from "./garageProfile";
 import {EXTRA_BODIES,isExtraChassis,type ExtraChassis} from "./garageBodies";
+import {makeWheelGeometry,wheelSpokeAngles} from "./wheelDetail";
 // Original 1969 SportsRoof-inspired model. Approximate period proportions, nose points -Z.
 export class MuscleCar {
  readonly group=new THREE.Group();
@@ -15,6 +16,7 @@ export class MuscleCar {
  private rimFinish=new THREE.MeshStandardMaterial({color:0xc2c9cb,metalness:.86,roughness:.3});
  private front:THREE.Group[]=[];
  private rims:THREE.Group[]=[];
+ private wheelSpokes:THREE.Mesh[][]=[];
  private brakeMat=new THREE.MeshStandardMaterial({color:0x9b1310,emissive:0xff2110,emissiveIntensity:.3,roughness:.25});
  private lampMat=new THREE.MeshStandardMaterial({color:0xfff4db,emissive:0xffe6b5,emissiveIntensity:1.6,roughness:.25});
  private paint=new THREE.MeshPhysicalMaterial({color:0x09090b,metalness:.35,roughness:.23,clearcoat:1,clearcoatRoughness:.13});
@@ -94,17 +96,25 @@ export class MuscleCar {
   for(const x of [-.64,.64])for(let i=-1;i<=1;i++){box(.09,.14,.035,chrome,x+i*.108,.61,2.38);box(.073,.123,.039,this.brakeMat,x+i*.108,.61,2.386);}
   box(.26,.12,.02,chrome,0,.59,2.39);
   box(.21,.08,.024,dark,0,.59,2.405);
+  const wheelGeo=makeWheelGeometry();
+  const rotorMat=new THREE.MeshStandardMaterial({color:0x85888c,metalness:.8,roughness:.48,side:THREE.DoubleSide});
+  const caliperMat=new THREE.MeshStandardMaterial({color:0x94251c,metalness:.3,roughness:.42});
+  const spokeGeo=new THREE.BoxGeometry(.032,.153,.025);
+  const lipGeo=new THREE.TorusGeometry(.221,.010,6,32);lipGeo.rotateY(Math.PI/2);
+  const hubGeo=new THREE.CylinderGeometry(.063,.063,.24,16);hubGeo.rotateZ(Math.PI/2);
+  const boltGeo=new THREE.CylinderGeometry(.009,.009,.012,6);boltGeo.rotateZ(Math.PI/2);
   for(const x of [-.75,.75])for(const z of [-1.37,1.37]){
+   const sign=Math.sign(x),side=sign*.124;
    const pivot=new THREE.Group();pivot.position.set(x,.34,z);g.add(pivot);this.wheels.push(pivot);if(z<0)this.front.push(pivot);
    const spin=new THREE.Group();pivot.add(spin);this.rims.push(spin);
-   const tyre=mesh(new THREE.CylinderGeometry(.34,.34,.24,32),rubber,0,0,0,spin);tyre.rotation.z=Math.PI/2;
-   const rim=mesh(new THREE.CylinderGeometry(.225,.225,.25,28),this.rimFinish,0,0,0,spin);rim.rotation.z=Math.PI/2;
-   const insert=mesh(new THREE.CylinderGeometry(.19,.19,.26,24),dark,0,0,0,spin);insert.rotation.z=Math.PI/2;
-   const side=Math.sign(x)*.135;
-   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const sp=box(.022,.31,.032,this.rimFinish,side,0,0,spin);sp.rotation.x=a;}
-   const hub=mesh(new THREE.CylinderGeometry(.060,.060,.28,16),this.rimFinish,0,0,0,spin);hub.rotation.z=Math.PI/2;
-   const lip=mesh(new THREE.TorusGeometry(.221,.015,8,32),this.rimFinish,side,0,0,spin);lip.rotation.y=Math.PI/2;
-   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const bolt=mesh(new THREE.CylinderGeometry(.012,.012,.015,6),this.rimFinish,side+Math.sign(x)*.015,Math.cos(a)*.078,Math.sin(a)*.078,spin);bolt.rotation.z=Math.PI/2;bolt.castShadow=false;}
+   mesh(wheelGeo.tyre,rubber,0,0,0,spin);
+   mesh(wheelGeo.barrel,this.rimFinish,0,0,0,spin);
+   mesh(wheelGeo.disc,rotorMat,sign*.066,0,0,spin).castShadow=false;
+   const caliper=box(.055,.108,.070,caliperMat,sign*.080,.128,.080,pivot);caliper.castShadow=false;caliper.rotation.x=-.5;
+   mesh(hubGeo,this.rimFinish,0,0,0,spin);
+   mesh(lipGeo,this.rimFinish,side,0,0,spin);
+   const spokes:THREE.Mesh[]=[];for(let i=0;i<10;i++){const sp=mesh(spokeGeo,this.rimFinish,side,0,0,spin);sp.castShadow=false;spokes.push(sp);}this.wheelSpokes.push(spokes);
+   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;mesh(boltGeo,chrome,side+sign*.012,Math.cos(a)*.045,Math.sin(a)*.045,spin).castShadow=false;}
   }
   // Three separate visual body designs share the tested wheelbase and collision envelope.
   this.classicParts=g.children.filter(o=>!this.wheels.includes(o as THREE.Group));
@@ -181,6 +191,7 @@ export class MuscleCar {
   const surface=p.finish==="gloss"?[.23,1,.13]:p.finish==="satin"?[.39,.45,.32]:[.78,.04,.65];
   this.paint.roughness=surface[0];this.paint.clearcoat=surface[1];this.paint.clearcoatRoughness=surface[2];
   this.rimFinish.color.set(p.rims==="chrome"?0xc2c9cb:p.rims==="bronze"?0xb38750:0x343b43);
+  const angles=wheelSpokeAngles(p.chassis);for(const spokes of this.wheelSpokes)for(let i=0;i<spokes.length;i++){const sp=spokes[i];sp.visible=i<angles.length;if(sp.visible){const a=angles[i];sp.position.y=Math.cos(a)*.137;sp.position.z=Math.sin(a)*.137;sp.rotation.x=a;}}
   for(const part of this.classicParts)part.visible=p.chassis==="classic";
   this.sportParts.visible=p.chassis==="sport";this.suvParts.visible=p.chassis==="suv";
   if(isExtraChassis(p.chassis)&&!this.extraParts.has(p.chassis)){this.extraParts.set(p.chassis,this.makeExtra(p.chassis));this.setDamage(this.frontDamage,this.rearDamage);}

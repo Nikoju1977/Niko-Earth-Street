@@ -17,4 +17,4 @@ Object.assign(window,{characterQA:{render,style:(name:string)=>{walker.clearRig(
 import {GarageStage} from "./viewer/GarageStage";
 import {DEFAULT_GARAGE,type GarageProfile} from "./viewer/garageProfile";
 const garage=new GarageStage(DEFAULT_GARAGE);
-Object.assign(window,{vehicleQA:(chassis:GarageProfile["chassis"])=>{garage.setProfile({...DEFAULT_GARAGE,chassis,color:"#315e8a"});garage.render(renderer,innerWidth/innerHeight,null);return {calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,error:renderer.getContext().getError()};}});
+Object.assign(window,{vehicleQA:(chassis:GarageProfile["chassis"],angle=0)=>{garage.setProfile({...DEFAULT_GARAGE,chassis,color:"#315e8a"});garage.rotate(angle);garage.render(renderer,innerWidth/innerHeight,null);garage.rotate(-angle);return {calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,error:renderer.getContext().getError()};}});
