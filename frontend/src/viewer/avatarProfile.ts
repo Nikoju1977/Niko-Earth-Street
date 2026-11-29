@@ -22,3 +22,13 @@ export function smoothGait(state:{speed:number;phase:number;gait:number;run:numb
 
 /** Hysteresis prevents idle/walk/run clip oscillation near speed thresholds. */
 export function locomotionMode(previous:"idle"|"walk"|"run",speed:number,hasRun:boolean):"idle"|"walk"|"run"{const v=Number.isFinite(speed)?Math.max(0,speed):0;if(v<(previous==="idle"?.17:.08))return "idle";return hasRun&&v>(previous==="run"?2.35:2.85)?"run":"walk";}
+
+/** Stable variety for remote avatars without adding assets or network fields. */
+export function remoteAvatarProfile(id:string):AvatarProfile{
+ let h=2166136261;for(let i=0;i<id.length;i++){h=Math.imul(h^id.charCodeAt(i),16777619)>>>0;}
+ const skins=["#c79576","#e0b299","#a87555","#815539","#d6a17c"];
+ const jackets=["#151518","#283846","#343832","#653c36","#3a3049","#4c4436"];
+ const hairs=["#30231f","#181719","#564233","#79604c"];
+ const styles=["bald","short","long"] as const;
+ return normalizeAvatar({...defaultAvatar,skin:skins[h%skins.length],jacket:jackets[(h>>>5)%jackets.length],hair:hairs[(h>>>10)%hairs.length],hairstyle:styles[(h>>>15)%styles.length],height:1.62+((h>>>18)%24)/100,build:.9+((h>>>25)%21)/100});
+}

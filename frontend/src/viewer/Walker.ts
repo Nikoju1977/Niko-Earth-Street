@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RiggedAvatar } from "./RiggedAvatar";
+import { jacketSurface, blinkAmount } from "./characterDetail";
 import { defaultAvatar, normalizeAvatar, smoothGait, type AvatarProfile } from "./avatarProfile";
 // Original procedural adult avatar, metres. Forward is -Z.
 export class Walker {
@@ -13,6 +14,7 @@ export class Walker {
  private elbows:THREE.Group[]=[];
  private motion={speed:0,phase:0,gait:0,run:0};
  private idle=0;
+ private eyelids:THREE.Mesh[]=[];
  private palette!: {skin:THREE.MeshStandardMaterial;jacket:THREE.MeshPhysicalMaterial;trousers:THREE.MeshStandardMaterial;boots:THREE.MeshStandardMaterial;hair:THREE.MeshStandardMaterial};
  private shortHair=new THREE.Group();
  private longHair=new THREE.Group();
@@ -35,11 +37,13 @@ export class Walker {
   leather.bumpMap=detail(false);leather.bumpScale=.0018;fabric.bumpMap=detail(true);fabric.bumpScale=.0012;boots.bumpMap=leather.bumpMap;boots.bumpScale=.001;
   this.palette={skin,jacket:leather,trousers:fabric,boots,hair};
   const steel=new THREE.MeshStandardMaterial({color:0x85878a,metalness:.73,roughness:.35});
-  const eyes=new THREE.MeshStandardMaterial({color:0x322c28,roughness:.58});
+  const eyes=new THREE.MeshStandardMaterial({color:0x42362f,roughness:.38});
+  const pupil=new THREE.MeshStandardMaterial({color:0x100e0e,roughness:.28});
+  const browMat=new THREE.MeshStandardMaterial({color:0x47352c,roughness:.88});
   const sclera=new THREE.MeshStandardMaterial({color:0xe4ded3,roughness:.36});
   const lip=new THREE.MeshStandardMaterial({color:0x92624f,roughness:.75});
   const crease=new THREE.MeshStandardMaterial({color:0x18181a,roughness:.78});
-  const sphere=new THREE.SphereGeometry(1,20,14);
+  const sphere=new THREE.SphereGeometry(1,24,16);
   const make=(geo:THREE.BufferGeometry,mat:THREE.Material,p:THREE.Object3D,x:number,y:number,z:number)=>{
    const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;p.add(m);return m;
   };
@@ -56,14 +60,8 @@ export class Walker {
   this.pelvis.add(this.chest);this.chest.position.y=.065;
   // Tapered waist, broader chest and rounded shoulders.
   // Continuous tailored jacket silhouette instead of three intersecting ellipsoids.
-  const rings=[[0,.152,.108],[.025,.172,.12],[.12,.177,.118],[.23,.196,.126],[.32,.219,.126],[.38,.19,.107],[.43,.087,.067]];
-  const verts:number[]=[],indices:number[]=[];const n=32;
-  for(const [y,w,z] of rings)for(let i=0;i<n;i++){const a=i*2*Math.PI/n;verts.push(w*Math.cos(a),y,z*Math.sin(a));}
-  for(let j=0;j<rings.length-1;j++)for(let i=0;i<n;i++){const a=j*n+i,b=j*n+(i+1)%n;indices.push(a,b,a+n,b,b+n,a+n);}
-  for(let i=1;i<n-1;i++){indices.push(0,i+1,i);const a=(rings.length-1)*n;indices.push(a,a+i,a+i+1);}
-  const jacket=new THREE.BufferGeometry();jacket.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));jacket.setIndex(indices);jacket.computeVertexNormals();
-  // Rings progress upwards; reverse winding so the exterior faces outward.
-  for(let i=0;i<indices.length;i+=3){const q=indices[i+1];indices[i+1]=indices[i+2];indices[i+2]=q;}jacket.setIndex(indices);jacket.computeVertexNormals();make(jacket,leather,this.chest,0,0,0);
+  const surface=jacketSurface();
+  const jacket=new THREE.BufferGeometry();jacket.setAttribute("position",new THREE.Float32BufferAttribute(surface.positions,3));jacket.setAttribute("uv",new THREE.Float32BufferAttribute(surface.uvs,2));jacket.setIndex(surface.indices);jacket.computeVertexNormals();make(jacket,leather,this.chest,0,0,0);
 
   capsule(this.chest,skin,.054,.14,0,.434,0);
   // Raised collar, diagonal lapels, zipper, pockets and cuffs.
@@ -90,9 +88,12 @@ export class Walker {
   for(const side of [-1,1]){
    oval(this.head,skin,side*.087,.099,-.003,.014,.028,.018);
    oval(this.head,sclera,side*.032,.121,-.085,.015,.006,.007);
-   oval(this.head,eyes,side*.032,.121,-.091,.0055,.0055,.003);
+   oval(this.head,eyes,side*.032,.121,-.092,.0058,.0058,.003);
+   oval(this.head,pupil,side*.032,.121,-.094,.0028,.003,.0015);
+   const lid=oval(this.head,skin,side*.032,.128,-.091,.016,.006,.008);this.eyelids.push(lid);
    oval(this.head,skin,side*.053,.081,-.052,.031,.034,.033);
-   const brow=box(this.head,skin,side*.032,.137,-.083,.035,.01,.012);brow.rotation.z=side*.09;
+   const brow=oval(this.head,browMat,side*.032,.138,-.087,.018,.0032,.005);brow.rotation.z=side*.09;
+   oval(this.head,skin,side*.013,.084,-.103,.009,.009,.011);
   }
   oval(this.head,skin,0,.095,-.096,.017,.024,.026);
   oval(this.head,lip,0,.054,-.092,.025,.0045,.006);
@@ -128,6 +129,7 @@ export class Walker {
   this.motion=smoothGait(this.motion,speed,dt);
   const {phase,gait,run}=this.motion,amp=gait*(.42+.32*run);
   this.idle=(this.idle+dt*1.7)%(Math.PI*2);
+  const blink=blinkAmount(this.idle/1.7);for(const lid of this.eyelids){lid.position.y=.128-.006*blink;lid.scale.y=.002+.007*blink;}
   const pose=(old:number,target:number)=>old+(target-old)*(1-Math.exp(-dt*18));
   this.group.position.set(x,y,z);this.group.rotation.y=this.heading;
   if(this.rig){this.rig.update(this.motion.speed,dt);return;}

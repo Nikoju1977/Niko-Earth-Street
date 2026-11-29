@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import {Walker} from "./Walker";
+import {remoteAvatarProfile} from "./avatarProfile";
 import {MuscleCar} from "./MuscleCar";
 import {lonLatToWorld,type Origin} from "./geo";
 import type {RemotePlayer} from "./connect";
@@ -14,7 +15,7 @@ export class RemoteAvatars{
   players=remotePlayers(players,"");
   const keep=new Set(players.map(p=>p.id));
   for(const [id,a] of this.avatars)if(!keep.has(id)){this.remove(a);this.avatars.delete(id);}
-  for(const p of players.slice(0,7)){const a=this.avatars.get(p.id);if(a){if(a.player.nick!==p.nick){this.scene.remove(a.label);a.label.material.map?.dispose();a.label.material.dispose();a.label=this.label(p.nick);a.label.visible=false;this.scene.add(a.label);}a.player=p;continue;}const walker=new Walker(),car=new MuscleCar(),label=this.label(p.nick);car.setColor("#376e9e");label.visible=false;this.scene.add(walker.group,car.group,label);this.avatars.set(p.id,{player:p,walker,car,label,x:0,z:0,heading:p.heading,originKey:"",ready:false});}
+  for(const p of players.slice(0,7)){const a=this.avatars.get(p.id);if(a){if(a.player.nick!==p.nick){this.scene.remove(a.label);a.label.material.map?.dispose();a.label.material.dispose();a.label=this.label(p.nick);a.label.visible=false;this.scene.add(a.label);}a.player=p;continue;}const walker=new Walker(),car=new MuscleCar(),label=this.label(p.nick);walker.setProfile(remoteAvatarProfile(p.id));car.setColor("#376e9e");label.visible=false;this.scene.add(walker.group,car.group,label);this.avatars.set(p.id,{player:p,walker,car,label,x:0,z:0,heading:p.heading,originKey:"",ready:false});}
  }
  update(origin:Origin,px:number,pz:number,dt:number,height:(x:number,z:number)=>number|null){
   for(const a of this.avatars.values()){

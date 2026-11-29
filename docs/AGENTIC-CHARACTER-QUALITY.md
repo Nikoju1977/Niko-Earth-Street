@@ -1,0 +1,2 @@
+# Character quality iteration 1
+Source base ff2a0a46b55a93363d62992e9fcb47afdbff0a08. Procedural jacket seam UVs, cap geometry, eye and brow details, blink, stable diverse remote avatars. Preserves existing import of CC0 rigged reference, user avatar profile, shared geometry and resource disposal. No new dependency or asset license. No change to map sources, scan fidelity, or multimedia. Visual comparison on real hardware remains required. Source branch only; no Pages deployment. QA workflow builds and runs existing specialist unit tests plus three new regressions.
