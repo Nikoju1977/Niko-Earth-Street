@@ -4,6 +4,8 @@ import { stick, damping, renderBudget, visualBudget, type GraphicsMode } from ".
 import { driveCar, initialDrive } from "./car";
 import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
+import {GarageStage} from "./GarageStage";
+import {loadGarage,normalizeGarage,type GarageProfile} from "./garageProfile";
 import { Walker } from "./Walker";
 import { loadAvatar, normalizeAvatar, type AvatarProfile } from "./avatarProfile";
 import { Atmosphere } from "./Atmosphere";
@@ -179,6 +181,7 @@ export class Engine {
   private vel = new THREE.Vector3();
   private mode: Mode = "walk";
   private muscleCar=new MuscleCar();
+  private garageStage:GarageStage|null=null;
   private walker=new Walker();
   private referenceAvatarRequest=0;
   private referenceAvatarChoice:"auto"|"manual"|"procedural"="auto";
@@ -247,6 +250,7 @@ export class Engine {
     this.walkCamera.aspect=this.camera.aspect;this.walkCamera.updateProjectionMatrix();
     const avatar=loadAvatar();this.walker.setProfile(avatar);this.avatarHeight=avatar.height;
     this.scene.add(this.muscleCar.group,this.walker.group);
+    this.muscleCar.setGarage(loadGarage());
 
     this.mats = createMaterials(this.renderer.capabilities.getMaxAnisotropy());
 
@@ -334,6 +338,7 @@ export class Engine {
     this.streetMesh.dispose();
     this.survey.dispose();
     this.tiles.dispose();
+    this.garageStage?.dispose();this.garageStage=null;
     this.muscleCar.dispose();
     this.walker.dispose();
     this.mats.dispose();
@@ -507,6 +512,16 @@ export class Engine {
   setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;if(third&&this.graphicsMode==="detail")void this.ensureReferenceAvatar();}
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
+  setGarageProfile(profile:GarageProfile){const p=normalizeGarage(profile);this.muscleCar.setGarage(p);this.garageStage?.setProfile(p);}
+  openGarage(profile:GarageProfile):boolean{
+    if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed)return false;
+    if(this.garageStage)return true;
+    try{this.garageStage=new GarageStage(normalizeGarage(profile));this.resetInput();this.setMenuOpen(true);return true;}
+    catch(err){console.error("Garage unavailable",err);return false;}
+  }
+  rotateGarage(delta:number){this.garageStage?.rotate(delta);}
+  closeGarage(){this.garageStage?.dispose();this.garageStage=null;this.clock.getDelta();this.setMenuOpen(false);}
+
   setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();if(v==="detail"&&this.walkThirdPerson)void this.ensureReferenceAvatar(); }
   private scanPaused=false;
   private contextLost=false;
@@ -988,6 +1003,7 @@ export class Engine {
     try{this.renderFrame(dt);}catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
   };
   private renderFrame(dt:number){
+    if(this.garageStage){try{this.garageStage.render(this.renderer,this.camera.aspect,this.scene.environment);}catch(err){console.error("Garage render failed",err);this.closeGarage();this.cb.onError("Garage indisponible : fermez le panneau pour reprendre.");}return;}
     if(this.interior){const k=this.keys,forward=THREE.MathUtils.clamp((k.has("KeyW")||k.has("ArrowUp")?1:0)-(k.has("KeyS")||k.has("ArrowDown")?1:0)+this.analog.y,-1,1),side=THREE.MathUtils.clamp((k.has("KeyD")||k.has("ArrowRight")?1:0)-(k.has("KeyA")||k.has("ArrowLeft")?1:0)+this.analog.x,-1,1);this.interior.update(dt,this.yaw,this.pitch,forward,side,k.has("ShiftLeft")||k.has("ShiftRight"),this.camera.aspect);this.renderer.render(this.interior.scene,this.interior.camera);this.publish(false);return;}
     this.step(dt);
     const p = this.camera.position;

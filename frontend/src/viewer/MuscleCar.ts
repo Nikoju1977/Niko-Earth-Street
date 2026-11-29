@@ -1,9 +1,12 @@
 import * as THREE from "three";
+import {normalizeGarage,type GarageProfile} from "./garageProfile";
 // Original 1969 SportsRoof-inspired model. Approximate period proportions, nose points -Z.
 export class MuscleCar {
  readonly group=new THREE.Group();
  private wheels:THREE.Group[]=[];
  private hoverGlow=new THREE.Group();
+ private cabinGroup=new THREE.Group();
+ private rimFinish=new THREE.MeshStandardMaterial({color:0xc2c9cb,metalness:.86,roughness:.3});
  private front:THREE.Group[]=[];
  private rims:THREE.Group[]=[];
  private brakeMat=new THREE.MeshStandardMaterial({color:0x9b1310,emissive:0xff2110,emissiveIntensity:.3,roughness:.25});
@@ -42,15 +45,16 @@ export class MuscleCar {
   const body=loft(sections,this.paint);body.material.side=THREE.DoubleSide;
   // Fastback canopy: steep windscreen, broad roof and sloping rear glass.
   const cabin=[[-.83,.72,.81,.83,.85],[-.22,.64,.82,1.20,1.25],[.38,.64,.82,1.20,1.25],[.95,.68,.83,1.08,1.12],[1.74,.77,.85,.86,.88]];
-  loft(cabin,glass).material.side=THREE.DoubleSide;
+  const canopy=loft(cabin,glass);canopy.material.side=THREE.DoubleSide;
+  this.cabinGroup.position.y=.81;g.add(this.cabinGroup);g.updateMatrixWorld(true);this.cabinGroup.attach(canopy);
   // Roof and longitudinal pillars, offset just above glass.
-  box(1.25,.045,.65,this.paint,0,1.25,.08);
+  this.cabinGroup.attach(box(1.25,.045,.65,this.paint,0,1.25,.08));
   const beam=(a:THREE.Vector3,b:THREE.Vector3,r:number,mat:THREE.Material)=>{
    const q=mesh(new THREE.CylinderGeometry(r,r,a.distanceTo(b),6),mat);q.position.copy(a).add(b).multiplyScalar(.5);q.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize());return q;
   };
   for(const x of [-1,1]){
-   beam(new THREE.Vector3(x*.71,.85,-.83),new THREE.Vector3(x*.63,1.25,-.22),.032,chrome);
-   beam(new THREE.Vector3(x*.63,1.25,.38),new THREE.Vector3(x*.76,.88,1.74),.045,this.paint);
+   this.cabinGroup.attach(beam(new THREE.Vector3(x*.71,.85,-.83),new THREE.Vector3(x*.63,1.25,-.22),.032,chrome));
+   this.cabinGroup.attach(beam(new THREE.Vector3(x*.63,1.25,.38),new THREE.Vector3(x*.76,.88,1.74),.045,this.paint));
    box(.022,.035,1.12,stripe,x*.886,.69,.15);
    box(.13,.095,.16,this.paint,x*.91,.92,-.51);
    box(.10,.065,.018,glass,x*.92,.92,-.42);
@@ -88,13 +92,13 @@ export class MuscleCar {
    const pivot=new THREE.Group();pivot.position.set(x,.34,z);g.add(pivot);this.wheels.push(pivot);if(z<0)this.front.push(pivot);
    const spin=new THREE.Group();pivot.add(spin);this.rims.push(spin);
    const tyre=mesh(new THREE.CylinderGeometry(.34,.34,.24,32),rubber,0,0,0,spin);tyre.rotation.z=Math.PI/2;
-   const rim=mesh(new THREE.CylinderGeometry(.225,.225,.25,28),chrome,0,0,0,spin);rim.rotation.z=Math.PI/2;
+   const rim=mesh(new THREE.CylinderGeometry(.225,.225,.25,28),this.rimFinish,0,0,0,spin);rim.rotation.z=Math.PI/2;
    const insert=mesh(new THREE.CylinderGeometry(.19,.19,.26,24),dark,0,0,0,spin);insert.rotation.z=Math.PI/2;
    const side=Math.sign(x)*.135;
-   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const sp=box(.022,.31,.032,chrome,side,0,0,spin);sp.rotation.x=a;}
-   const hub=mesh(new THREE.CylinderGeometry(.060,.060,.28,16),chrome,0,0,0,spin);hub.rotation.z=Math.PI/2;
-   const lip=mesh(new THREE.TorusGeometry(.221,.015,8,32),chrome,side,0,0,spin);lip.rotation.y=Math.PI/2;
-   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const bolt=mesh(new THREE.CylinderGeometry(.012,.012,.015,6),chrome,side+Math.sign(x)*.015,Math.cos(a)*.078,Math.sin(a)*.078,spin);bolt.rotation.z=Math.PI/2;bolt.castShadow=false;}
+   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const sp=box(.022,.31,.032,this.rimFinish,side,0,0,spin);sp.rotation.x=a;}
+   const hub=mesh(new THREE.CylinderGeometry(.060,.060,.28,16),this.rimFinish,0,0,0,spin);hub.rotation.z=Math.PI/2;
+   const lip=mesh(new THREE.TorusGeometry(.221,.015,8,32),this.rimFinish,side,0,0,spin);lip.rotation.y=Math.PI/2;
+   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const bolt=mesh(new THREE.CylinderGeometry(.012,.012,.015,6),this.rimFinish,side+Math.sign(x)*.015,Math.cos(a)*.078,Math.sin(a)*.078,spin);bolt.rotation.z=Math.PI/2;bolt.castShadow=false;}
   }
   // Fictional lift glow, hidden under the original body when grounded.
   const lift=new THREE.MeshBasicMaterial({color:0x80e8ff,transparent:true,opacity:.35,depthWrite:false,blending:THREE.AdditiveBlending});
@@ -111,5 +115,13 @@ export class MuscleCar {
   this.lampMat.emissiveIntensity=night?3:1.1;
  }
  setColor(hex:string){if(/^#[0-9a-f]{6}$/i.test(hex))this.paint.color.set(hex);}
+ setGarage(input:GarageProfile){
+  const p=normalizeGarage(input);this.setColor(p.color);
+  const surface=p.finish==="gloss"?[.23,1,.13]:p.finish==="satin"?[.39,.45,.32]:[.78,.04,.65];
+  this.paint.roughness=surface[0];this.paint.clearcoat=surface[1];this.paint.clearcoatRoughness=surface[2];
+  this.rimFinish.color.set(p.rims==="chrome"?0xc2c9cb:p.rims==="bronze"?0xb38750:0x343b43);
+  // Same wheelbase, collision envelope and drivetrain; only visual roof proportions vary.
+  this.cabinGroup.scale.set(p.chassis==="suv"?1.07:1,p.chassis==="sport"?.73:p.chassis==="suv"?1.75:1,p.chassis==="sport"?.88:p.chassis==="suv"?1.1:1);
+ }
  dispose(){const geos=new Set<THREE.BufferGeometry>(),mats=new Set<THREE.Material>();this.group.traverse(o=>{if(o instanceof THREE.Mesh){geos.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])mats.add(m);}});geos.forEach(g=>g.dispose());const textures=new Set<THREE.Texture>();mats.forEach(m=>{if(m instanceof THREE.MeshStandardMaterial&&m.bumpMap)textures.add(m.bumpMap);m.dispose();});textures.forEach(t=>t.dispose());}
 }
