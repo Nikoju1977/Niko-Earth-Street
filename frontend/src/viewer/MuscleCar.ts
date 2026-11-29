@@ -3,6 +3,7 @@ import {normalizeGarage,type GarageProfile} from "./garageProfile";
 import {EXTRA_BODIES,isExtraChassis,type ExtraChassis} from "./garageBodies";
 import {makeWheelGeometry,wheelSpokeAngles} from "./wheelDetail";
 import {makeBodySurface} from "./carBodySurface";
+import {makeOptic} from "./vehicleOptics";
 // Original 1969 SportsRoof-inspired model. Approximate period proportions, nose points -Z.
 export class MuscleCar {
  readonly group=new THREE.Group();
@@ -106,6 +107,10 @@ export class MuscleCar {
   }
   // Three separate visual body designs share the tested wheelbase and collision envelope.
   this.classicParts=g.children.filter(o=>!this.wheels.includes(o as THREE.Group));
+  const optical=(parent:THREE.Group,id:GarageProfile["chassis"],rear:boolean,y:number,x:number)=>{
+   const optic=makeOptic(id,rear,{housing:dark,chrome,white:this.lampMat,red:this.brakeMat});
+   optic.position.set(x,y,rear?2.36:-2.36);parent.add(optic);
+  };
   const alternative=(parent:THREE.Group,rows:number[][],roof:number[][],isSUV:boolean)=>{
    parent.add(loft(rows,this.paint,true),loft(roof,glass));
    if(isSUV){
@@ -114,11 +119,11 @@ export class MuscleCar {
     for(const x of [-.88,.88]){box(.06,.21,1.82,dark,x,.35,.08,parent);box(.055,.035,.15,chrome,x,1.08,.38,parent);}
     box(1.70,.22,.11,dark,0,.51,-2.34,parent);box(1.70,.22,.11,dark,0,.51,2.34,parent);
     box(1.28,.27,.055,trim,0,.86,-2.36,parent);
-    for(const x of [-.65,.65]){box(.31,.16,.04,this.lampMat,x,1.04,-2.34,parent);box(.18,.29,.04,this.brakeMat,x,.91,2.34,parent);}
+    for(const x of [-.65,.65]){optical(parent,"suv",false,1.04,x);optical(parent,"suv",true,.91,x);}
    }else{
     box(1.22,.045,.66,this.paint,0,1.07,-.04,parent);
     box(1.76,.05,.16,dark,0,.31,-2.33,parent);box(1.68,.06,.12,dark,0,.37,2.34,parent);
-    for(const x of [-.66,.66]){box(.38,.063,.045,this.lampMat,x,.65,-2.33,parent);box(.36,.065,.045,this.brakeMat,x,.68,2.34,parent);box(.18,.20,.10,this.paint,x,.83,1.80,parent);}
+    for(const x of [-.66,.66]){optical(parent,"sport",false,.65,x);optical(parent,"sport",true,.68,x);box(.18,.20,.10,this.paint,x,.83,1.80,parent);}
     box(1.70,.065,.27,this.paint,0,.98,1.84,parent);box(1.02,.12,.045,dark,0,.49,-2.36,parent);
    }
    for(const x of [-.83,.83]){box(.09,.06,.14,this.paint,x,isSUV?1.22:.82,-.53,parent);box(.025,.035,.14,chrome,x,isSUV?.99:.65,.35,parent);}
@@ -143,8 +148,8 @@ export class MuscleCar {
    if(id==="rally"){for(const x of [-.62,.62])box(.08,.22,.11,trim,x,1.01,1.84,parent);box(1.60,.07,.29,this.paint,0,1.15,1.84,parent);}
    if(id==="gt"){box(.54,.022,.34,satin,0,.81,-1.45,parent);box(1.4,.06,.12,chrome,0,.40,2.36,parent);}
    if(id==="electric")box(1.35,.032,.025,this.lampMat,0,spec.lamp,-2.36,parent);
-   else for(const x of [-.65,.65])box(.27,.095,.035,this.lampMat,x,spec.lamp,-2.36,parent);
-   for(const x of [-.65,.65])box(.30,.075,.035,this.brakeMat,x,spec.lamp,2.36,parent);
+   else for(const x of [-.65,.65])optical(parent,id,false,spec.lamp,x);
+   for(const x of [-.65,.65])optical(parent,id,true,spec.lamp,x);
    box(1.55,.085,.09,dark,0,.41,-2.35,parent);box(1.55,.085,.09,dark,0,.41,2.35,parent);
    for(const x of [-.84,.84]){box(.12,.06,.14,this.paint,x,spec.top*.78,-.56,parent);box(.022,.035,.14,chrome,x,spec.lamp+.07,.25,parent);}
    parent.name="chassis-"+id;g.add(parent);parent.visible=false;
