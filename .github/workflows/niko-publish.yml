@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '07ffcccf8e5eea15026e640e4828139087156985'
+          ref: 'c7cf4aab7a76f234115b7515e63d4d7f865f8a43'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-cross-mode.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -619,7 +619,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '07ffcccf8e5eea15026e640e4828139087156985'
+          ref: 'c7cf4aab7a76f234115b7515e63d4d7f865f8a43'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -627,7 +627,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Validate garage profile
-        run: node --experimental-strip-types --test photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts
+        run: node --experimental-strip-types --test photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-cross-mode.mts
       - name: Compile existing frontend and garage
         working-directory: frontend
         env:
@@ -790,7 +790,7 @@ jobs:
                 await stadium.getByRole("button",{name:"Regarder dans le jeu"}).click();
                 const official=page.getByTestId("stadium-touch-player"),controls=page.getByTestId("stadium-touch-controls");
                 await controls.waitFor();
-                await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el&&getComputedStyle(el).transform.startsWith("matrix3d")&&getComputedStyle(el).visibility==="visible";});
+                await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el&&el.dataset.projected==="true"&&getComputedStyle(el).transform!=="none"&&getComputedStyle(el).visibility==="visible";});
                 assert.match(await official.locator("iframe").getAttribute("src"),/^https:\/\/www\.tiktok\.com\/player\/v1\/6718335390845095173/);
                 await controls.getByRole("button",{name:"Agrandir écran"}).click();
                 await page.getByRole("dialog",{name:"Live TikTok"}).waitFor();
@@ -873,7 +873,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=07ffcccf8e5eea15026e640e4828139087156985")" = '07ffcccf8e5eea15026e640e4828139087156985'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=c7cf4aab7a76f234115b7515e63d4d7f865f8a43")" = 'c7cf4aab7a76f234115b7515e63d4d7f865f8a43'; then exit 0; fi
             sleep 3
           done
           exit 1
