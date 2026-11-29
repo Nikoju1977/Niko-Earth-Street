@@ -27,6 +27,7 @@ import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
 import { WORLD_LOOKS, type WorldLook } from "./worldLook";
 import { createMaterials, type Materials } from "./materials";
+import { sweepWalk, stepJump, initialJump } from "./walkPhysics";
 import { TileManager, type TileStatus } from "./TileManager";
 import { lonLatToWorld, makeOrigin, tileKey, worldToLonLat } from "./geo";
 import { fallbackWeather, fetchLiveWeather, type LiveWeather } from "./weather";
@@ -165,6 +166,7 @@ export class Engine {
   private analog = {x:0,y:0};
   private lookSensitivity = 1;
   private walkSpeed = 1.8;
+  private walkJump={...initialJump};
   private bobEnabled = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   private graphicsMode: GraphicsMode = "auto";
   private viewFov = 70;
@@ -505,10 +507,10 @@ export class Engine {
   private scanPaused=false;
   private contextLost=false;
   private renderFailed=false;
-  setScanPaused(paused:boolean){if(this.disposed)return;this.scanPaused=paused;this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.clock.getDelta();}
+  setScanPaused(paused:boolean){if(this.disposed)return;this.walkJump={...initialJump};this.scanPaused=paused;this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.clock.getDelta();}
   private menuOpen=false;
-  setMenuOpen(open:boolean){if(open===this.menuOpen)return;this.menuOpen=open;this.keys.clear();this.analog={x:0,y:0};this.drag=null;if(open&&document.pointerLockElement===this.renderer.domElement)document.exitPointerLock();}
-  private resetInput(){this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
+  setMenuOpen(open:boolean){if(open===this.menuOpen)return;this.menuOpen=open;this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;if(open&&document.pointerLockElement===this.renderer.domElement)document.exitPointerLock();}
+  private resetInput(){this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
 
   setVirtualKey(code: string, down: boolean) {
     if(this.menuOpen&&down)return;
@@ -947,12 +949,15 @@ export class Engine {
     }
     const nx = p.x + this.vel.x * dt, nz = p.z + this.vel.z * dt;
     if (this.mode === "walk") {
-      const stuck = this.blocked(p.x, p.z); // spawned inside a building: let the player walk out
-      const canWalk=(x:number,z:number)=>!this.blocked(x,z)&&!this.traffic.blocks(x,z,false);
-      if (stuck || canWalk(nx, nz)) { p.x = nx; p.z = nz; }
-      else if (canWalk(nx, p.z)) { p.x = nx; this.vel.z = 0; }
-      else if (canWalk(p.x, nz)) { p.z = nz; this.vel.x = 0; }
-      else this.vel.set(0, 0, 0);
+      const canWalk=(x:number,z:number)=>this.tiles.heightAt(x,z)!==null&&!this.blocked(x,z)&&!this.traffic.blocks(x,z,false);
+      // Preserve a bounded recovery from an initial footprint, without disabling collision globally.
+      if(this.blocked(p.x,p.z)&&gt!==null&&wish.lengthSq()>.001){
+        const s=this.tiles.spawnNear(p.x,p.z,0);
+        if(s&&Math.hypot(s.x-p.x,s.z-p.z)<=25&&canWalk(s.x,s.z)){p.x=s.x;p.z=s.z;}
+      }
+      const result=sweepWalk(p.x,p.z,this.vel.x*dt,this.vel.z*dt,canWalk);
+      p.x=result.x;p.z=result.z;if(result.hitX)this.vel.x=0;if(result.hitZ)this.vel.z=0;
+      this.walkJump=stepJump(this.walkJump,dt,k.has("Space")&&!this.menuOpen,this.tiles.heightAt(p.x,p.z)!==null&&!this.blocked(p.x,p.z));
       const moving = Math.hypot(this.vel.x, this.vel.z);
       this.bob += dt * moving * 2.2;
       const base = THREE.MathUtils.lerp(this.agl, EYE, 1 - Math.exp(-dt * 3));
@@ -967,7 +972,7 @@ export class Engine {
         this.targetY = this.agl;
       }
     }
-    p.y = this.ground + this.agl;
+    p.y = this.ground + this.agl + (this.mode==="walk"?this.walkJump.offset:0);
   }
 
   private loop = () => {
@@ -1065,7 +1070,7 @@ export class Engine {
     const driving=this.mode==="car"&&!this.busy;
     const walking=this.mode==="walk"&&!this.busy&&this.walkThirdPerson;
     this.walker.group.visible=walking;
-    if(driving||walking)this.contactPatch.update(p.x,p.z,this.yaw,driving,this.flight?Math.max(0,this.flight.y-this.ground):0,this.nightStrength,(x,z)=>this.tiles.heightAt(x,z));else this.contactPatch.hide();
+    if(driving||walking)this.contactPatch.update(p.x,p.z,this.yaw,driving,this.flight?Math.max(0,this.flight.y-this.ground):walking?this.walkJump.offset:0,this.nightStrength,(x,z)=>this.tiles.heightAt(x,z));else this.contactPatch.hide();
     this.muscleCar.group.visible=driving;
     if(driving){
       const carY=this.flight?.y??this.ground;
@@ -1090,7 +1095,7 @@ export class Engine {
       }
     }else if(walking){
       this.chaseReady=false;
-      this.walker.update(p.x,this.ground,p.z,this.yaw,this.vel.x,this.vel.z,dt);
+      this.walker.update(p.x,this.ground+this.walkJump.offset,p.z,this.yaw,this.vel.x,this.vel.z,dt);
       const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw);
       // Cinematic shoulder camera: speed-responsive framing, quick obstruction
       // avoidance, gradual recovery and independently damped look target.
@@ -1104,11 +1109,11 @@ export class Engine {
       }
       this.walkDistance=!this.walkCameraReady?clearDistance:clearDistance<this.walkDistance?clearDistance:THREE.MathUtils.lerp(this.walkDistance,clearDistance,damping(dt,3.8));
       const distance=this.walkDistance,q=shoulder*Math.min(1,distance/2);
-      const y=this.ground+this.avatarHeight+.5+Math.sin(-this.pitch)*Math.min(distance,2);
+      const y=this.ground+this.walkJump.offset+this.avatarHeight+.5+Math.sin(-this.pitch)*Math.min(distance,2);
       this.walkDesired.set(p.x+sy*distance+cy*q,y,p.z+cy*distance-sy*q);
       const floor=this.tiles.heightAt(this.walkDesired.x,this.walkDesired.z);
       if(floor!==null)this.walkDesired.y=Math.max(this.walkDesired.y,floor+.45);
-      this.walkTarget.set(p.x-sy*.65+cy*q*.4,this.ground+this.avatarHeight*.77+Math.sin(this.pitch)*1.6,p.z-cy*.65-sy*q*.4);
+      this.walkTarget.set(p.x-sy*.65+cy*q*.4,this.ground+this.walkJump.offset+this.avatarHeight*.77+Math.sin(this.pitch)*1.6,p.z-cy*.65-sy*q*.4);
       const reset=!this.walkCameraReady||this.walkCamera.position.distanceTo(this.walkDesired)>12;
       if(reset){this.walkCamera.position.copy(this.walkDesired);this.walkLook.copy(this.walkTarget);this.walkCameraReady=true;}
       else {if(clearDistance<desiredDistance)this.walkCamera.position.copy(this.walkDesired);else this.walkCamera.position.lerp(this.walkDesired,damping(dt,9));this.walkLook.lerp(this.walkTarget,damping(dt,12));}
