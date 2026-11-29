@@ -2,6 +2,7 @@ import * as THREE from "three";
 import {PsyShow} from "./PsyShow";
 import {quietSpectrum,type Spectrum} from "./psyAudio";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {MeshoptDecoder} from "three/addons/libs/meshopt_decoder.module.js";
 import {RemoteAvatars} from "./RemoteAvatars";
 import type {RemotePlayer} from "./connect";
 import {STADIUM_ORIGIN,stadiumStep,stadiumPosition,inStadium,inspectStadiumGLB} from "./stadiumLogic";
@@ -38,7 +39,7 @@ export class RaveStadium{
  }
  /** DOM overlay uses the real screen geometry and camera, not a screen-space guess. */
  screenCorners(rect:DOMRect){
-  this.camera.updateMatrixWorld();this.screen.updateWorldMatrix(true,false);
+  this.camera.updateMatrixWorld(true);this.screen.updateWorldMatrix(true,false);
   const corners=[[-15,8.4375],[15,8.4375],[15,-8.4375],[-15,-8.4375]].map(([x,y])=>new THREE.Vector3(x,y,0).applyMatrix4(this.screen.matrixWorld));
   if(this.camera.position.z<=this.screen.position.z||rect.width<=0||rect.height<=0)return null;
   if(corners.some(p=>p.clone().applyMatrix4(this.camera.matrixWorldInverse).z>=-.15))return null;
@@ -58,7 +59,7 @@ export class RaveStadium{
   this.screenMat.needsUpdate=true;
  }
  async importScan(bytes:ArrayBuffer){
-  inspectStadiumGLB(bytes);const token=++this.token;const gltf=await new GLTFLoader().parseAsync(bytes,"");const model=gltf.scene;
+  inspectStadiumGLB(bytes);const token=++this.token;const gltf=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes,"");const model=gltf.scene;
   if(this.disposed||token!==this.token){release(model);return false;}
   const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());if(![size.x,size.y,size.z].every(Number.isFinite)||Math.max(size.x,size.z)<.001){release(model);throw Error("Dimensions GLB invalides");}
   if(this.imported){this.scene.remove(this.imported);release(this.imported);}

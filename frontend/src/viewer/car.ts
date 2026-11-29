@@ -9,10 +9,12 @@ export const initialDrive={rpm:V8.idle,gear:1,shift:0,slip:0};
 export function engineTorque(rpm:number){const r=clamp(rpm,V8.idle,V8.redline);for(let i=1;i<curve.length;i++){const [x,y]=curve[i], [a,b]=curve[i-1];if(r<=x)return b+(y-b)*(r-a)/(x-a);}return curve[curve.length-1][1];}
 export function driveCar(state:CarState,input:CarInput,dt:number,blocked:(x:number,z:number,yaw:number)=>boolean,onImpact?:(speed:number,x:number,z:number,yaw:number)=>void):CarState{
  let s={...state};
+ if(!Number.isFinite(s.speed)||!Number.isFinite(s.rpm)||!Number.isFinite(s.steer)||!Number.isFinite(s.shift)||!Number.isInteger(s.gear)||s.gear===0||s.gear< -1||s.gear>6)s={...s,speed:0,steer:0,...initialDrive};
+ if(![s.x,s.z,s.yaw].every(Number.isFinite))return {...s,x:0,z:0,yaw:0,speed:0,steer:0,...initialDrive};
  const duration=clamp(Number.isFinite(dt)?dt:0,0,.05);
  const steps=Math.max(1,Math.ceil(duration*120)),h=duration/steps;
  for(let i=0;i<steps;i++){
-  const t=clamp(input.throttle,-1,1), turn=clamp(input.steer,-1,1);
+  const t=clamp(Number.isFinite(input.throttle)?input.throttle:0,-1,1), turn=clamp(Number.isFinite(input.steer)?input.steer:0,-1,1);
   const opposite=Math.abs(s.speed)>.25&&t*s.speed<0;
   let gear=s.gear,shift=Math.max(0,s.shift-h);
   if(Math.abs(s.speed)<.25&&t<-.05&&!input.brake)gear=-1;
