@@ -514,3 +514,9 @@
  .raus-world[data-touch=true] :is(.world-walk-camera,.niko-stadium-actions){bottom:calc(var(--touch-bottom) + 62px);right:76px}
  .raus-world[data-touch=true] [data-testid=world-minimap]{bottom:calc(var(--touch-bottom) + 90px);width:72px;height:72px}
 }
+
+/* One scroll surface and persistent close control for the Rave console. */
+.raus-world.niko-quick-ui .niko-rave-console{overflow:hidden}
+.raus-world.niko-quick-ui .niko-rave-console>summary{position:relative;min-height:48px;box-sizing:border-box}
+.raus-world.niko-quick-ui .niko-rave-console-body{overflow-y:auto;overflow-x:hidden;min-width:0;scroll-padding-bottom:16px}
+.niko-rave-console-body .niko-rave,.niko-rave-console-body .niko-stadium{min-width:0;box-sizing:border-box}
