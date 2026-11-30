@@ -28,3 +28,17 @@ export function motionRate(a:ArrayLike<number>,b:ArrayLike<number>,seconds:numbe
  return Number.isFinite(speed)&&Number.isFinite(degrees)?{speed,degrees}:null;
 }
 export function photoScore(light:number,sharpness:number){if(!Number.isFinite(light)||!Number.isFinite(sharpness)||light<25||light>235)return -1;return Math.log1p(Math.max(0,sharpness))*(1-Math.abs(light-128)/200);}
+
+// A bad depth pixel must not terminate a complete scan. Only normalized view pixels are queried.
+export function readDepthGrid(columns:number,rows:number,read:(u:number,v:number)=>number){
+ if(!Number.isInteger(columns)||!Number.isInteger(rows)||columns<2||rows<2||columns>160||rows>120)throw Error("Invalid depth grid");
+ const raw=new Array<number>(columns*rows);let errors=0;
+ for(let y=0;y<rows;y++)for(let x=0;x<columns;x++){
+  try{const depth=read((x+.5)/columns,(y+.5)/rows);raw[y*columns+x]=usableDepth(depth)?depth:NaN;}
+  catch{raw[y*columns+x]=NaN;errors++;}
+ }
+ return {raw,errors};
+}
+export function trackedPose(projection:ArrayLike<number>,transform:ArrayLike<number>){
+ return projection.length===16&&transform.length===16&&Array.from(projection).every(Number.isFinite)&&Array.from(transform).every(Number.isFinite)&&Math.abs(projection[0]*projection[5]-projection[4]*projection[1])>1e-8&&Math.abs(transform[15]-1)<.01&&[0,4,8].every(i=>Math.abs(Math.hypot(transform[i],transform[i+1],transform[i+2])-1)<.05);
+}
