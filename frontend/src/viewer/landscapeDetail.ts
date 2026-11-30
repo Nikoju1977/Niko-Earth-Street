@@ -1,6 +1,6 @@
 // Original shared procedural profiles. Tree silhouettes are illustrative, not botanical surveys.
 export const CONIFER_PROFILE:readonly (readonly [number,number])[]=[
- [0,0],[.82,0],[1,.16],[.65,.23],[.80,.43],[.46,.51],[.58,.72],[.28,.78],[.37,1.02],[0,2.6]
+ [0,0],[.82,0],[1,.16],[.65,.23],[.80,.43],[.46,.51],[.58,.72],[.28,.78],[.37,1.02],[.24,1.12],[.30,1.42],[.19,1.52],[.23,1.84],[.13,1.94],[.16,2.26],[0,2.6]
 ];
 export function canopyRadius(x:number,y:number,z:number){
  return 1+.08*Math.sin(x*9+y*4+z*6)+.06*Math.cos(z*11-x*5+y*7);
