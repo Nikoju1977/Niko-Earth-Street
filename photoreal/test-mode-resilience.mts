@@ -104,3 +104,10 @@ test("agent Rave: FFT bins genuinely overlap bass band",()=>{
  assert.equal(playbackOffset(0,2000,10),2);
  assert(Number.isFinite(playbackOffset(-Number.MAX_VALUE,Number.MAX_VALUE,10)));
 });
+
+test("agent automobile: finite corrupt values are physically bounded even at zero time",()=>{
+ const s={x:1,z:2,yaw:0,speed:1,steer:0,...initialDrive};const input={throttle:0,steer:0,brake:false,boost:false};
+ const r=driveCar({...s,speed:1e90,rpm:1e90,steer:1e90,shift:1e90,slip:1e90},input,0,()=>false);
+ assert(r.speed<=61.1&&r.speed>=-6);assert(r.rpm>=initialDrive.rpm&&r.rpm<=10000);assert(Math.abs(r.steer)<=1&&r.shift>=0&&r.shift<=.22&&r.slip>=0&&r.slip<=1);
+ assert.deepEqual(driveCar(s,input,0,()=>false),s);assert(driveCar(s,{...input,throttle:1},.05,()=>false).speed>1);
+});
