@@ -24,3 +24,8 @@ test("tree silhouettes remain bounded and deterministic",()=>{
  for(let i=0;i<100;i++){const r=canopyRadius(Math.sin(i),Math.cos(i),Math.sin(i*2));assert(r>=.859&&r<=1.141);}
 });
 test("procedural texture noise is repeatable and stays in range",()=>{const a=seededNoise(123),b=seededNoise(123);for(let i=0;i<100;i++){const x=a();assert.equal(x,b());assert(x>=0&&x<1);}assert.notEqual(seededNoise(1)(),seededNoise(2)());});
+
+import {cleanRoadPoints,interiorPortal,roadNormal} from "../frontend/src/viewer/roadGeometry.ts";
+test("road geometry ignores duplicate or corrupt points before bridge and tunnel construction",()=>{assert.deepEqual(cleanRoadPoints([[0,0],[0,0],[.00001,0],[10,4]]),[[0,0],[10,4]]);assert.deepEqual(cleanRoadPoints([[0,0],[NaN,4]]),[]);assert.deepEqual(cleanRoadPoints([]),[]);});
+test("tunnel portal margins are tile-relative across positive and negative origins",()=>{for(const [ox,oz] of [[0,0],[-4000,8000],[12000,-9000]]){assert(interiorPortal([ox+50,oz+70],ox,oz,1000,40));assert(!interiorPortal([ox+39,oz+70],ox,oz,1000,40));assert(!interiorPortal([ox+961,oz+70],ox,oz,1000,40));}});
+test("road slopes produce physical unit normals and underside winding is reversed",()=>{const a=[0,0,0],b=[0,2,-10],c=[-4,2,-10];const n=roadNormal(a,b,c)!;assert(n[1]>0&&n[2]>0);assert(Math.abs(Math.hypot(...n)-1)<1e-12);assert.deepEqual(roadNormal(a,a,c),null);const reverse=roadNormal(c,b,a)!;assert(n.every((v,i)=>Math.abs(v+reverse[i])<1e-12));});
