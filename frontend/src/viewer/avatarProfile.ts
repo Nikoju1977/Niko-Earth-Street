@@ -39,3 +39,9 @@ export const AVATAR_STYLES:Record<string,AvatarProfile>={
  rave:normalizeAvatar({...defaultAvatar,jacket:"#553654",trousers:"#232035",boots:"#171720",hairstyle:"long",hair:"#352629"}),
  outdoor:normalizeAvatar({...defaultAvatar,jacket:"#44543c",trousers:"#45423b",boots:"#332c24",hairstyle:"short",hair:"#57412e"})
 };
+
+/** The bundled animated reference must not replace a customized saved character. */
+export function prefersReferenceAvatar(profile:AvatarProfile):boolean {
+ const p=normalizeAvatar(profile);
+ return (Object.keys(defaultAvatar) as (keyof AvatarProfile)[]).every(k=>typeof p[k]==="string"?String(p[k]).toLowerCase()===String(defaultAvatar[k]).toLowerCase():p[k]===defaultAvatar[k]);
+}
