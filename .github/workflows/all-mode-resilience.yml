@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - domain: graphics-mobility
-            suite: 'photoreal/test-mode-resilience.mts photoreal/test-sky.mts photoreal/test-motion.mts photoreal/test-cross-mode.mts photoreal/test-flight.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-interior.mts photoreal/test-avatar.mts'
+            suite: 'photoreal/test-mode-resilience.mts photoreal/test-sky.mts photoreal/test-motion.mts photoreal/test-cross-mode.mts photoreal/test-flight.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-interior.mts photoreal/test-avatar.mts photoreal/test-car-body-surface.mts photoreal/test-car-headlights.mts photoreal/test-garage-studio.mts photoreal/test-vehicle-optics.mts photoreal/test-wheel-detail.mts'
           - domain: geography
             suite: 'photoreal/test-mapping.mts photoreal/test-radar.mts photoreal/test-traffic.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts'
           - domain: scanner
