@@ -6,7 +6,7 @@ import * as THREE from "three";
 import type { MeshArrays, TileBuild, WorkerReply, WorldPlace, WorldPoi } from "./buildTypes";
 import { ROAD_MATS } from "./buildTypes";
 import type { Origin } from "./geo";
-import { tileKey, worldToGlobal } from "./geo";
+import { tileKey, worldToGlobal, lonLatToWorld } from "./geo";
 import { createGroundFacade, type Materials } from "./materials";
 import {CONIFER_PROFILE,CONIFER_PROFILE_COARSE,canopyRadius} from "./landscapeDetail";
 import { sampleGrid } from "./terrain";
@@ -521,7 +521,7 @@ export class TileManager {
       g.add(tm);
     }
     for (const m of ROAD_MATS) { add(b.roads[m], this.mats.roads[m], false); add(b.surfaceRoads[m],this.mats.roads[m],false,true,"surface-road"); }
-    add(b.walls, this.mats.walls, true);
+    add(b.walls, this.mats.walls, true,true,"facade-wall");
     for (const w of b.groundWalls) add(w.arrays, this.groundMaterial(w.key), true);
     if (b.stationAtlas && b.stationSigns.pos.length) {
       const geo = geometry(b.stationSigns);
@@ -538,7 +538,7 @@ export class TileManager {
       }
     }
 
-    add(b.plainWalls, this.mats.stone, true);
+    add(b.plainWalls, this.mats.stone, true,true,"facade-wall");
     add(b.roofs, this.mats.roofs, true, false,"photo-roofs");
     const roofMesh=g.getObjectByName("photo-roofs") as THREE.Mesh|undefined;
     if(roofMesh){const p=roofMesh.geometry.getAttribute("position"),uv=new Float32Array(p.count*2);for(let i=0;i<p.count;i++){uv[i*2]=p.getX(i);uv[i*2+1]=p.getZ(i);}roofMesh.geometry.setAttribute("uv",new THREE.BufferAttribute(uv,2));}
@@ -670,6 +670,31 @@ export class TileManager {
     });
     e.group = undefined;
     e.build = undefined;
+  }
+
+  // Explicitly calibrated facade previews. The texture lives only with its loaded tile.
+  applyFacade(camera:THREE.Camera,canvas:HTMLCanvasElement,photo:{lat:number;lon:number;author:string;license:string}){
+    camera.updateMatrixWorld(true);
+    const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(0,0),camera);ray.far=45;
+    const walls:THREE.Mesh[]=[];
+    for(const e of this.tiles.values())if(e.group?.visible)for(const child of e.group.children)if(child instanceof THREE.Mesh&&child.name==="facade-wall"){child.updateMatrixWorld(true);walls.push(child);}
+    const hit=ray.intersectObjects(walls,false)[0];if(!hit||hit.faceIndex==null)throw Error("Visez une façade proche en vue piéton première personne");
+    const mesh=hit.object as THREE.Mesh,p=mesh.geometry.getAttribute("position"),start=Math.floor(hit.faceIndex/2)*6;
+    if(mesh.geometry.index||start+5>=p.count)throw Error("Mur non calibrable");
+    const v=Array.from({length:6},(_,i)=>new THREE.Vector3().fromBufferAttribute(p,start+i));
+    const a=v[0],b=v[2],d=v[4],c=v[1],horizontal=b.clone().sub(a),vertical=d.clone().sub(a);
+    if(Math.abs(horizontal.y)>.03||Math.hypot(vertical.x,vertical.z)>.03||horizontal.length()<1||vertical.y<1||c.distanceTo(b.clone().add(vertical))>.05||v[3].distanceTo(a)>.05||v[5].distanceTo(c)>.05)throw Error("Cette surface n’est pas une façade rectangulaire");
+    const centre=a.clone().add(b).multiplyScalar(.5).applyMatrix4(mesh.matrixWorld),source=lonLatToWorld(this.origin,photo.lat,photo.lon);
+    if(!Number.isFinite(source.x+source.z)||Math.hypot(source.x-centre.x,source.z-centre.z)>70)throw Error("Photo trop éloignée du mur visé");
+    const group=mesh.parent;if(!group)throw Error("Tuile indisponible");
+    const key=mesh.uuid+":"+start;
+    const previous=group.children.find(o=>o.userData.facadeKey===key) as THREE.Mesh|undefined;
+    if(previous){group.remove(previous);previous.geometry.dispose();const m=previous.material as THREE.MeshStandardMaterial;m.map?.dispose();m.dispose();}
+    const existing=group.children.filter(o=>o.userData.facadeKey);if(existing.length>=8)throw Error("Limite de huit façades photographiques par tuile");
+    const normal=new THREE.Vector3().crossVectors(c.clone().sub(a),b.clone().sub(a)).normalize();
+    const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(v.flatMap(p=>p.clone().addScaledVector(normal,.025).toArray()),3));geo.setAttribute("uv",new THREE.Float32BufferAttribute([0,0,1,1,1,0,0,0,0,1,1,1],2));geo.computeVertexNormals();
+    const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=Math.min(4,this.aniso);
+    const overlay=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map,roughness:.88,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));overlay.receiveShadow=true;overlay.userData={own:true,facadeKey:key,author:photo.author,license:photo.license};group.add(overlay);
   }
 
   private near(x: number, z: number, pad: number) {
