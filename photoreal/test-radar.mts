@@ -20,3 +20,5 @@ test("GPS and RTK uncertainty are never rounded down; claimed centimetre thresho
  const b={...a,lon:.01/6378137*180/Math.PI};const r=compareRtk(a,b);assert(Math.abs(r.distance-.01)<1e-6&&r.centimetricDeclared);assert(!compareRtk(a,{...b,solution:"float"}).centimetricDeclared);assert(!compareRtk(a,{...b,horizontal95M:.015}).centimetricDeclared);
  assert.throws(()=>parseRtk({...a,horizontal95M:0},2000));
 });
+
+test("agent geodesy rejects distant and antipodal radar aliases",()=>{const a={lat:0,lon:0,heading:0};assert.throws(()=>preciseVirtualRelative(a,{lat:0,lon:180}));assert.throws(()=>preciseVirtualRelative(a,{lat:0,lon:1}));assert(Math.abs(preciseVirtualRelative(a,{lat:0,lon:1000/6378137*180/Math.PI}).distance-1000)<.00001);const p=localMetric({lat:0,lon:179.99999995},{lat:0,lon:-179.99999995});assert(p.distance>.01&&p.distance<.012);});
