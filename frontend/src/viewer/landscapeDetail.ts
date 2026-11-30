@@ -12,3 +12,8 @@ export function seededNoise(seed:number){
 
 // Metric UV coordinates keep photographic plaster from collapsing to a single texel.
 export function wallUV(distance:number,height:number,plain:boolean,width=3.6,storey=3.3):[number,number]{return [distance/(plain?2:width),height/(plain?2:storey)];}
+
+// Distant tiles retain the original low-poly crown budget. Detailed tiles use the agent profile.
+export const CONIFER_PROFILE_COARSE:readonly (readonly [number,number])[]=[
+ [0,0],[.82,0],[1,.16],[.65,.23],[.80,.43],[.46,.51],[.58,.72],[.28,.78],[.37,1.02],[0,2.6]
+];
