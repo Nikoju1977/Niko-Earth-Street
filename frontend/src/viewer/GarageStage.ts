@@ -25,6 +25,7 @@ export class GarageStage{
   this.platform.position.y=-.065;this.rim.rotation.x=-Math.PI/2;this.rim.position.y=.006;this.scene.add(this.platform,this.rim,this.car.group);this.car.group.visible=true;this.car.setGarage(profile);
  }
  setProfile(profile:GarageProfile){this.car.setGarage(profile);}
+ setDamage(front:number,rear:number){this.car.setDamage(front,rear);}
  rotate(delta:number){if(Number.isFinite(delta))this.angle+=delta;}
  render(renderer:THREE.WebGLRenderer,_aspect:number,env:THREE.Texture|null){
   if(!this.studioTried){this.studioTried=true;let room:RoomEnvironment|undefined,pmrem:THREE.PMREMGenerator|undefined;try{room=new RoomEnvironment();pmrem=new THREE.PMREMGenerator(renderer);this.studio=pmrem.fromScene(room,.06);}catch{this.studio=null;}finally{room?.dispose();pmrem?.dispose();}}
