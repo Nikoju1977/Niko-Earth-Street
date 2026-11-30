@@ -305,7 +305,10 @@ function densify(src: Pt[], step: number): Pt[] {
 
 function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c: number[], taper = 0, base?: number, down = false, step = 12) {
   if (rawPts.length < 2) return;
-  const pts = densify(rawPts, step);
+  // Remove consecutive coincident points before computing ribbon normals.
+  const clean = rawPts.filter((p, i) => i === 0 || Math.hypot(p[0] - rawPts[i - 1][0], p[1] - rawPts[i - 1][1]) > 1e-6);
+  if (clean.length < 2) return;
+  const pts = densify(clean, step);
   const n = pts.length;
   if (n < 2) return;
   const hw = w / 2;
@@ -320,8 +323,10 @@ function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c:
   for (let i = 0; i < n; i++) {
     const n1 = segN[Math.max(0, i - 1)], n2 = segN[Math.min(n - 2, i)];
     let mx = n1[0] + n2[0], mz = n1[1] + n2[1];
-    const ml = Math.hypot(mx, mz) || 1;
-    mx /= ml; mz /= ml;
+    const ml = Math.hypot(mx, mz);
+    // Reversal: retain a full-width cross section instead of collapsing both edges.
+    if (ml < 1e-6) { mx = n2[0]; mz = n2[1]; }
+    else { mx /= ml; mz /= ml; }
     const k = hw / Math.max(0.45, mx * n2[0] + mz * n2[1]);
     L.push([pts[i][0] + mx * k, pts[i][1] + mz * k]);
     R.push([pts[i][0] - mx * k, pts[i][1] - mz * k]);
@@ -354,7 +359,21 @@ function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c:
       [L[i + 1][0], yl[i + 1], L[i + 1][1], 0, V[i + 1]],
       [L[i][0], yl[i], L[i][1], 0, V[i]],
     ];
-    for (const [x, yy, z, uu, vv] of (down ? [...v6].reverse() : v6)) acc.v(x, yy, z, 0, ny, 0, uu, vv, c);
+    const vertices = down ? [...v6].reverse() : v6;
+    for (let j = 0; j < vertices.length; j += 3) {
+      const [a, b, e] = vertices.slice(j, j + 3);
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = e[0] - a[0], vy = e[1] - a[1], vz = e[2] - a[2];
+      let nx = uy * vz - uz * vy, normalY = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const length = Math.hypot(nx, normalY, nz);
+      if (length > 1e-8) {
+        const scale = (normalY * ny < 0 ? -1 : 1) / length;
+        nx *= scale; normalY *= scale; nz *= scale;
+      } else {
+        nx = 0; normalY = ny; nz = 0;
+      }
+      for (const [x, yy, z, uu, vv] of [a, b, e]) acc.v(x, yy, z, nx, normalY, nz, uu, vv, c);
+    }
   }
 }
 
@@ -820,7 +839,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
       // Chaussée 3D nette à pied (texture asphalte/pavé/gravier/rail), sans trottoir 3D
       // (les trottoirs sont peints sur groundImage dessous) et hiérarchisée en Y pour des carrefours propres.
       const dy = 0.09 + st.order * 0.012;
-      ribbon(surfaceRoads[st.mat], pts, st.w, dy, st.mat === "major" ? 9 : st.mat === "paving" ? 2 : 6, WHITE, 0, undefined, false, 12);
+      ribbon(surfaceRoads[st.mat], pts, st.w, dy, st.mat === "major" ? 9 : st.mat === "paving" ? 2 : 6, WHITE, 0, undefined, false, 6);
     }
     if (r.kind !== "motorway" && r.kind !== "trunk" && r.kind !== "rail") {
       for (let i = 0; i < pts.length - 1; i++) {

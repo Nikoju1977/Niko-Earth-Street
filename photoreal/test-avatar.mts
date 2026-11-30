@@ -27,3 +27,12 @@ test("metric landmarks recover yaw and translation and reject collinear or incoh
 
 import {locomotionMode} from "../frontend/src/viewer/avatarProfile.ts";
 test("animation transitions use hysteresis and preserve optional run fallback",()=>{assert.equal(locomotionMode("idle",.12,true),"idle");assert.equal(locomotionMode("walk",.12,true),"walk");assert.equal(locomotionMode("walk",2.7,true),"walk");assert.equal(locomotionMode("run",2.7,true),"run");assert.equal(locomotionMode("run",3,false),"walk");assert.equal(locomotionMode("run",NaN,true),"idle");});
+
+import {jacketSurface,blinkAmount} from "../frontend/src/viewer/characterDetail.ts";
+import {remoteAvatarProfile} from "../frontend/src/viewer/avatarProfile.ts";
+test("tailored jacket UVs match vertices and seam, exterior triangle winding",()=>{
+ const {positions:p,uvs:u,indices:i}=jacketSurface();assert.equal(p.length/3,u.length/2);assert(p.every(Number.isFinite));assert(u.every(v=>v>=0&&v<=1));assert(i.every(v=>Number.isInteger(v)&&v>=0&&v<p.length/3));assert.deepEqual(p.slice(0,3),p.slice(32*3,33*3));assert.equal(u[0],0);assert.equal(u[64],1);
+ const [a,b,c]=i.slice(0,3).map(k=>p.slice(3*k,3*k+3));const ab=b.map((v,k)=>v-a[k]),ac=c.map((v,k)=>v-a[k]);assert(ab[1]*ac[2]-ab[2]*ac[1]>0);
+});
+test("blink animation is bounded and deterministic",()=>{assert.equal(blinkAmount(NaN),0);assert.equal(blinkAmount(0),0);assert(blinkAmount(2.85)>.99);for(let t=0;t<10;t+=.01)assert(blinkAmount(t)>=0&&blinkAmount(t)<=1);});
+test("remote characters have stable valid diverse styles",()=>{const p=remoteAvatarProfile("player-1");assert.deepEqual(p,remoteAvatarProfile("player-1"));assert.deepEqual(p,normalizeAvatar(p));const variants=new Set(Array.from({length:20},(_,i)=>JSON.stringify(remoteAvatarProfile("player-"+i))));assert(variants.size>5);});

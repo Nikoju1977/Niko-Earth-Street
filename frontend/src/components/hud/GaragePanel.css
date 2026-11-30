@@ -24,3 +24,11 @@
 .niko-garage .ng-models button[aria-pressed=true] svg{color:#7ad8e9}
 @media(max-width:600px) and (orientation:portrait){.niko-garage{max-height:53dvh}.niko-garage header{position:sticky;top:0;background:#101722;z-index:2}.ng-controls{grid-template-columns:1fr}}
 @media(orientation:landscape) and (max-height:600px){.niko-garage{inset:0 0 0 auto;margin:0;width:min(42vw,420px);height:100dvh;max-height:100dvh;border-radius:12px 0 0 12px;padding:9px}.ng-controls{grid-template-columns:1fr}.niko-garage button{min-height:44px}}
+
+.niko-garage .ng-models{max-height: min(230px,32dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}.niko-garage .ng-models button{min-height:76px}
+
+.niko-garage{background:linear-gradient(155deg,#1d2b3bf9,#0b111cfb 75%);border-color:#6f99b777;box-shadow:0 -8px 32px #0007;color:#f5f8ff}
+.niko-garage h2{letter-spacing:.035em;color:#e3f2ff}
+.niko-garage .ng-models button{background:linear-gradient(150deg,#263c51,#121e2c);box-sizing:border-box}
+.niko-garage .ng-models button[aria-pressed=true]{background:linear-gradient(150deg,#29495c,#182c40);box-shadow:inset 0 0 0 1px #101722,0 0 8px #80c4e42b}
+.niko-garage .ng-footer button{max-width:100%;white-space:normal;overflow-wrap:anywhere}

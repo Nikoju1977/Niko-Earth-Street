@@ -1,0 +1,44 @@
+name: NIKO isolated Rave media QA
+on:
+  push:
+    branches: ['fix/rave-isolated-media-qa','upgrade/agentic-character-quality']
+    paths: ['frontend/src/components/hud/StadiumPanel.tsx','frontend/src/components/hud/RavePanel.css','frontend/src/rave-media-qa.tsx','frontend/rave-media-qa.html','photoreal/rave-media-browser-qa.mjs','.github/workflows/niko-rave-isolated-qa.yml']
+permissions:
+  contents: read
+jobs:
+  media:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [mp4, provider-removed]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: npm ci && npm run build
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/rave-qa" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/rave-qa/node_modules/.bin/playwright" install --with-deps chrome
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=24 -t 10 -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$RUNNER_TEMP/qa-h264.mp4"
+          cp photoreal/rave-media-browser-qa.mjs "$RUNNER_TEMP/rave-qa/test.mjs"
+          (cd frontend && npm run dev -- --host 127.0.0.1 --port 4177 --strictPort) > "$RUNNER_TEMP/rave-vite.log" 2>&1 &
+          for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:4177/rave-media-qa.html >/dev/null; then break; fi; sleep 1; done
+          node "$RUNNER_TEMP/rave-qa/test.mjs"
+        env:
+          QA_MODE: ${{ matrix.mode }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-rave-${{ matrix.mode }}
+          path: |
+            ${{ runner.temp }}/rave-vite.log
+            ${{ runner.temp }}/*-failure.png

@@ -27,10 +27,10 @@ import {validAppearance,type LocalAppearance} from "./photoMesh";
 import {validFix,validPhotos,type Fix,type Photos} from "./realityFix";
 import {footprint,validCalibration,horizontalDistance,verticalAnchor,verticalPlacement,type VerticalAnchor,type Calibration} from "./realityGeoref";
 import type { RemotePlayer } from "./connect";
-import { nextQuality } from "./adaptiveQuality";
+import { nextQuality, sampleFrame, type FrameWindow } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
-import { WORLD_LOOKS, type WorldLook } from "./worldLook";
+import { WORLD_LOOKS, withSceneExposure, type WorldLook } from "./worldLook";
 import { createMaterials, type Materials } from "./materials";
 import { sweepWalk, stepJump, initialJump } from "./walkPhysics";
 import { TileManager, type TileStatus } from "./TileManager";
@@ -233,8 +233,7 @@ export class Engine {
   private lastStreet = 0;
   private street: string | null = null;
   private poi: HudState["poi"] = null;
-  private frames = 0;
-  private fpsT = 0;
+  private frameWindow:FrameWindow={start:-1,frames:0};
   private fps = 0;
   private quality = 0; // 0 = best … 4 = lightest (adaptive)
   private goodSeconds = 0;
@@ -421,9 +420,9 @@ export class Engine {
     if(!near){this.cb.onError("Approchez-vous à moins de 12 m d’un bâtiment chargé.");return false;}
     this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior();this.publish(true);return true;
   }
-  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance,photoQuality?:{coverage:number;complete:boolean}){if(this.stadium)return false;if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance);this.stitchRevision++;this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance,photoQuality};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
-  openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(this.stadium||!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
-  openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(this.stadium||!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
+  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance,photoQuality?:{coverage:number;complete:boolean}){if(this.disposed||this.garageStage||this.stadium)return false;if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance);this.stitchRevision++;this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance,photoQuality};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
+  openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(this.disposed||this.garageStage||this.contextLost||this.renderFailed||this.stadium||!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
+  openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(this.disposed||this.garageStage||this.contextLost||this.renderFailed||this.stadium||!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
   // Explicit private overlay at the current virtual player's position; no GPS claim and no upload.
   placeMeasuredGeoreferenced(fix:Fix,cal:Calibration,datumOffset?:number){
    const r=this.lastMeasured;
@@ -523,8 +522,9 @@ export class Engine {
     for(const [a,b] of [[2.4,0],[-2.4,0],[0,2.4],[0,-2.4]]){const h=this.tiles.heightAt(x+a,z+b);if(h===null||Math.abs(h-center)>.65)return false;}
     return true;
   }
-  setAvatarProfile(profile:AvatarProfile){const p=normalizeAvatar(profile);this.walker.setProfile(p);this.avatarHeight=this.walker.measuredHeight??p.height;}
-  async importAvatar(bytes:ArrayBuffer){this.referenceAvatarRequest++;this.referenceAvatarChoice="manual";const ok=await this.walker.importRig(bytes,this.coarse,this.renderer);if(ok)this.avatarHeight=this.walker.measuredHeight??loadAvatar().height;return ok;}
+  setAvatarProfile(profile:AvatarProfile){const p=normalizeAvatar(profile);this.referenceAvatarRequest++;this.referenceAvatarChoice="procedural";this.referenceAvatarReady=false;this.walker.clearRig();this.walker.setProfile(p);this.avatarHeight=p.height;}
+  avatarDisplayMode(){return this.walker.hasRig?"rigged":"procedural";}
+  async importAvatar(bytes:ArrayBuffer){const id=++this.referenceAvatarRequest;this.referenceAvatarChoice="manual";this.walker.cancelPendingRig();const ok=await this.walker.importRig(bytes,this.coarse,this.renderer);if(id!==this.referenceAvatarRequest||this.disposed)return false;if(ok)this.avatarHeight=this.walker.measuredHeight??loadAvatar().height;return ok;}
   clearImportedAvatar(){this.referenceAvatarRequest++;this.referenceAvatarChoice="procedural";this.referenceAvatarReady=false;this.walker.clearRig();this.walker.setProfile(loadAvatar());this.avatarHeight=loadAvatar().height;}
   private async ensureReferenceAvatar(){if(this.disposed||this.referenceAvatarChoice!=="auto"||this.referenceAvatarReady||this.referenceAvatarLoading)return;const id=++this.referenceAvatarRequest;this.referenceAvatarLoading=true;try{const res=await fetch(import.meta.env.BASE_URL+"avatars/casual-walker.glb",{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("reference avatar");const bytes=await res.arrayBuffer();if(this.disposed||id!==this.referenceAvatarRequest||this.referenceAvatarChoice!=="auto")return;this.referenceAvatarReady=await this.walker.importRig(bytes,this.coarse,this.renderer);}catch{/* original procedural avatar remains available */}finally{this.referenceAvatarLoading=false;}}
 
@@ -537,7 +537,7 @@ export class Engine {
 
   setGarageProfile(profile:GarageProfile){const p=normalizeGarage(profile);this.muscleCar.setGarage(p);this.garageStage?.setProfile(p);}
   openGarage(profile:GarageProfile):boolean{
-    if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed||this.stadium)return false;
+    if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed||this.stadium||this.interior)return false;
     if(this.garageStage)return true;
     try{this.garageStage=new GarageStage(normalizeGarage(profile));this.resetInput();this.setMenuOpen(true);return true;}
     catch(err){console.error("Garage unavailable",err);return false;}
@@ -600,6 +600,7 @@ export class Engine {
   }
 
   setMode(mode: Mode) {
+    if(this.disposed||this.scanPaused||this.contextLost||this.renderFailed||this.busy)return;
     if(this.garageStage){this.cb.onError("Fermez le garage avant de changer de mode.");return;}
     if(this.flight&&mode!==this.mode){this.cb.onError("Atterrissez avant de changer de mode.");return;}
     if(this.stadium&&mode!=="walk")this.exitStadium();
@@ -1034,8 +1035,13 @@ export class Engine {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, this.clock.getDelta());
-    if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden)return;
-    try{this.renderFrame(dt);}catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
+    if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden){this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;return;}
+    try{
+      this.renderFrame(dt);
+      const measured=sampleFrame(this.frameWindow,performance.now(),!this.busy);
+      this.frameWindow=measured.window;
+      if(measured.fps!==null){this.fps=measured.fps;this.adaptQuality();}
+    }catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
   };
   enterStadium():boolean{if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed||this.garageStage||this.interior||this.mode!=="walk")return false;if(this.stadium)return true;try{const stadium=new RaveStadium();this.stadiumLook={yaw:this.yaw,pitch:this.pitch};this.stadium=stadium;this.yaw=0;this.pitch=0;this.resetInput();stadium.setPlayers(this.stadiumPlayers);stadium.setSpectrum(this.raveSpectrum);this.publish(true);return true;}catch(err){console.error("Stadium unavailable",err);return false;}}
   exitStadium(){if(!this.stadium)return;this.stadium.dispose();this.stadium=null;if(this.stadiumLook){this.yaw=this.stadiumLook.yaw;this.pitch=this.stadiumLook.pitch;}this.stadiumLook=null;this.resetInput();this.publish(true);}
@@ -1050,9 +1056,9 @@ export class Engine {
   setPsyIntensity(v:number){this.stadium?.setPsyIntensity(v);}
 
   private renderFrame(dt:number){
-    if(this.stadium){try{const k=this.keys,forward=THREE.MathUtils.clamp((k.has("KeyW")||k.has("ArrowUp")?1:0)-(k.has("KeyS")||k.has("ArrowDown")?1:0)+this.analog.y,-1,1),side=THREE.MathUtils.clamp((k.has("KeyD")||k.has("ArrowRight")?1:0)-(k.has("KeyA")||k.has("ArrowLeft")?1:0)+this.analog.x,-1,1);this.stadium.update(this.renderer,this.camera.aspect,this.yaw,this.pitch,forward,side,k.has("ShiftLeft")||k.has("ShiftRight"),dt,this.raveTarget);this.publish(false);}catch(err){console.error("Stadium render failed",err);this.exitStadium();this.cb.onError("Rendu du stade interrompu.");}return;}
-    if(this.garageStage){try{this.garageStage.render(this.renderer,this.camera.aspect,this.scene.environment);}catch(err){console.error("Garage render failed",err);this.closeGarage();this.cb.onError("Garage indisponible : fermez le panneau pour reprendre.");}return;}
-    if(this.interior){const k=this.keys,forward=THREE.MathUtils.clamp((k.has("KeyW")||k.has("ArrowUp")?1:0)-(k.has("KeyS")||k.has("ArrowDown")?1:0)+this.analog.y,-1,1),side=THREE.MathUtils.clamp((k.has("KeyD")||k.has("ArrowRight")?1:0)-(k.has("KeyA")||k.has("ArrowLeft")?1:0)+this.analog.x,-1,1);this.interior.update(dt,this.yaw,this.pitch,forward,side,k.has("ShiftLeft")||k.has("ShiftRight"),this.camera.aspect);this.renderer.render(this.interior.scene,this.interior.camera);this.publish(false);return;}
+    if(this.stadium){try{const k=this.keys,forward=THREE.MathUtils.clamp((k.has("KeyW")||k.has("ArrowUp")?1:0)-(k.has("KeyS")||k.has("ArrowDown")?1:0)+this.analog.y,-1,1),side=THREE.MathUtils.clamp((k.has("KeyD")||k.has("ArrowRight")?1:0)-(k.has("KeyA")||k.has("ArrowLeft")?1:0)+this.analog.x,-1,1);withSceneExposure(this.renderer,"stadium",()=>this.stadium!.update(this.renderer,this.camera.aspect,this.yaw,this.pitch,forward,side,k.has("ShiftLeft")||k.has("ShiftRight"),dt,this.raveTarget));this.publish(false);}catch(err){console.error("Stadium render failed",err);this.exitStadium();this.cb.onError("Rendu du stade interrompu.");}return;}
+    if(this.garageStage){try{withSceneExposure(this.renderer,"garage",()=>this.garageStage!.render(this.renderer,this.camera.aspect,this.scene.environment));}catch(err){console.error("Garage render failed",err);this.closeGarage();this.cb.onError("Garage indisponible : fermez le panneau pour reprendre.");}return;}
+    if(this.interior){const k=this.keys,forward=THREE.MathUtils.clamp((k.has("KeyW")||k.has("ArrowUp")?1:0)-(k.has("KeyS")||k.has("ArrowDown")?1:0)+this.analog.y,-1,1),side=THREE.MathUtils.clamp((k.has("KeyD")||k.has("ArrowRight")?1:0)-(k.has("KeyA")||k.has("ArrowLeft")?1:0)+this.analog.x,-1,1);this.interior.update(dt,this.yaw,this.pitch,forward,side,k.has("ShiftLeft")||k.has("ShiftRight"),this.camera.aspect);withSceneExposure(this.renderer,"interior",()=>this.renderer.render(this.interior!.scene,this.interior!.camera));this.publish(false);return;}
     this.step(dt);
     const p = this.camera.position;
     this.raveLight.intensity=THREE.MathUtils.lerp(this.raveLight.intensity,this.mode==="walk"?this.raveTarget:0,1-Math.exp(-dt*2));this.raveLight.position.set(p.x+8,p.y+12,p.z+5);this.raveLight.target.position.copy(p);
@@ -1126,13 +1132,6 @@ export class Engine {
       this.street = this.tiles.streetAt(p.x, p.z);
       const near = this.tiles.nearestPoi(p.x, p.z);
       this.poi = near ? { name: near.poi.name, kind: near.poi.kind, d: near.d } : null;
-    }
-    this.frames++;
-    if (now - this.fpsT > 1000) {
-      this.fps = Math.round((this.frames * 1000) / (now - this.fpsT));
-      this.frames = 0;
-      this.fpsT = now;
-      this.adaptQuality();
     }
     this.traffic.update(dt,this.tiles,p.x,p.z,this.agl,this.mode==="car",this.coarse,this.quality,!this.busy&&this.mode!=="fly"&&!this.flight);
     this.remotes.update(this.tiles.origin,p.x,p.z,dt,(x,z)=>this.tiles.heightAt(x,z));

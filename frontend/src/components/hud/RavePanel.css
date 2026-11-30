@@ -13,3 +13,20 @@
 
 .niko-video-dormant{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden}
 .niko-official-player video{flex:1;min-height:0;max-height:100%;object-fit:contain;background:#000}
+
+.niko-rave,.niko-stadium{background:linear-gradient(140deg,#2c1f3a,#141626 75%);border-color:#c49ae15c}
+.niko-rave strong{color:#efc9ff}
+.niko-stadium .niko-live-primary{background:linear-gradient(120deg,#5a3576,#333b71)}
+.niko-stadium a,.niko-rave a{overflow-wrap:anywhere}
+.niko-official-player header>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+
+/* Native dialog: remove UA margins, allow projected geometry and top-layer focus. */
+dialog.niko-stage-touch-player,dialog.niko-official-player{margin:0;border:0;max-width:none;max-height:none;pointer-events:auto}
+dialog.niko-stage-touch-player{right:auto;bottom:auto;padding:0}
+dialog.niko-official-player{width:100%;height:100%;overflow:auto}
+dialog.niko-official-player::backdrop{background:#05070bee}
+dialog.niko-stage-touch-player:not([open]),dialog.niko-official-player:not([open]){display:none}
+
+/* Full-screen provider is a stable non-modal browsing context; game siblings are inert. */
+dialog.niko-official-player[data-interaction="focused"]{position:fixed;inset:0;transform:none!important;visibility:visible!important;z-index:2147483646;isolation:isolate;overflow:hidden}
+dialog.niko-official-player iframe{display:block;flex:1 1 0;min-width:0;min-height:0;pointer-events:auto;touch-action:auto}

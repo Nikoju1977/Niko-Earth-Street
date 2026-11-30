@@ -5,3 +5,11 @@ export const WORLD_LOOKS: Record<WorldLook, { label: string; exposure: number; s
   cinema: {label:'Cinéma immersif', exposure:0.96, sun:1.14, ambient:0.79, tint:'#c3e1f4', tintMix:0.10},
   coastal: {label:'Riviera', exposure:1.06, sun:1.04, ambient:0.97, tint:'#9edbdc', tintMix:0.17},
 };
+
+// Scene-specific exposure is isolated from the changing outdoor weather.
+export const SCENE_EXPOSURE={garage:1.04,stadium:1.0,interior:1.0} as const;
+export function withSceneExposure<T>(renderer:{toneMappingExposure:number},scene:keyof typeof SCENE_EXPOSURE,render:()=>T):T{
+ const previous=renderer.toneMappingExposure;
+ renderer.toneMappingExposure=SCENE_EXPOSURE[scene];
+ try{return render();}finally{renderer.toneMappingExposure=previous;}
+}
