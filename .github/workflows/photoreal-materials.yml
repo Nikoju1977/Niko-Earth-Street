@@ -50,7 +50,8 @@ jobs:
           const m=createMaterials(4);const trunk=new T.Mesh(new T.CylinderGeometry(.28,.35,2.8,24),m.trunk);trunk.position.set(-1,1.4,0);s.add(trunk);
           const road=new T.Mesh(new T.PlaneGeometry(5,5),m.roads.gravel);road.rotation.x=-Math.PI/2;s.add(road);
           const wall=new T.Mesh(new T.BoxGeometry(1.7,2,1.5),m.stone);wall.position.set(1,1,0);s.add(wall);
-          window.materialQA=()=>{r.render(s,camera);return {bark:!!m.trunk.normalMap&&!!m.trunk.roughnessMap&&!!m.trunk.map,path:!!m.roads.gravel.normalMap&&!!m.roads.gravel.roughnessMap,stone:!!m.stone.normalMap,textureCount:r.info.memory.textures,gl:r.getContext().getError(),calls:r.info.render.calls};};
+          const roofGeo=new T.PlaneGeometry(1.9,1.7);roofGeo.rotateX(-Math.PI/2);roofGeo.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(roofGeo.attributes.position.count*3).fill(.45),3));const roof=new T.Mesh(roofGeo,m.roofs);roof.position.set(1,2.01,0);s.add(roof);
+          window.materialQA=()=>{r.render(s,camera);return {bark:!!m.trunk.normalMap&&!!m.trunk.roughnessMap&&!!m.trunk.map,path:!!m.roads.gravel.normalMap&&!!m.roads.gravel.roughnessMap,stone:!!m.stone.normalMap,roof:!!m.roofs.bumpMap,textureCount:r.info.memory.textures,gl:r.getContext().getError(),calls:r.info.render.calls};};
           </script>
           HTML
           (cd frontend && npm run dev -- --host 127.0.0.1) > "$RUNNER_TEMP/vite.log" 2>&1 &
@@ -64,7 +65,7 @@ jobs:
             p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(/Shader Error|WebGLProgram.*Error/.test(m.text()))errors.push(m.text());});
             await p.goto('http://127.0.0.1:5173/materials-qa.html');
             await p.waitForFunction(()=>window.materialQA?.().bark&&window.materialQA?.().path&&window.materialQA?.().stone,null,{timeout:30000});
-            const data=await p.evaluate(()=>window.materialQA());assert.equal(data.gl,0);assert.equal(data.calls,3);assert.deepEqual(errors,[]);
+            const data=await p.evaluate(()=>window.materialQA());assert.equal(data.gl,0);assert.equal(data.calls,4);assert(data.roof);assert.deepEqual(errors,[]);
             console.log('PBR_GPU_VERIFIED',JSON.stringify(data));await p.screenshot({path:process.env.RUNNER_TEMP+'/materials.png'});
           }finally{await b.close();}
           JS
