@@ -8,7 +8,7 @@ import { ROAD_MATS } from "./buildTypes";
 import type { Origin } from "./geo";
 import { tileKey, worldToGlobal } from "./geo";
 import { createGroundFacade, type Materials } from "./materials";
-import {CONIFER_PROFILE,canopyRadius} from "./landscapeDetail";
+import {CONIFER_PROFILE,CONIFER_PROFILE_COARSE,canopyRadius} from "./landscapeDetail";
 import { sampleGrid } from "./terrain";
 import { inOrthoRegion, loadPhotoTile } from "./ignOrtho";
 import {visualBudget, residentPhotoSize,type GraphicsMode} from "./motion";
@@ -65,6 +65,7 @@ interface Entry {
 
 // Same two instanced canopy batches, with bounded geometry for distant forests.
 const coniferGeo = new THREE.LatheGeometry(CONIFER_PROFILE.map(([r,y])=>new THREE.Vector2(r,y)),8);
+const coniferCoarseGeo = new THREE.LatheGeometry(CONIFER_PROFILE_COARSE.map(([r,y])=>new THREE.Vector2(r,y)),8);
 const deciduousGeo = new THREE.IcosahedronGeometry(1,1);
 {
  const p=deciduousGeo.getAttribute("position");
@@ -547,7 +548,7 @@ export class TileManager {
       // moins par tuile sur les 40 tuiles de la couronne.
       const withTrunk = !this.hideTrees;
       const trunks = withTrunk ? new THREE.InstancedMesh(trunkGeo, this.mats.trunk, n) : null;
-      const conifer=new THREE.InstancedMesh(coniferGeo,this.mats.leaves,n);
+      const conifer=new THREE.InstancedMesh(e.lod==='detail'&&!this.hideTrees?coniferGeo:coniferCoarseGeo,this.mats.leaves,n);
       const leafy=new THREE.InstancedMesh(deciduousGeo,this.mats.leaves,n);
       const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),s=new THREE.Vector3(),p=new THREE.Vector3();
       let nc=0,nl=0;
