@@ -71,10 +71,11 @@ test("destination tile always precedes speculative terrain",()=>{
  assert(streamingPriority(1,1000,1,1800)<streamingPriority(1,1000,-1,1800));
 });
 test("camera tests its final position and retracts with a collision margin",()=>{
- assert.equal(cameraClearance(7.1,1,.25,.6,1.2,()=>false),7.1);
- const d=cameraClearance(7.1,1,.25,.6,1.2,x=>x>=7.09);
+ assert.equal(cameraClearance(7.1,1,.25,.6,()=>false),7.1);
+ const d=cameraClearance(7.1,1,.25,.6,x=>x>=7.09);
  assert(d>6&&d<7.09);
- const wall=cameraClearance(7.1,1,.25,.6,1.2,x=>x>=3&&x<=3.35);
+ const wall=cameraClearance(7.1,1,.25,.6,x=>x>=3&&x<=3.35);
  assert(wall<3&&wall>=1.2);
- assert.equal(cameraClearance(NaN,1,.25,.6,1.2,()=>false),0);
+ assert.equal(cameraClearance(NaN,1,.25,.6,()=>false),0);
+ assert.equal(cameraClearance(7,.25,.25,.6,x=>x<.4),0);
 });
