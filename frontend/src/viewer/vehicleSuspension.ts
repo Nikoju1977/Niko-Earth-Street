@@ -7,5 +7,5 @@ export function suspensionPose(s:SuspensionPose,speed:number,steer:number,dt:num
  if(dt<=0)return s;
  const h=Math.min(.1,dt),a=clamp((speed-s.speed)/h,-12,8),lateral=clamp(speed*speed*clamp(steer,-1,1)*.025,-8,8),k=1-Math.exp(-h*7);
  const blend=(a:number,b:number)=>a+(b-a)*k;
- return {pitch:blend(s.pitch,airborne?0:clamp(-a*.0035,-.028,.042)),roll:blend(s.roll,airborne?0:lateral*.0045),heave:blend(s.heave,airborne?0:-Math.min(.018,Math.abs(lateral)*.0015)),speed};
+ return {pitch:blend(s.pitch,airborne?0:clamp(a*.0035,-.042,.028)),roll:blend(s.roll,airborne?0:lateral*.0045),heave:blend(s.heave,airborne?0:-Math.min(.018,Math.abs(lateral)*.0015)),speed};
 }
