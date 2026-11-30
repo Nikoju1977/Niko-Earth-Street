@@ -7,9 +7,6 @@ try{
   const page=await browser.newPage({viewport,hasTouch:name==="mobile"});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   try{
-   if(mode==="provider"){
-    await page.route("https://www.tiktok.com/player/v1/**",r=>r.fulfill({contentType:"text/html",body:`<!doctype html><html><body><button id="touch">Touch</button><p role="status">Waiting</p><script>document.getElementById('touch').addEventListener('click',e=>{if(e.isTrusted)document.querySelector('[role=status]').textContent='Touch OK';});</script></body></html>`}));
-   }
    await page.goto("http://127.0.0.1:4177/rave-media-qa.html");
    await page.waitForFunction(()=>typeof window.raveMediaQA==="function");
    const panel=page.getByTestId("stadium-panel");
@@ -28,32 +25,16 @@ try{
     await page.getByTestId("stadium-local-controls").getByRole("button",{name:"Arrêter vidéo"}).click();
     await page.waitForFunction(()=>!window.raveMediaQA().hasTexture);
     console.log(name,"actual MP4 decoding, WebGL texture and stop verified");
-   }else if(mode==="provider"){
-    await panel.getByPlaceholder("https://…/clip.mp4").fill("https://www.tiktok.com/@dj/video/6718335390845095173");
-    await panel.getByRole("button",{name:"Regarder dans le jeu"}).click();
-    const official=page.getByTestId("stadium-touch-player");
-    await page.waitForFunction(()=>document.querySelector('[data-testid="stadium-touch-player"]')?.dataset.projected==="true");
-    await official.locator("iframe").evaluate(el=>{window.qaProviderFrame=el;});
-    await page.getByTestId("stadium-touch-controls").getByRole("button",{name:"Agrandir écran"}).click();
-    await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el?.open&&el.dataset.interaction==="focused"&&document.getElementById("root")?.inert===true;});
-    assert(await official.evaluate(el=>!el.matches(":modal")&&getComputedStyle(el).position==="fixed"));
-    assert(await official.locator("iframe").evaluate(el=>window.qaProviderFrame===el),"Provider iframe identity survives zoom");
-    const frame=official.frameLocator("iframe"),button=frame.getByRole("button",{name:"Touch",exact:true});
-    await button.waitFor();
-    await button.evaluate(el=>{const events=[];Object.assign(el.ownerDocument.defaultView,{qaEvents:events});for(const type of ["pointerdown","pointerup","click","touchstart","touchend"])el.addEventListener(type,e=>{events.push({type:e.type,trusted:e.isTrusted});if(e.type==="click"&&e.isTrusted)el.ownerDocument.querySelector('[role=status]').textContent="Touch OK";});});
-    const rect=await button.boundingBox();assert(rect);
-    const pos={x:rect.x+rect.width/2,y:rect.y+rect.height/2};
-    const hit=await page.evaluate(({x,y})=>{const el=document.elementFromPoint(x,y);return {tag:el?.tagName,title:el?.getAttribute("title"),pointerEvents:el&&getComputedStyle(el).pointerEvents};},pos);
-    console.log("provider hit target",name,JSON.stringify(hit));
-    assert.equal(hit.tag,"IFRAME");
-    assert(await official.locator("iframe").evaluate(el=>!el.closest('[inert]')&&getComputedStyle(el).pointerEvents==='auto'),"Provider must remain interactive outside inert game root");
-    if(name==="mobile")await button.tap();else await button.click();
-    console.log("provider events after interaction",JSON.stringify(await button.evaluate(el=>el.ownerDocument.defaultView.qaEvents)));
-    await frame.getByRole("status").filter({hasText:"Touch OK"}).waitFor({timeout:10000});
-    const events=await button.evaluate(el=>el.ownerDocument.defaultView.qaEvents);
-    assert(events.some(e=>e.type==="click"&&e.trusted));console.log(name,"mocked official iframe trusted click",JSON.stringify(events));
-    await official.getByRole("button",{name:"Retour à la LED"}).click();
-    await page.waitForFunction(()=>{const e=document.querySelector('[data-testid="stadium-touch-player"]');return e?.open&&!e.matches(":modal")&&!e.dataset.interaction&&!document.getElementById("root")?.inert&&e.dataset.projected==="true";});
+   }else if(mode==="provider-removed"){
+    for(const url of ["https://www.youtube.com/watch?v=abcdefghijk","https://www.tiktok.com/@dj/video/6718335390845095173","https://vm.tiktok.com/ZN9PvoNuuk/","https://www.twitch.tv/example"]){
+     await panel.getByPlaceholder("https://…/clip.mp4").fill(url);
+     assert(await panel.getByRole("button",{name:"Projeter localement"}).isDisabled());
+     assert.equal(await panel.getByRole("button",{name:"Regarder dans le jeu"}).count(),0);
+     assert.equal(await page.getByTestId("stadium-touch-player").count(),0);
+     assert.equal(await page.getByTestId("stadium-touch-controls").count(),0);
+    }
+    await panel.getByPlaceholder("https://…/clip.mp4").fill("https://example.com/live.m3u8");
+    assert(await panel.getByRole("button",{name:"Projeter localement"}).isEnabled());
    }else throw Error("Unknown QA mode");
    assert.deepEqual(errors,[]);
   }catch(e){

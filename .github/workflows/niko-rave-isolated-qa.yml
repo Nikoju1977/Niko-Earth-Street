@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [mp4, provider]
+        mode: [mp4, provider-removed]
     steps:
       - uses: actions/checkout@v4
         with:

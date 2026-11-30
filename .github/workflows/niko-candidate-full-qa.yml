@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: niko-candidate-full-qa
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   world-smoke:
     runs-on: ubuntu-24.04
@@ -751,39 +751,13 @@ jobs:
                 await page.evaluate(()=>window.__france3d.setVirtualKey("KeyW",false));
                 await page.getByTestId("stadium-live").click();
                 const stadium=page.getByTestId("stadium-panel");
-                await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://www.youtube.com/watch?v=abcdefghijk");
-                assert(await stadium.getByRole("link",{name:/Ouvrir le live officiel/}).isVisible());
-                assert.equal(await stadium.getByRole("button",{name:"Projeter localement"}).count(),0);
-                await page.route("https://www.tiktok.com/player/v1/**",r=>r.fulfill({contentType:"text/html",body:"<!doctype html><html><body><button type='button'>Touch</button><p role='status'>Waiting</p></body></html>"}));
-                await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://www.tiktok.com/@dj/video/6718335390845095173");
-                await stadium.getByRole("button",{name:"Regarder dans le jeu"}).click();
-                const official=page.getByTestId("stadium-touch-player"),controls=page.getByTestId("stadium-touch-controls");
-                await controls.waitFor();
-                await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el&&el.dataset.projected==="true"&&getComputedStyle(el).transform!=="none"&&getComputedStyle(el).visibility==="visible";});
-                assert.match(await official.locator("iframe").getAttribute("src"),/^https:\/\/www\.tiktok\.com\/player\/v1\/6718335390845095173/);
-                await official.locator("iframe").evaluate(el=>{window.qaProviderFrame=el;});
-                await controls.getByRole("button",{name:"Agrandir écran"}).click();
-                await page.getByRole("dialog",{name:"Live TikTok"}).waitFor();
-                await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el?.open&&el.dataset.interaction==="focused"&&document.getElementById("root")?.inert===true;});
-                assert(await official.evaluate(el=>!el.matches(":modal")&&getComputedStyle(el).position==="fixed"),"Provider must occupy fixed isolated overlay");
-                assert(await official.locator("iframe").evaluate(el=>window.qaProviderFrame===el),"Provider iframe identity survives zoom");
-                const touchButton=official.frameLocator("iframe").getByRole("button",{name:"Touch",exact:true});
-                // Instrument the mocked provider in its own document. A trusted pointer click
-                // must reach the iframe; do not rely on inline script or cross-origin navigation.
-                await touchButton.evaluate(b=>{b.addEventListener("click",e=>{if(e.isTrusted){b.ownerDocument.querySelector('[role="status"]').textContent="Touch OK";}},{once:true});});
-                try{
-                  if(viewport.width===1280)await touchButton.click();else await touchButton.tap();
-                  await official.frameLocator("iframe").getByRole("status").filter({hasText:"Touch OK"}).waitFor();
-                }catch(e){console.error("Official player fixture did not receive interaction",JSON.stringify({viewport,frames:page.frames().map(f=>f.url()),button:await touchButton.boundingBox().catch(()=>null),status:await official.frameLocator("iframe").getByRole("status").textContent().catch(()=>null)}));await page.screenshot({path:process.env.RUNNER_TEMP+"/garage-qa/touch-failure.png"}).catch(()=>{});throw e;}
-                await official.getByRole("button",{name:"Retour à la LED"}).click();
-                await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el?.open&&!el.matches(":modal")&&!el.dataset.interaction&&!document.getElementById("root")?.inert&&el.dataset.projected==="true";});
-                await controls.getByRole("button",{name:"Fermer lecteur"}).click();
-                await official.waitFor({state:"detached"});
-                await page.getByTestId("stadium-live").click();
-                await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://vm.tiktok.com/ZN9PvoNuuk/");
-                assert(await stadium.getByRole("link",{name:"Ouvrir le live officiel"}).isVisible());
-                assert.equal(await stadium.getByRole("button",{name:"Regarder dans le jeu"}).count(),0);
-                assert.equal(await stadium.getByRole("button",{name:"Projeter localement"}).count(),0);
+                for(const url of ["https://www.youtube.com/watch?v=abcdefghijk","https://www.tiktok.com/@dj/video/6718335390845095173","https://vm.tiktok.com/ZN9PvoNuuk/","https://www.twitch.tv/example"]){
+                  await stadium.getByPlaceholder("https://…/clip.mp4").fill(url);
+                  assert(await stadium.getByRole("button",{name:"Projeter localement"}).isDisabled());
+                  assert.equal(await stadium.getByRole("button",{name:"Regarder dans le jeu"}).count(),0);
+                  assert.equal(await page.getByTestId("stadium-touch-player").count(),0);
+                  assert.equal(await page.getByTestId("stadium-touch-controls").count(),0);
+                }
                 await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://example.com/live.m3u8");
                 assert(await stadium.getByRole("button",{name:"Projeter localement"}).isEnabled());
                 await stadium.getByLabel("Show Psytrance / Goa").selectOption("goa-sunrise");
