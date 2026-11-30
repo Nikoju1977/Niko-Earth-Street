@@ -6,7 +6,7 @@ export function depthGridSize(light:boolean,w?:number,h?:number,budget=1,ultra=f
  return {columns:bound(w,cap[0]),rows:bound(h,cap[1])};
 }
 export function cleanDepthGrid(raw:number[],columns:number,rows:number){
- if(columns<2||rows<2||columns>160||rows>120||raw.length!==columns*rows)throw Error("Invalid depth grid");
+ if(!Number.isInteger(columns)||!Number.isInteger(rows)||columns<2||rows<2||columns>160||rows>120||raw.length!==columns*rows)throw Error("Invalid depth grid");
  const out=raw.map(v=>usableDepth(v)?v:NaN);
  let valid=0,rejected=0;
  for(let y=0;y<rows;y++)for(let x=0;x<columns;x++){const at=y*columns+x,v=raw[at];if(!usableDepth(v))continue;
@@ -40,5 +40,19 @@ export function readDepthGrid(columns:number,rows:number,read:(u:number,v:number
  return {raw,errors};
 }
 export function trackedPose(projection:ArrayLike<number>,transform:ArrayLike<number>){
- return projection.length===16&&transform.length===16&&Array.from(projection).every(Number.isFinite)&&Array.from(transform).every(Number.isFinite)&&Math.abs(projection[0]*projection[5]-projection[4]*projection[1])>1e-8&&Math.abs(transform[15]-1)<.01&&[0,4,8].every(i=>Math.abs(Math.hypot(transform[i],transform[i+1],transform[i+2])-1)<.05);
+ if(projection.length!==16||transform.length!==16)return false;
+ const p=Array.from(projection),m=Array.from(transform);
+ if(!p.every(Number.isFinite)||!m.every(Number.isFinite))return false;
+ if(Math.abs(p[0]*p[5]-p[4]*p[1])<=1e-8)return false;
+ // Rigid camera poses are affine: the bottom row is [0,0,0,1]. Translation lives in the last column, not here.
+ if(Math.abs(m[3])>=.01||Math.abs(m[7])>=.01||Math.abs(m[11])>=.01||Math.abs(m[15]-1)>=.01)return false;
+ const basis=[[0,1,2],[4,5,6],[8,9,10]].map(([i,j,k])=>[m[i],m[j],m[k]]);
+ const len=(v:number[])=>Math.hypot(v[0],v[1],v[2]);
+ if(!basis.every(v=>Math.abs(len(v)-1)<.05))return false;
+ const dot=(a:number[],b:number[])=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+ const orthogonal=(a:number[],b:number[])=>Math.abs(dot(a,b)/(len(a)*len(b)))<.05;
+ if(!orthogonal(basis[0],basis[1])||!orthogonal(basis[0],basis[2])||!orthogonal(basis[1],basis[2]))return false;
+ // A right-handed basis has positive determinant; reject reflected (det<0) bases.
+ const cross=[basis[1][1]*basis[2][2]-basis[1][2]*basis[2][1],basis[1][2]*basis[2][0]-basis[1][0]*basis[2][2],basis[1][0]*basis[2][1]-basis[1][1]*basis[2][0]];
+ return dot(basis[0],cross)>0;
 }
