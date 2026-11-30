@@ -46,6 +46,7 @@ try{
     const hit=await page.evaluate(({x,y})=>{const el=document.elementFromPoint(x,y);return {tag:el?.tagName,title:el?.getAttribute("title"),pointerEvents:el&&getComputedStyle(el).pointerEvents};},pos);
     console.log("provider hit target",name,JSON.stringify(hit));
     assert.equal(hit.tag,"IFRAME");
+    assert(await official.locator("iframe").evaluate(el=>!el.closest('[inert]')&&getComputedStyle(el).pointerEvents==='auto'),"Provider must remain interactive outside inert game root");
     if(name==="mobile")await button.tap();else await button.click();
     console.log("provider events after interaction",JSON.stringify(await button.evaluate(el=>el.ownerDocument.defaultView.qaEvents)));
     await frame.getByRole("status").filter({hasText:"Touch OK"}).waitFor({timeout:10000});
