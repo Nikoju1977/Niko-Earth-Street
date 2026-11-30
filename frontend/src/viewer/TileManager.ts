@@ -692,7 +692,7 @@ export class TileManager {
     if(previous){group.remove(previous);previous.geometry.dispose();const m=previous.material as THREE.MeshStandardMaterial;m.map?.dispose();m.dispose();}
     const existing=group.children.filter(o=>o.userData.facadeKey);if(existing.length>=8)throw Error("Limite de huit façades photographiques par tuile");
     const normal=new THREE.Vector3().crossVectors(c.clone().sub(a),b.clone().sub(a)).normalize();
-    const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(v.flatMap(p=>p.clone().addScaledVector(normal,.025).toArray()),3));geo.setAttribute("uv",new THREE.Float32BufferAttribute([0,0,1,1,1,0,0,0,0,1,1,1],2));geo.computeVertexNormals();
+    const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(v.flatMap(p=>p.clone().addScaledVector(normal,.025).toArray()),3));geo.setAttribute("uv",new THREE.Float32BufferAttribute([1,0,0,1,0,0,1,0,1,1,0,1],2));geo.computeVertexNormals();
     const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=Math.min(4,this.aniso);
     const overlay=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map,roughness:.88,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));overlay.receiveShadow=true;overlay.userData={own:true,facadeKey:key,author:photo.author,license:photo.license};group.add(overlay);
   }
