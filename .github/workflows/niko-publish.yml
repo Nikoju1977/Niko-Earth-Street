@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '23dbb6001d0d560cb04e773e2293e3497d708589'
+          ref: '110e5c50ead1912c27a632aff0df3862507f3ae1'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -619,7 +619,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '23dbb6001d0d560cb04e773e2293e3497d708589'
+          ref: '110e5c50ead1912c27a632aff0df3862507f3ae1'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -878,7 +878,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '23dbb6001d0d560cb04e773e2293e3497d708589'
+          ref: '110e5c50ead1912c27a632aff0df3862507f3ae1'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -922,7 +922,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=23dbb6001d0d560cb04e773e2293e3497d708589")" = '23dbb6001d0d560cb04e773e2293e3497d708589'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=110e5c50ead1912c27a632aff0df3862507f3ae1")" = '110e5c50ead1912c27a632aff0df3862507f3ae1'; then exit 0; fi
             sleep 3
           done
           exit 1
