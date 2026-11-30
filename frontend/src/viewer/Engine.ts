@@ -755,6 +755,8 @@ export class Engine {
     this.exitStadium();
     this.leaveInterior();
     this.busy = true;
+    // Stream destinations at a conservative budget; recover detail from measured FPS.
+    if(this.graphicsMode!=="detail"&&this.quality<2){this.quality=2;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();}
     this.flight=null;
     this.walkCameraReady=false;
     this.chaseReady=false;
@@ -817,13 +819,15 @@ export class Engine {
       const done = () => {
         if (fini) return;
         fini = true;
+        window.clearTimeout(timer);
+        if(this.anim?.resolve===done){this.agl=to;this.anim=null;}
         resolve();
       };
       this.anim = { from: this.agl, to, t0: performance.now(), dur, resolve: done };
       // Filet de sécurité : si l'animation ne se termine pas (onglet en arrière-plan, boucle
       // suspendue), la descente se clôt quand même. Sans ça, l'application restait bloquée en
       // « déplacement » : bouton d'analyse grisé et analyse automatique muette.
-      window.setTimeout(done, dur + 2500);
+      const timer=window.setTimeout(done, dur + 2500);
     });
   }
 
@@ -1044,8 +1048,12 @@ export class Engine {
     const dt = Math.min(0.05, this.clock.getDelta());
     if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden){this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;return;}
     try{
+      const started=performance.now();
       this.renderFrame(dt);
-      const measured=sampleFrame(this.frameWindow,performance.now(),!this.busy);
+      const ended=performance.now();
+      // A single exceptionally expensive frame must not hide a persistent overload.
+      if(ended-started>500&&this.quality<4){this.quality++;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();}
+      const measured=sampleFrame(this.frameWindow,ended,true);
       this.frameWindow=measured.window;
       if(measured.fps!==null){this.fps=measured.fps;this.adaptQuality();}
     }catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
@@ -1207,10 +1215,10 @@ export class Engine {
   /** Keep motion fluid on any device: trade resolution and shadows for frame rate. */
   private adaptQuality() {
     const q = nextQuality({ level: this.quality, slow: this.slowSeconds, fast: this.goodSeconds },
-      this.fps, !this.busy && !document.hidden);
+      this.fps, !document.hidden);
     this.goodSeconds = q.fast;
     this.slowSeconds = q.slow;
-    if (q.level === this.quality) return;
+    if (q.level === this.quality || (this.busy&&q.level<this.quality)) return;
     this.quality = q.level;
     this.applyRenderBudget();
   }
