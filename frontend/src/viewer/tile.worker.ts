@@ -357,7 +357,21 @@ function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c:
       [L[i + 1][0], yl[i + 1], L[i + 1][1], 0, V[i + 1]],
       [L[i][0], yl[i], L[i][1], 0, V[i]],
     ];
-    for (const [x, yy, z, uu, vv] of (down ? [...v6].reverse() : v6)) acc.v(x, yy, z, 0, ny, 0, uu, vv, c);
+    const vertices = down ? [...v6].reverse() : v6;
+    for (let j = 0; j < vertices.length; j += 3) {
+      const [a, b, e] = vertices.slice(j, j + 3);
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = e[0] - a[0], vy = e[1] - a[1], vz = e[2] - a[2];
+      let nx = uy * vz - uz * vy, normalY = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const length = Math.hypot(nx, normalY, nz);
+      if (length > 1e-8) {
+        const scale = (normalY * ny < 0 ? -1 : 1) / length;
+        nx *= scale; normalY *= scale; nz *= scale;
+      } else {
+        nx = 0; normalY = ny; nz = 0;
+      }
+      for (const [x, yy, z, uu, vv] of [a, b, e]) acc.v(x, yy, z, nx, normalY, nz, uu, vv, c);
+    }
   }
 }
 
