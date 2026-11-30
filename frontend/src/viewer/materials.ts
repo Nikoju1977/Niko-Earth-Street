@@ -205,6 +205,16 @@ export function createMaterials(aniso: number): Materials {
     m.stone.map=color;m.stone.normalMap=normal;m.stone.normalScale.set(.45,.45);
     m.stone.roughnessMap=rough;m.stone.roughness=1;m.stone.needsUpdate=true;
   });
+  // Real CC0 bark and worn path detail. Shared maps: no extra draw calls.
+  void maps("bark").then(pack=>{
+    if(!pack||disposed)return;const [color,normal,rough]=pack;
+    color.repeat.set(2,1);normal.repeat.copy(color.repeat);rough.repeat.copy(color.repeat);
+    m.trunk.color.set("#ffffff");m.trunk.map=color;m.trunk.normalMap=normal;m.trunk.normalScale.set(.65,.65);m.trunk.roughnessMap=rough;m.trunk.roughness=1;m.trunk.needsUpdate=true;
+  });
+  void maps("path").then(pack=>{
+    if(!pack||disposed)return;const [color,normal,rough]=pack;
+    const road=m.roads.gravel;road.map=color;road.normalMap=normal;road.normalScale.set(.6,.6);road.roughnessMap=rough;road.roughness=1;road.bumpMap=null;road.needsUpdate=true;
+  });
   return m;
 }
 
