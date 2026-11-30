@@ -31,3 +31,29 @@ test("dense point preview retains 30000 measured coordinates without changing le
  const v=cloudPreview(p,[0,1.65,0]);assert(v);assert(validHome(v.model));assert(v.model.points.length<=1500);assert.equal(v.densePoints.length,30000);assert(validDensePoints(v.densePoints,v.model));
  assert(!validDensePoints([[NaN,0,0]],v.model));
 });
+
+import {depthPoint,DepthCloud} from "../frontend/src/viewer/depthCloud.ts";
+import {acquisitionAction,type AutoInput} from "../frontend/src/viewer/acquisitionAuto.ts";
+test("agent acquisition: rigid camera pose and integer grid validation",()=>{
+ const p=[1,0,0,0,0,1,0,0,0,0,-1,-1,0,0,-.2,0];
+ const m=[1,0,0,0,0,1,0,0,0,0,1,0,0,1.65,0,1];
+ assert(trackedPose(p,m));
+ for(const [i,v] of [[5,0],[10,-1],[3,.1]]){const b=[...m];b[i]=v;if(i===5)b[4]=1;assert(!trackedPose(p,b));}
+ assert.throws(()=>cleanDepthGrid(Array(6).fill(2),2.5,2.4));
+ assert.equal(cleanDepthGrid(Array(6).fill(2),3,2).valid,6);
+});
+test("agent fusion: reject out-of-frame UV and keep integrating new samples",()=>{
+ const p=[1,0,0,0,0,1,0,0,0,0,-1,-1,0,0,-.2,0],m=[1,0,0,0,0,1,0,0,0,0,1,0,0,1.65,0,1];
+ assert.deepEqual(depthPoint(.5,.5,2,p,m),[0,1.65,-2]);
+ assert.equal(depthPoint(-.01,.5,2,p,m),null);assert.equal(depthPoint(.5,1.01,2,p,m),null);
+ const c=new DepthCloud(.1,2);for(let i=0;i<32;i++)c.add([.01,1,-2]);for(let i=0;i<64;i++)c.add([.08,1,-2]);
+ assert.equal(c.size,1);assert(c.points()[0][0]>.05);
+});
+test("agent supervisor: fixed geometry still needs full human orbit audit",()=>{
+ const a:AutoInput={elapsed:30000,faces:1000,frames:20,views:6,coverage:1,stableFor:10000,fixed:true,saturated:false,sinceAudit:3000,lastValidAge:100,human:true,orbitDegrees:300};
+ assert.equal(acquisitionAction(a),"verify");
+ assert.equal(acquisitionAction({...a,orbitDegrees:100}),"capture");
+ for(const k of ["elapsed","stableFor","sinceAudit","lastValidAge","orbitDegrees"])assert.equal(acquisitionAction({...a,[k]:-1}),"capture");
+ assert.equal(acquisitionAction({...a,coverage:1.1,fixed:false}),"capture");
+ assert.equal(acquisitionAction({...a,human:false,orbitDegrees:0}),"verify");
+});
