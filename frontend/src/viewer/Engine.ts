@@ -544,14 +544,15 @@ export class Engine {
   cycleHeadlights(){this.headlightMode=nextHeadlightMode(this.headlightMode);this.publish(true);}
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
-  repairCar():boolean{if(this.mode!=="car"||this.flight||this.busy||Math.abs(this.carSpeed)>1)return false;this.damage=newDamage();this.muscleCar.setDamage(0,0);this.resetInput();this.publish(true);return true;}
+  getVehicleCondition(){return {health:health(this.damage),front:Math.round(this.damage.front*100),rear:Math.round(this.damage.rear*100),engine:Math.round(this.damage.engine*100)};}
+  repairCar():boolean{if(this.disposed||this.scanPaused||this.contextLost||this.renderFailed||(!this.garageStage&&this.mode!=="car")||this.flight||this.busy||Math.abs(this.carSpeed)>1)return false;this.damage=newDamage();this.muscleCar.setDamage(0,0);this.garageStage?.setDamage(0,0);this.resetInput();this.publish(true);return true;}
   private registerImpact(speed:number,kind:ImpactKind){const next=impact(this.damage,speed,kind);if(next===this.damage)return;this.damage=next;this.muscleCar.setDamage(next.front,next.rear);}
 
   setGarageProfile(profile:GarageProfile){const p=normalizeGarage(profile);this.muscleCar.setGarage(p);this.garageStage?.setProfile(p);}
   openGarage(profile:GarageProfile):boolean{
     if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed||this.stadium||this.interior)return false;
     if(this.garageStage)return true;
-    try{this.garageStage=new GarageStage(normalizeGarage(profile));this.resetInput();this.setMenuOpen(true);return true;}
+    try{this.garageStage=new GarageStage(normalizeGarage(profile));this.garageStage.setDamage(this.damage.front,this.damage.rear);this.resetInput();this.setMenuOpen(true);return true;}
     catch(err){console.error("Garage unavailable",err);return false;}
   }
   rotateGarage(delta:number){this.garageStage?.rotate(delta);}
