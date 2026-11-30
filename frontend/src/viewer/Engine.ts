@@ -536,6 +536,10 @@ export class Engine {
   private async ensureReferenceAvatar(){if(this.disposed||this.referenceAvatarChoice!=="auto"||this.referenceAvatarReady||this.referenceAvatarLoading)return;const id=++this.referenceAvatarRequest;this.referenceAvatarLoading=true;try{const res=await fetch(import.meta.env.BASE_URL+"avatars/casual-walker.glb",{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("reference avatar");const bytes=await res.arrayBuffer();if(this.disposed||id!==this.referenceAvatarRequest||this.referenceAvatarChoice!=="auto")return;this.referenceAvatarReady=await this.walker.importRig(bytes,this.coarse,this.renderer);}catch{/* original procedural avatar remains available */}finally{this.referenceAvatarLoading=false;}}
 
   setWalkShoulder(side:number){this.walkShoulder=Number.isFinite(side)?THREE.MathUtils.clamp(side,-.45,.45):0;}
+  applyFacadePhoto(canvas:HTMLCanvasElement,photo:{lat:number;lon:number;author:string;license:string}){
+    if(this.disposed||this.busy||this.mode!=="walk"||this.walkThirdPerson||this.interior||this.stadium||this.garageStage)throw Error("Passez à pied en première personne et visez le mur avant d’ouvrir Rue réelle");
+    this.tiles.applyFacade(this.camera,canvas,photo);
+  }
   setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;if(third&&this.graphicsMode==="detail")void this.ensureReferenceAvatar();}
   cycleHeadlights(){this.headlightMode=nextHeadlightMode(this.headlightMode);this.publish(true);}
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
