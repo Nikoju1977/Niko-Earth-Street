@@ -11,4 +11,4 @@ export function jacketSurface(){
   for(let i=0;i<n;i++){const a=center+1+i;indices.push(center,...(j===0?[a,a+1]:[a+1,a]));}}
  return {positions,uvs,indices};
 }
-export function blinkAmount(seconds:number){if(!Number.isFinite(seconds))return 0;const t=((seconds%3.695991)%3.695991+3.695991)%3.695991;return Math.max(0,1-Math.abs(t-2.85)/.09);}
+export function blinkAmount(seconds:number){if(!Number.isFinite(seconds))return 0;const t=((seconds%3.695991)%3.695991+3.695991)%3.695991;if(t<2.76||t>=2.98)return 0;if(t<2.82){const x=(t-2.76)/.06;return x*x*(3-2*x);}if(t<2.85)return 1;const x=(2.98-t)/.13;return x*x*(3-2*x);}
