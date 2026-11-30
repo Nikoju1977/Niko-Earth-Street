@@ -2,7 +2,7 @@ name: Full Chrome Garage Rave candidate QA
 on:
   push:
     branches: ['upgrade/all-mode-resilience']
-    paths: ['.github/workflows/chrome-integrated-candidate.yml']
+    paths: ['.github/workflows/chrome-integrated-candidate.yml','frontend/src/components/hud/StadiumPanel.tsx']
   workflow_dispatch:
 permissions:
   contents: read
@@ -188,8 +188,13 @@ jobs:
                 assert.match(await official.locator("iframe").getAttribute("src"),/^https:\/\/www\.tiktok\.com\/player\/v1\/6718335390845095173/);
                 await controls.getByRole("button",{name:"Agrandir écran"}).click();
                 await page.getByRole("dialog",{name:"Live TikTok"}).waitFor();
-                await official.frameLocator("iframe").getByRole("button",{name:"Touch",exact:true}).click();
-                await official.frameLocator("iframe").getByRole("button",{name:"Touch OK"}).waitFor();
+                const frameButton=official.frameLocator("iframe").getByRole("button",{name:"Touch",exact:true});
+                const events=[];
+                page.on("console",m=>{if(m.text().startsWith("NIKO_TOUCH_"))events.push(m.text());});
+                await frameButton.evaluate(el=>{for(const t of ["pointerdown","pointerup","click"])el.addEventListener(t,e=>console.log("NIKO_TOUCH_"+t,e.isTrusted));});
+                await frameButton.click();
+                try{await official.frameLocator("iframe").getByRole("button",{name:"Touch OK"}).waitFor();}
+                catch(e){console.log("TOUCH_EVENTS",JSON.stringify(events));console.log("TOUCH_HOST",await official.evaluate(el=>{const f=el.querySelector("iframe"),r=f.getBoundingClientRect();return {open:el.open,modal:el.matches(":modal"),transform:getComputedStyle(el).transform,frameRect:r.toJSON(),hit:document.elementFromPoint(r.x+30,r.y+20)?.tagName,locked:!!document.pointerLockElement};}));throw e;}
                 await official.getByRole("button",{name:"Retour à la LED"}).click();
                 await controls.getByRole("button",{name:"Fermer lecteur"}).click();
                 await official.waitFor({state:"detached"});
