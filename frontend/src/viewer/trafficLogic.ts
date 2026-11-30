@@ -33,12 +33,14 @@ export function nextEdge(g:Graph,e:Edge,kind:Agent["kind"],seed:number){
 }
 export function stepAgent(g:Graph,a:Agent,dt:number,limit:number,canMove:(x:number,z:number,yaw:number)=>boolean):Agent{
  const e=g.edges.get(a.edge);if(!e)return {...a,speed:0};
+ if(![a.x,a.z,a.t,a.speed,a.yaw,dt,limit].every(Number.isFinite)||dt<=0)return {...a,speed:0};
  const h=clamp(dt,0,.1),next=nextEdge(g,e,a.kind,a.seed);
- const top=a.kind==="car"?Math.min(e.limit,limit):Math.min(1.45,limit);
+ const top=Math.max(0,a.kind==="car"?Math.min(e.limit,limit):Math.min(1.45,limit));
  const remain=e.length-a.t;
  // Decelerate for turns, dead ends, and obstacles. Never jump across a disconnected edge.
  const target=Math.min(top,next?Math.max(a.kind==="car"?3:1.0,Math.sqrt(Math.max(0,remain)*4)):Math.sqrt(Math.max(0,remain)*3));
- const speed=clamp(a.speed+clamp(target-a.speed,-h*5,h*(a.kind==="car"?2.5:2)),0,top);
+ // Slow down progressively for a new limit; stop immediately if movement is blocked.
+ const speed=clamp(a.speed+clamp(target-a.speed,-h*5,h*(a.kind==="car"?2.5:2)),0,Math.max(top,a.speed));
  let t=a.t+speed*h,edge=e;
  if(t>e.length){if(!next){t=e.length;}else{t=Math.min(next.length,t-e.length);edge=next;}}
  const p=pose(edge,t,a.kind);
