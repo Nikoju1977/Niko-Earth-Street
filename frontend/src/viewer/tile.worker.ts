@@ -305,7 +305,10 @@ function densify(src: Pt[], step: number): Pt[] {
 
 function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c: number[], taper = 0, base?: number, down = false, step = 12) {
   if (rawPts.length < 2) return;
-  const pts = densify(rawPts, step);
+  // Remove consecutive coincident points before computing ribbon normals.
+  const clean = rawPts.filter((p, i) => i === 0 || Math.hypot(p[0] - rawPts[i - 1][0], p[1] - rawPts[i - 1][1]) > 1e-6);
+  if (clean.length < 2) return;
+  const pts = densify(clean, step);
   const n = pts.length;
   if (n < 2) return;
   const hw = w / 2;
@@ -820,7 +823,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
       // Chaussée 3D nette à pied (texture asphalte/pavé/gravier/rail), sans trottoir 3D
       // (les trottoirs sont peints sur groundImage dessous) et hiérarchisée en Y pour des carrefours propres.
       const dy = 0.09 + st.order * 0.012;
-      ribbon(surfaceRoads[st.mat], pts, st.w, dy, st.mat === "major" ? 9 : st.mat === "paving" ? 2 : 6, WHITE, 0, undefined, false, 12);
+      ribbon(surfaceRoads[st.mat], pts, st.w, dy, st.mat === "major" ? 9 : st.mat === "paving" ? 2 : 6, WHITE, 0, undefined, false, 6);
     }
     if (r.kind !== "motorway" && r.kind !== "trunk" && r.kind !== "rail") {
       for (let i = 0; i < pts.length - 1; i++) {
