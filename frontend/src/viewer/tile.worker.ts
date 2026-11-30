@@ -323,8 +323,10 @@ function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c:
   for (let i = 0; i < n; i++) {
     const n1 = segN[Math.max(0, i - 1)], n2 = segN[Math.min(n - 2, i)];
     let mx = n1[0] + n2[0], mz = n1[1] + n2[1];
-    const ml = Math.hypot(mx, mz) || 1;
-    mx /= ml; mz /= ml;
+    const ml = Math.hypot(mx, mz);
+    // Reversal: retain a full-width cross section instead of collapsing both edges.
+    if (ml < 1e-6) { mx = n2[0]; mz = n2[1]; }
+    else { mx /= ml; mz /= ml; }
     const k = hw / Math.max(0.45, mx * n2[0] + mz * n2[1]);
     L.push([pts[i][0] + mx * k, pts[i][1] + mz * k]);
     R.push([pts[i][0] - mx * k, pts[i][1] - mz * k]);
