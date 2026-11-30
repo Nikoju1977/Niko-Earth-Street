@@ -547,7 +547,7 @@ export class Engine {
     if(this.disposed||this.busy||this.mode!=="walk"||this.walkThirdPerson||this.interior||this.stadium||this.garageStage)throw Error("Passez à pied en première personne et visez le mur avant d’ouvrir Rue réelle");
     this.tiles.applyFacade(this.camera,canvas,photo);
   }
-  setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;if(third&&this.graphicsMode==="detail")void this.ensureReferenceAvatar();}
+  setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;if(third)void this.ensureReferenceAvatar();}
   cycleHeadlights(){this.headlightMode=nextHeadlightMode(this.headlightMode);this.publish(true);}
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
@@ -565,7 +565,7 @@ export class Engine {
   rotateGarage(delta:number){this.garageStage?.rotate(delta);}
   closeGarage(){this.garageStage?.dispose();this.garageStage=null;this.clock.getDelta();this.setMenuOpen(false);}
 
-  setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();if(v==="detail"&&this.walkThirdPerson)void this.ensureReferenceAvatar(); }
+  setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();if(this.walkThirdPerson)void this.ensureReferenceAvatar(); }
   private scanPaused=false;
   private stadiumMediaFocused=false;
   setStadiumMediaFocused(focused:boolean){this.stadiumMediaFocused=focused&&!!this.stadium;this.resetInput();this.clock.getDelta();}
