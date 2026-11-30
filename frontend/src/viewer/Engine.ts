@@ -1165,14 +1165,15 @@ export class Engine {
       if(this.chaseView){
         const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw);
         const velocity=THREE.MathUtils.clamp(Math.abs(this.carSpeed)/61.4,0,1);
-        let distance=this.flight?8+velocity:6.2+velocity*1.2;
+        const desiredDistance=this.flight?8+velocity:6.2+velocity*1.2;
+        let distance=desiredDistance;
         const fov=65+velocity*9;
         if(Math.abs(this.chaseCamera.fov-fov)>.1){this.chaseCamera.fov=THREE.MathUtils.lerp(this.chaseCamera.fov,fov,damping(dt,5));this.chaseCamera.updateProjectionMatrix();}
         // Pull the chase camera in if the sampled path crosses a building.
         for(let d=1;d<=distance;d+=.5){if(!this.flight&&this.tiles.buildingAt(p.x+sy*d,p.z+cy*d)){distance=Math.max(1.2,d-.6);break;}}
         this.chaseDesired.set(p.x+sy*distance,carY+(this.flight?4.1:3.1),p.z+cy*distance);
         const camGround=this.tiles.heightAt(this.chaseDesired.x,this.chaseDesired.z);if(camGround!==null)this.chaseDesired.y=Math.max(this.chaseDesired.y,camGround+.65);
-        if(!this.chaseReady||distance<3||this.chaseCamera.position.distanceTo(this.chaseDesired)>20){this.chaseCamera.position.copy(this.chaseDesired);this.chaseReady=true;}
+        if(!this.chaseReady||distance<desiredDistance||this.chaseCamera.position.distanceTo(this.chaseDesired)>20){this.chaseCamera.position.copy(this.chaseDesired);this.chaseReady=true;}
         else this.chaseCamera.position.lerp(this.chaseDesired,damping(dt,9));
         this.chaseTarget.set(p.x-sy*4,carY+1.0,p.z-cy*4);
         this.chaseCamera.lookAt(this.chaseTarget);
