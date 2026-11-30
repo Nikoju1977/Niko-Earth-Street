@@ -63,3 +63,18 @@ test("quality control recovers corrupt counters",()=>{
  const s=nextQuality({level:NaN,slow:NaN,fast:Infinity},30);assert.deepEqual(s,{level:0,slow:1,fast:0});
  assert.deepEqual(sampleFrame({start:0,frames:NaN},1000,true),{window:{start:1000,frames:1},fps:null});
 });
+
+import {cameraClearance,streamingPriority} from "../frontend/src/viewer/immersionPolicy.ts";
+test("destination tile always precedes speculative terrain",()=>{
+ const centre=streamingPriority(0,1200,-1,1800);
+ for(let ring=1;ring<=4;ring++)for(const along of [-1,0,1])assert(centre<streamingPriority(ring,500,along,1800,-200));
+ assert(streamingPriority(1,1000,1,1800)<streamingPriority(1,1000,-1,1800));
+});
+test("camera tests its final position and retracts with a collision margin",()=>{
+ assert.equal(cameraClearance(7.1,1,.25,.6,1.2,()=>false),7.1);
+ const d=cameraClearance(7.1,1,.25,.6,1.2,x=>x>=7.09);
+ assert(d>6&&d<7.09);
+ const wall=cameraClearance(7.1,1,.25,.6,1.2,x=>x>=3&&x<=3.35);
+ assert(wall<3&&wall>=1.2);
+ assert.equal(cameraClearance(NaN,1,.25,.6,1.2,()=>false),0);
+});
