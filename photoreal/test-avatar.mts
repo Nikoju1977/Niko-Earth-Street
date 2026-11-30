@@ -36,3 +36,7 @@ test("tailored jacket UVs match vertices and seam, exterior triangle winding",()
 });
 test("blink animation is bounded and deterministic",()=>{assert.equal(blinkAmount(NaN),0);assert.equal(blinkAmount(0),0);assert(blinkAmount(2.85)>.99);for(let t=0;t<10;t+=.01)assert(blinkAmount(t)>=0&&blinkAmount(t)<=1);});
 test("remote characters have stable valid diverse styles",()=>{const p=remoteAvatarProfile("player-1");assert.deepEqual(p,remoteAvatarProfile("player-1"));assert.deepEqual(p,normalizeAvatar(p));const variants=new Set(Array.from({length:20},(_,i)=>JSON.stringify(remoteAvatarProfile("player-"+i))));assert(variants.size>5);});
+
+test("agent: asymmetric smooth eyelid motion retains timing and geometry",()=>{
+ assert.equal(blinkAmount(2.76),0);assert(blinkAmount(2.7601)<.0001);assert(blinkAmount(2.82)>.99);assert(blinkAmount(2.85)>.99);assert(blinkAmount(2.94)>0);assert.equal(blinkAmount(2.98),0);assert(Math.abs(blinkAmount(2.9)-blinkAmount(2.9+3.695991))<1e-8);
+});
