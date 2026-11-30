@@ -6,3 +6,17 @@ test("virtual radar north/east",()=>{const a={lat:0,lon:0,heading:0};assert(Math
 
 test("agent GPS: stationary observations retain cadence and reject teleport after 150 seconds",()=>{let t=acceptFix(emptyTrail(),p);for(let n=1;n<=30;n++)t=acceptFix(t,{...p,time:p.time+n*5000});assert.equal(t.distance,0);assert.equal(t.fixes,31);assert.equal(acceptFix(t,{...p,time:152000}),t);assert.equal(acceptFix(t,{...p,lat:48,time:156000}),t);const m=acceptFix(t,{...p,lat:p.lat+.0003,time:156000});assert(m.distance>25&&m.distance<40);assert.equal(acceptFix(m,{...p,lat:48,time:400000}).distance,m.distance);});
 test("GPS plausibility uses most recent actual coordinate independently of distance anchor",()=>{const origin={lat:0,lon:0,accuracy:35,time:1000};let t=acceptFix(emptyTrail(),origin);t=acceptFix(t,{...origin,lat:.00025,time:6000});assert.equal(t.distance,0);const next={...origin,lat:.0031,time:11000};assert(distance(origin,next)/5>65);assert(distance(t.recent!,next)/5<65);assert(acceptFix(t,next).distance>300);});
+
+import {localMetric,preciseVirtualRelative,reportedAccuracy,parseRtk,compareRtk} from "../frontend/src/viewer/radarLogic.ts";
+test("WGS84 numerical centimetre resolution at equator and midlatitude",()=>{
+ const rad=180/Math.PI,a=6378137,e2=.0066943799901413165;
+ for(const lat of [0,47.55,80]){const phi=lat/rad,n=a/Math.sqrt(1-e2*Math.sin(phi)**2),m=a*(1-e2)/(1-e2*Math.sin(phi)**2)**1.5;
+ const o={lat,lon:-1.4};for(const d of [.01,.1,1,100]){const east=localMetric(o,{lat,lon:o.lon+d/(n*Math.cos(phi))*rad});assert(Math.abs(east.east-d)<1e-5);const north=localMetric(o,{lat:lat+d/m*rad,lon:o.lon});assert(Math.abs(north.north-d)<.00001);}}
+ const p=preciseVirtualRelative({lat:0,lon:0,heading:90},{lat:0,lon:.01/a*rad});assert(Math.abs(p.distance-.01)<1e-6&&Math.abs(p.angle)<1e-8);
+});
+test("GPS and RTK uncertainty are never rounded down; claimed centimetre threshold needs two fixed solutions",()=>{
+ assert.equal(reportedAccuracy(0),"incertitude inconnue");assert.equal(reportedAccuracy(.0101),"± 2 cm");assert.equal(reportedAccuracy(5.01),"± 5.1 m");
+ const a=parseRtk({schema:"niko-rtk-v1",datum:"WGS84",solution:"fixed",lat:0,lon:0,horizontal95M:.005,timestamp:1000},2000);
+ const b={...a,lon:.01/6378137*180/Math.PI};const r=compareRtk(a,b);assert(Math.abs(r.distance-.01)<1e-6&&r.centimetricDeclared);assert(!compareRtk(a,{...b,solution:"float"}).centimetricDeclared);assert(!compareRtk(a,{...b,horizontal95M:.015}).centimetricDeclared);
+ assert.throws(()=>parseRtk({...a,horizontal95M:0},2000));
+});
