@@ -40,3 +40,11 @@ import {HOUSE_STYLES,houseStyle,inferredRoofHeight,selectHouseStyle} from "../fr
 test("six residential styles vary windows, wall finishes and roof slopes within bounded geometry",()=>{assert.equal(HOUSE_STYLES.length,6);assert.equal(new Set(HOUSE_STYLES.map(s=>s.wall)).size,6);assert.equal(new Set(HOUSE_STYLES.map(s=>s.windowWidth)).size,6);assert.equal(new Set(Array.from({length:60},(_,i)=>houseStyle(i/60).name)).size,6);for(const seed of [NaN,-1,0,.2,.4,.6,.8,1,100]){const r=inferredRoofHeight(12,seed);assert(r>=.3&&r<=7);assert.equal(houseStyle(seed),houseStyle(seed));}assert.equal(inferredRoofHeight(NaN,.2),.3);});
 
 test("agent architecture selects bounded archetypes compatible with area and height",()=>{for(let i=0;i<100;i++){const s=i/100;assert(["farm","stone"].includes(selectHouseStyle(s,25,4).name));assert(["white","cream","modern","granite"].includes(selectHouseStyle(s,250,6).name));assert(["white","cream","modern","granite"].includes(selectHouseStyle(s,80,11).name));assert.equal(selectHouseStyle(s,NaN,8),houseStyle(s));}assert.equal(new Set(Array.from({length:100},(_,i)=>selectHouseStyle(i/100,80,7).name)).size,6);});
+
+import {showSurfaceRoad} from "../frontend/src/viewer/motion.ts";
+test("ground-level roads stay sharp over IGN imagery while aerial views retain actual photo detail",()=>{
+ for(const size of [512,1024,2048])for(const alt of [0,1.7,10,44.9])assert.equal(showSurfaceRoad(size,alt),true);
+ assert.equal(showSurfaceRoad(2048,45),false);assert.equal(showSurfaceRoad(2048,200),false);
+ assert.equal(showSurfaceRoad(1024,200),true);assert.equal(showSurfaceRoad(512,200),true);
+ assert.equal(showSurfaceRoad(2048,NaN),true);
+});
