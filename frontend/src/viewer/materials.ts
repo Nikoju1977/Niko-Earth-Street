@@ -1,3 +1,4 @@
+import {HOUSE_STYLES} from "./houseStyle";
 // Procedural textures + shared materials (no external assets: everything is drawn on canvases).
 import * as THREE from "three";
 import type { RoadMat } from "./buildTypes";
@@ -271,4 +272,23 @@ export function createGroundFacade(
     }
   });
   return new THREE.MeshStandardMaterial({ map: tex(c, aniso), vertexColors: true, roughness: 0.85 });
+}
+
+export function createResidentialFacade(index:number,ground:boolean,aniso:number){
+ const s=HOUSE_STYLES[index]??HOUSE_STYLES[0],W=512,H=256;
+ const c=canvas(W,H,g=>{
+  g.fillStyle=s.wall;g.fillRect(0,0,W,H);noise(g,W,H,.12,4500);
+  if(s.stone){for(let y=0;y<H;y+=22){g.fillStyle="rgba(45,40,34,.22)";g.fillRect(0,y,W,1.5);for(let x=(y%44?0:24);x<W;x+=48)g.fillRect(x,y,1.4,22);}}
+  const shade=g.createLinearGradient(0,0,0,H);shade.addColorStop(0,"rgba(25,20,16,.12)");shade.addColorStop(.4,"rgba(25,20,16,0)");shade.addColorStop(1,"rgba(25,20,16,.13)");g.fillStyle=shade;g.fillRect(0,0,W,H);
+  if(ground){g.fillStyle=s.plinth;g.fillRect(0,H-30,W,30);}
+  for(let i=0;i<s.bays;i++){
+   const cx=(i+.5)*W/s.bays,ww=Math.min(s.windowWidth,W/s.bays-45),hh=s.windowHeight,x=cx-ww/2,y=52;
+   if(ground&&i===0){g.fillStyle=s.frame;g.fillRect(cx-43,44,86,212);g.fillStyle=s.shutter;g.fillRect(cx-36,53,72,203);g.fillStyle="#c1ab77";g.fillRect(cx+23,151,5,8);continue;}
+   g.fillStyle=s.frame;g.fillRect(x-8,y-8,ww+16,hh+16);
+   const glass=g.createLinearGradient(x,y,x,y+hh);glass.addColorStop(0,"#8093a3");glass.addColorStop(.5,"#41505b");glass.addColorStop(1,"#293039");g.fillStyle=glass;g.fillRect(x,y,ww,hh);
+   g.fillStyle=s.frame;g.fillRect(cx-2,y,4,hh);g.fillRect(x,y+hh*.49,ww,4);
+   if(s.name!=="modern"){const sw=Math.min(24,(W/s.bays-ww-20)/2);g.fillStyle=s.shutter;g.fillRect(x-9-sw,y,sw,hh);g.fillRect(x+ww+9,y,sw,hh);g.fillStyle="rgba(0,0,0,.2)";for(let yy=y+5;yy<y+hh;yy+=7){g.fillRect(x-9-sw,yy,sw,1);g.fillRect(x+ww+9,yy,sw,1);}}
+   g.fillStyle=s.plinth;g.fillRect(x-10,y+hh+7,ww+20,5);
+  }
+ });return new THREE.MeshStandardMaterial({map:tex(c,aniso),vertexColors:true,roughness:.88});
 }
