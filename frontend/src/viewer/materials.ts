@@ -293,11 +293,29 @@ export function createResidentialFacade(index:number,ground:boolean,aniso:number
   for(let i=0;i<s.bays;i++){
    const cx=(i+.5)*W/s.bays,ww=Math.min(s.windowWidth,W/s.bays-45),hh=s.windowHeight,x=cx-ww/2,y=52;
    if(ground&&i===0){g.fillStyle=s.frame;g.fillRect(cx-43,44,86,212);g.fillStyle=s.shutter;g.fillRect(cx-36,53,72,203);g.fillStyle="#c1ab77";g.fillRect(cx+23,151,5,8);continue;}
+   g.fillStyle="rgba(18,16,14,.25)";g.fillRect(x-9,y-7,ww+21,hh+22);
    g.fillStyle=s.frame;g.fillRect(x-8,y-8,ww+16,hh+16);
    const glass=g.createLinearGradient(x,y,x,y+hh);glass.addColorStop(0,"#8093a3");glass.addColorStop(.5,"#41505b");glass.addColorStop(1,"#293039");g.fillStyle=glass;g.fillRect(x,y,ww,hh);
+   // Recessed glass edges and soft reflections rather than a flat painted rectangle.
+   g.fillStyle="rgba(11,17,21,.28)";g.fillRect(x,y,ww,3);g.fillRect(x,y,3,hh);
+   g.fillStyle="rgba(215,232,241,.13)";g.beginPath();g.moveTo(x+4,y+4);g.lineTo(x+ww*.66,y+4);g.lineTo(x+4,y+hh*.55);g.closePath();g.fill();
    g.fillStyle=s.frame;g.fillRect(cx-2,y,4,hh);g.fillRect(x,y+hh*.49,ww,4);
    if(s.name!=="modern"){const sw=Math.min(24,(W/s.bays-ww-20)/2);g.fillStyle=s.shutter;g.fillRect(x-9-sw,y,sw,hh);g.fillRect(x+ww+9,y,sw,hh);g.fillStyle="rgba(0,0,0,.2)";for(let yy=y+5;yy<y+hh;yy+=7){g.fillRect(x-9-sw,yy,sw,1);g.fillRect(x+ww+9,yy,sw,1);}}
    g.fillStyle=s.plinth;g.fillRect(x-10,y+hh+7,ww+20,5);
   }
- });return new THREE.MeshStandardMaterial({map:tex(c,aniso),vertexColors:true,roughness:.88});
+ });
+ const relief=tex(canvas(W,H,g=>{
+  g.fillStyle="#888888";g.fillRect(0,0,W,H);
+  if(s.stone){g.fillStyle="#626262";for(let y=0;y<H;y+=22){g.fillRect(0,y,W,1.5);for(let x=(y%44?0:24);x<W;x+=48)g.fillRect(x,y,1.4,22);}}
+  if(ground){g.fillStyle="#9b9b9b";g.fillRect(0,H-30,W,30);}
+  for(let i=0;i<s.bays;i++){
+   const cx=(i+.5)*W/s.bays,ww=Math.min(s.windowWidth,W/s.bays-45),hh=s.windowHeight,x=cx-ww/2,y=52;
+   if(ground&&i===0){g.fillStyle="#b0b0b0";g.fillRect(cx-43,44,86,212);g.fillStyle="#666666";g.fillRect(cx-36,53,72,203);continue;}
+   g.fillStyle="#b0b0b0";g.fillRect(x-8,y-8,ww+16,hh+16);
+   g.fillStyle="#555555";g.fillRect(x,y,ww,hh);
+   g.fillStyle="#aaaaaa";g.fillRect(cx-2,y,4,hh);g.fillRect(x,y+hh*.49,ww,4);
+   g.fillStyle="#c0c0c0";g.fillRect(x-10,y+hh+7,ww+20,5);
+  }
+ }),aniso,false);
+ return new THREE.MeshStandardMaterial({map:tex(c,aniso),bumpMap:relief,bumpScale:.035,vertexColors:true,roughness:.88,envMapIntensity:.35});
 }
