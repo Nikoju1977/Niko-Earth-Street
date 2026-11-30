@@ -10,6 +10,7 @@ de plus. TTL par défaut : voir les constantes des routeurs.
 
 import json
 import logging
+import math
 import os
 import sqlite3
 import threading
@@ -65,14 +66,18 @@ def get(kind: str, key: str) -> bytes | None:
     if row is None:
         return None
     blob, expires_at = row
-    if expires_at is not None and expires_at < time.time():
+    if expires_at is not None and expires_at <= time.time():
         return None
     return blob
 
 
 def put(kind: str, key: str, blob: bytes, ttl: float | None = None) -> None:
+    if ttl is not None and (not math.isfinite(ttl) or ttl < 0):
+        raise ValueError("TTL must be finite and non-negative")
     now = time.time()
-    expires_at = now + ttl if ttl else None
+    expires_at = now + ttl if ttl is not None else None
+    if expires_at is not None and not math.isfinite(expires_at):
+        raise ValueError("TTL exceeds representable expiration")
     with _lock:
         conn = _connect()
         conn.execute(
@@ -104,7 +109,7 @@ def put_json(kind: str, key: str, value: Any, ttl: float | None = None) -> None:
 def purge_expired() -> int:
     with _lock:
         conn = _connect()
-        removed = conn.execute("DELETE FROM cache WHERE expires_at IS NOT NULL AND expires_at < ?", (time.time(),)).rowcount
+        removed = conn.execute("DELETE FROM cache WHERE expires_at IS NOT NULL AND expires_at <= ?", (time.time(),)).rowcount
         conn.commit()
     return removed
 
