@@ -2,7 +2,7 @@ name: Real facade calibration and local photo availability
 on:
   push:
     branches: ['upgrade/all-mode-resilience']
-    paths: ['.github/workflows/facade-photo-qa.yml','frontend/src/viewer/facadePhoto.ts','frontend/src/components/StreetPhotos.tsx']
+    paths: ['.github/workflows/facade-photo-qa.yml','frontend/src/viewer/facadePhoto.ts','frontend/src/components/StreetPhotos.tsx','frontend/src/viewer/TileManager.ts']
 permissions:
   contents: read
 jobs:
@@ -57,14 +57,14 @@ jobs:
           const image=new Image();image.src=src.toDataURL();await image.decode();
           const canvas=rectifyFacade(image,[[0,0],[1,0],[1,1],[0,1]]);
           const scene=new T.Scene(),group=new T.Group();scene.add(group);
-          const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-3,0,-8,3,4,-8,3,0,-8,-3,0,-8,-3,4,-8,3,4,-8],3));g.computeVertexNormals();
+          const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([3,0,-8,-3,4,-8,-3,0,-8,3,0,-8,3,4,-8,-3,4,-8],3));g.computeVertexNormals();
           // Front-facing wall relative to the camera, same six-vertex wallLoop ordering.
           const wall=new T.Mesh(g,new T.MeshStandardMaterial({color:'#aaa',side:T.DoubleSide}));wall.name='facade-wall';group.add(wall);
           const cam=new T.PerspectiveCamera(60,800/450,.1,100);cam.position.set(0,2,0);cam.lookAt(0,2,-8);
           const manager=Object.create(TileManager.prototype);manager.tiles=new Map([['fixture',{group}]]);manager.origin=makeOrigin(47.559508,-1.401836);manager.aniso=4;
           manager.applyFacade(cam,canvas,{lat:47.559508,lon:-1.401836,author:'synthetic QA',license:'CC0-1.0'});
           const overlay=group.children.find(o=>o.userData.facadeKey);
-          if(!overlay||!overlay.material.map)throw Error('No facade overlay');
+          if(!overlay||!overlay.material.map)throw Error('No facade overlay');if(overlay.geometry.attributes.uv.getX(0)!==1||overlay.geometry.attributes.uv.getX(2)!==0)throw Error('Mirrored photograph');
           let rejected=false;try{manager.applyFacade(cam,canvas,{lat:48,lon:-1,author:'fixture',license:'CC0-1.0'});}catch{rejected=true;}
           if(!rejected)throw Error('Distant photo accepted');
           const renderer=new T.WebGLRenderer();renderer.setSize(800,450);document.body.appendChild(renderer.domElement);
