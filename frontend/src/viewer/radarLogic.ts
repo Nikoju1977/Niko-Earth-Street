@@ -58,13 +58,16 @@ export function reportedAccuracy(m:number){
 // establish field accuracy. All coordinates remain in memory, never uploaded.
 export type RtkObservation={schema:"niko-rtk-v1";datum:"WGS84";solution:"fixed"|"float"|"single";lat:number;lon:number;horizontal95M:number;timestamp:number};
 export function parseRtk(value:unknown,now=Date.now()):RtkObservation{
- if(!value||typeof value!=="object")throw Error("Relevé RTK invalide");
- const p=value as RtkObservation;
- if(p.schema!=="niko-rtk-v1"||p.datum!=="WGS84"||!["fixed","float","single"].includes(p.solution)||!validGeo(p)||!Number.isFinite(p.horizontal95M)||p.horizontal95M<=0||p.horizontal95M>100||!Number.isFinite(p.timestamp)||p.timestamp<=0||p.timestamp>now+5000)throw Error("Format, référentiel ou incertitude RTK invalide");
+ if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Relevé RTK invalide");
+ if(!Number.isFinite(now))throw Error("Horodatage courant invalide");
+ const p=value as RtkObservation,own=(k:string)=>Object.prototype.hasOwnProperty.call(value,k);
+ if(!["schema","datum","solution","lat","lon","horizontal95M","timestamp"].every(own)||p.schema!=="niko-rtk-v1"||p.datum!=="WGS84"||!["fixed","float","single"].includes(p.solution)||!validGeo(p)||!Number.isFinite(p.horizontal95M)||p.horizontal95M<=0||p.horizontal95M>100||!Number.isFinite(p.timestamp)||!Number.isInteger(p.timestamp)||p.timestamp<=0||p.timestamp>now+5000)throw Error("Format, référentiel ou incertitude RTK invalide");
  return {schema:p.schema,datum:p.datum,solution:p.solution,lat:p.lat,lon:p.lon,horizontal95M:p.horizontal95M,timestamp:p.timestamp};
 }
 export function compareRtk(a:RtkObservation,b:RtkObservation){
- const d=localMetric(a,b),uncertainty=a.horizontal95M+b.horizontal95M;
- if(distance(a,b)>1000)throw Error("Référence locale : distance maximale 1 km");
- return {...d,uncertainty,centimetricDeclared:a.solution==="fixed"&&b.solution==="fixed"&&uncertainty<=.01};
+ const left=parseRtk(a),right=parseRtk(b);
+ if(distance(left,right)>1100)throw Error("Référence locale : distance maximale 1 km");
+ const d=localMetric(left,right),uncertainty=left.horizontal95M+right.horizontal95M;
+ if(d.distance>1000)throw Error("Référence locale : distance maximale 1 km");
+ return {...d,uncertainty,centimetricDeclared:left.solution==="fixed"&&right.solution==="fixed"&&uncertainty<=.01};
 }
