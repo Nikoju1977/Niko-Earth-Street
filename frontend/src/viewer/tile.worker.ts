@@ -306,7 +306,7 @@ function densify(src: Pt[], step: number): Pt[] {
 
 function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c: number[], taper = 0, base?: number, down = false, step = 12) {
   if (rawPts.length < 2) return;
-  const clean = rawPts.filter((p, i) => i === 0 || Math.hypot(p[0] - rawPts[i - 1][0], p[1] - rawPts[i - 1][1]) > 1e-6);
+  const clean = cleanRoadPoints(rawPts);
   if (clean.length < 2) return;
   const pts = densify(clean, step);
   const n = pts.length;
