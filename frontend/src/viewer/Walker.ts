@@ -14,6 +14,8 @@ export class Walker {
  private elbows:THREE.Group[]=[];
  private motion={speed:0,phase:0,gait:0,run:0};
  private idle=0;
+ private breath=0;
+ private gaze=0;
  private eyelids:THREE.Mesh[]=[];
  private palette!: {skin:THREE.MeshStandardMaterial;jacket:THREE.MeshPhysicalMaterial;trousers:THREE.MeshStandardMaterial;boots:THREE.MeshStandardMaterial;hair:THREE.MeshStandardMaterial};
  private shortHair=new THREE.Group();
@@ -132,6 +134,7 @@ export class Walker {
   this.motion=smoothGait(this.motion,speed,dt);
   const {phase,gait,run}=this.motion,amp=gait*(.42+.32*run);
   this.idle=(this.idle+dt*1.7)%(Math.PI*2);
+  this.breath=(this.breath+dt*1.35)%(Math.PI*2);
   const blink=blinkAmount(this.idle/1.7);for(const lid of this.eyelids){lid.position.y=.128-.006*blink;lid.scale.y=.002+.007*blink;}
   const pose=(old:number,target:number)=>old+(target-old)*(1-Math.exp(-dt*18));
   this.group.position.set(x,y,z);this.group.rotation.y=this.heading;
@@ -140,7 +143,10 @@ export class Walker {
   this.pelvis.rotation.z=Math.sin(phase)*.026*gait;
   this.chest.rotation.x=pose(this.chest.rotation.x,run*.12);this.chest.rotation.y=pose(this.chest.rotation.y,Math.sin(phase)*.085*gait);
   this.chest.rotation.z=-this.pelvis.rotation.z*.65;
-  this.head.rotation.y=Math.max(-.35,Math.min(.35,Math.atan2(Math.sin(cameraYaw-this.heading),Math.cos(cameraYaw-this.heading))))*(1-run*.6);
+  const gazeTarget=Math.max(-.35,Math.min(.35,Math.atan2(Math.sin(cameraYaw-this.heading),Math.cos(cameraYaw-this.heading))))*(1-run*.6);
+  this.gaze+=(gazeTarget-this.gaze)*(1-Math.exp(-dt*7));this.head.rotation.y=this.gaze;
+  this.head.rotation.x=pose(this.head.rotation.x,-.012*Math.sin(phase*2)*gait+.009*Math.sin(this.breath)*(1-gait));
+  this.chest.scale.set(1+.003*Math.sin(this.breath)*(1-gait),1,1+.012*Math.sin(this.breath)*(1-gait));
   for(let i=0;i<2;i++){
    const a=phase+i*Math.PI,w=Math.sin(a);
    this.legs[i].rotation.x=pose(this.legs[i].rotation.x,w*amp);
