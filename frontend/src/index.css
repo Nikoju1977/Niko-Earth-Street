@@ -554,3 +554,28 @@
 [data-sonner-toaster].niko-game-toaster { pointer-events:none !important; }
 [data-sonner-toaster].niko-game-toaster [data-sonner-toast]:not(.niko-passive-toast):not([data-removed="true"]){pointer-events:auto}
 [data-sonner-toaster].niko-game-toaster [data-sonner-toast]:not(.niko-passive-toast) :is(button,a,input,[role="button"]){pointer-events:auto}
+
+/* Keep map mode controls stable and above the 3D canvas during browser and touch input. */
+.raus-world.niko-quick-ui .niko-dock button[aria-label="Mode satellite"],
+.raus-world.niko-quick-ui .niko-satellite-view header button {
+  transition: none;
+  animation: none;
+  transform: none;
+  pointer-events: auto;
+}
+.raus-world.niko-quick-ui .niko-satellite-view {
+  isolation: isolate;
+  z-index: 60;
+}
+.raus-world.niko-quick-ui .niko-satellite-view header {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+}
+.raus-world.niko-quick-ui .niko-satellite-view header button {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 auto;
+  min-width: 88px;
+  min-height: 44px;
+}
