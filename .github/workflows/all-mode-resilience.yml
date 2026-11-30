@@ -1,5 +1,7 @@
 name: All mode resilience
 on:
+  push:
+    branches: ['upgrade/all-mode-resilience']
   pull_request:
     paths:
       - 'frontend/**'
