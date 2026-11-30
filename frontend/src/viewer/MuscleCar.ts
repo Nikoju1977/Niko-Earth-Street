@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import {normalizeGarage,type GarageProfile} from "./garageProfile";
 import {EXTRA_BODIES,isExtraChassis,type ExtraChassis} from "./garageBodies";
+import {makeWheelGeometry,wheelSpokeAngles} from "./wheelDetail";
+import {makeBodySurface} from "./carBodySurface";
+import {makeOptic} from "./vehicleOptics";
+import {vehicleLampLevels} from "./carHeadlights";
 // Original 1969 SportsRoof-inspired model. Approximate period proportions, nose points -Z.
 export class MuscleCar {
  readonly group=new THREE.Group();
@@ -15,16 +19,17 @@ export class MuscleCar {
  private rimFinish=new THREE.MeshStandardMaterial({color:0xc2c9cb,metalness:.86,roughness:.3});
  private front:THREE.Group[]=[];
  private rims:THREE.Group[]=[];
+ private wheelSpokes:THREE.Mesh[][]=[];
  private brakeMat=new THREE.MeshStandardMaterial({color:0x9b1310,emissive:0xff2110,emissiveIntensity:.3,roughness:.25});
  private lampMat=new THREE.MeshStandardMaterial({color:0xfff4db,emissive:0xffe6b5,emissiveIntensity:1.6,roughness:.25});
- private paint=new THREE.MeshPhysicalMaterial({color:0x09090b,metalness:.35,roughness:.23,clearcoat:1,clearcoatRoughness:.13});
+ private paint=new THREE.MeshPhysicalMaterial({color:0x09090b,metalness:.48,roughness:.23,clearcoat:1,clearcoatRoughness:.10,ior:1.5});
  constructor(){
   const g=this.group;
   const dark=new THREE.MeshStandardMaterial({color:0x101216,metalness:.35,roughness:.65});
   const chrome=new THREE.MeshStandardMaterial({color:0xc2c9cb,metalness:.86,roughness:.3});
   const stripe=new THREE.MeshStandardMaterial({color:0x858585,metalness:.25,roughness:.38});
   const satin=new THREE.MeshStandardMaterial({color:0x101012,roughness:.66,metalness:.08});
-  const glass=new THREE.MeshPhysicalMaterial({color:0x182b37,metalness:.45,roughness:.17,clearcoat:1});
+  const glass=new THREE.MeshPhysicalMaterial({color:0x142632,metalness:.18,roughness:.13,clearcoat:1,clearcoatRoughness:.09,ior:1.48});
   const rubber=new THREE.MeshStandardMaterial({color:0x151515,roughness:.96});
   const trim=new THREE.MeshStandardMaterial({color:0x34383b,metalness:.7,roughness:.31});
   const treadCanvas=document.createElement("canvas");treadCanvas.width=128;treadCanvas.height=128;const ctx=treadCanvas.getContext("2d")!;ctx.fillStyle="#999";ctx.fillRect(0,0,128,128);ctx.strokeStyle="#303030";ctx.lineWidth=5;for(let y=-32;y<160;y+=24){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(64,y+20);ctx.lineTo(128,y);ctx.stroke();}for(const x of [22,64,106]){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,128);ctx.stroke();}const tread=new THREE.CanvasTexture(treadCanvas);tread.wrapS=tread.wrapT=THREE.RepeatWrapping;tread.repeat.set(10,1);rubber.bumpMap=tread;rubber.bumpScale=.009;
@@ -34,21 +39,8 @@ export class MuscleCar {
   const box=(w:number,h:number,d:number,mat:THREE.Material,x:number,y:number,z:number,parent:THREE.Object3D=g)=>mesh(new THREE.BoxGeometry(w,h,d),mat,x,y,z,parent);
   // Cross sections: z, half width, sill, shoulder, bonnet/deck height.
   const profile=[[-2.36,.79,.32,.66,.73],[-2.17,.87,.28,.74,.79],[-1.43,.91,.26,.81,.83],[-.70,.88,.25,.79,.81],[.22,.87,.25,.77,.80],[1.31,.91,.26,.82,.86],[2.11,.88,.30,.76,.80],[2.34,.83,.33,.70,.74]];
-  const sections:number[][]=[];
-  // Extra sections define wheel-arch cutouts instead of solid slab sides.
-  for(let i=0;i<profile.length-1;i++){
-   const a=profile[i],b=profile[i+1],n=Math.ceil((b[0]-a[0])/.075);
-   for(let j=0;j<n;j++){const t=j/n;const row=a.map((v,k)=>v+(b[k]-v)*t);const dz=Math.min(Math.abs(row[0]+1.37),Math.abs(row[0]-1.37));if(dz<.42)row[2]=Math.max(row[2],.34+Math.sqrt(.42**2-dz**2));sections.push(row);}
-  }
-  sections.push(profile[profile.length-1]);
-  const loft=(rows:number[][],material:THREE.Material)=>{
-   const verts:number[]=[],idx:number[]=[];
-   for(const [z,w,b,s,t] of rows)verts.push(-w*.86,b,z,-w,s-.10,z,-w*.94,s,z,-w*.72,t,z,w*.72,t,z,w*.94,s,z,w,s-.10,z,w*.86,b,z);
-   for(let j=0;j<rows.length-1;j++)for(let k=0;k<8;k++){const a=j*8+k,b=j*8+(k+1)%8,c=a+8,d=b+8;idx.push(a,c,b,b,c,d);}
-   for(let k=1;k<7;k++){idx.push(0,k,k+1);const a=(rows.length-1)*8;idx.push(a,a+k+1,a+k);}
-   const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();return mesh(geo,material);
-  };
-  const body=loft(sections,this.paint);body.material.side=THREE.DoubleSide;
+  const loft=(rows:number[][],material:THREE.Material,arches=false)=>mesh(makeBodySurface(rows,arches),material);
+  const body=loft(profile,this.paint,true);body.material.side=THREE.DoubleSide;
   // Fastback canopy: steep windscreen, broad roof and sloping rear glass.
   const cabin=[[-.83,.72,.81,.83,.85],[-.22,.64,.82,1.20,1.25],[.38,.64,.82,1.20,1.25],[.95,.68,.83,1.08,1.12],[1.74,.77,.85,.86,.88]];
   const canopy=loft(cabin,glass);canopy.material.side=THREE.DoubleSide;
@@ -94,34 +86,45 @@ export class MuscleCar {
   for(const x of [-.64,.64])for(let i=-1;i<=1;i++){box(.09,.14,.035,chrome,x+i*.108,.61,2.38);box(.073,.123,.039,this.brakeMat,x+i*.108,.61,2.386);}
   box(.26,.12,.02,chrome,0,.59,2.39);
   box(.21,.08,.024,dark,0,.59,2.405);
+  const wheelGeo=makeWheelGeometry();
+  const rotorMat=new THREE.MeshStandardMaterial({color:0x85888c,metalness:.8,roughness:.48,side:THREE.DoubleSide});
+  const caliperMat=new THREE.MeshStandardMaterial({color:0x94251c,metalness:.3,roughness:.42});
+  const spokeGeo=new THREE.BoxGeometry(.032,.153,.025);
+  const lipGeo=new THREE.TorusGeometry(.221,.010,6,32);lipGeo.rotateY(Math.PI/2);
+  const hubGeo=new THREE.CylinderGeometry(.063,.063,.24,16);hubGeo.rotateZ(Math.PI/2);
+  const boltGeo=new THREE.CylinderGeometry(.009,.009,.012,6);boltGeo.rotateZ(Math.PI/2);
   for(const x of [-.75,.75])for(const z of [-1.37,1.37]){
+   const sign=Math.sign(x),side=sign*.124;
    const pivot=new THREE.Group();pivot.position.set(x,.34,z);g.add(pivot);this.wheels.push(pivot);if(z<0)this.front.push(pivot);
    const spin=new THREE.Group();pivot.add(spin);this.rims.push(spin);
-   const tyre=mesh(new THREE.CylinderGeometry(.34,.34,.24,32),rubber,0,0,0,spin);tyre.rotation.z=Math.PI/2;
-   const rim=mesh(new THREE.CylinderGeometry(.225,.225,.25,28),this.rimFinish,0,0,0,spin);rim.rotation.z=Math.PI/2;
-   const insert=mesh(new THREE.CylinderGeometry(.19,.19,.26,24),dark,0,0,0,spin);insert.rotation.z=Math.PI/2;
-   const side=Math.sign(x)*.135;
-   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const sp=box(.022,.31,.032,this.rimFinish,side,0,0,spin);sp.rotation.x=a;}
-   const hub=mesh(new THREE.CylinderGeometry(.060,.060,.28,16),this.rimFinish,0,0,0,spin);hub.rotation.z=Math.PI/2;
-   const lip=mesh(new THREE.TorusGeometry(.221,.015,8,32),this.rimFinish,side,0,0,spin);lip.rotation.y=Math.PI/2;
-   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;const bolt=mesh(new THREE.CylinderGeometry(.012,.012,.015,6),this.rimFinish,side+Math.sign(x)*.015,Math.cos(a)*.078,Math.sin(a)*.078,spin);bolt.rotation.z=Math.PI/2;bolt.castShadow=false;}
+   mesh(wheelGeo.tyre,rubber,0,0,0,spin);
+   mesh(wheelGeo.barrel,this.rimFinish,0,0,0,spin);
+   mesh(wheelGeo.disc,rotorMat,sign*.066,0,0,spin).castShadow=false;
+   const caliper=box(.055,.108,.070,caliperMat,sign*.080,.128,.080,pivot);caliper.castShadow=false;caliper.rotation.x=-.5;
+   mesh(hubGeo,this.rimFinish,0,0,0,spin);
+   mesh(lipGeo,this.rimFinish,side,0,0,spin);
+   const spokes:THREE.Mesh[]=[];for(let i=0;i<10;i++){const sp=mesh(spokeGeo,this.rimFinish,side,0,0,spin);sp.castShadow=false;spokes.push(sp);}this.wheelSpokes.push(spokes);
+   for(let i=0;i<5;i++){const a=i*Math.PI*2/5;mesh(boltGeo,chrome,side+sign*.012,Math.cos(a)*.045,Math.sin(a)*.045,spin).castShadow=false;}
   }
   // Three separate visual body designs share the tested wheelbase and collision envelope.
   this.classicParts=g.children.filter(o=>!this.wheels.includes(o as THREE.Group));
+  const optical=(parent:THREE.Group,id:GarageProfile["chassis"],rear:boolean,y:number,x:number)=>{
+   const optic=makeOptic(id,rear,{housing:dark,chrome,white:this.lampMat,red:this.brakeMat});
+   optic.position.set(x,y,rear?2.36:-2.36);parent.add(optic);
+  };
   const alternative=(parent:THREE.Group,rows:number[][],roof:number[][],isSUV:boolean)=>{
-   const arch:number[][]=[];for(let i=0;i<rows.length-1;i++){const a=rows[i],b=rows[i+1],n=Math.ceil((b[0]-a[0])/.075);for(let j=0;j<n;j++){const row=a.map((v,k)=>v+(b[k]-v)*j/n);const dz=Math.min(Math.abs(row[0]+1.37),Math.abs(row[0]-1.37));if(dz<.42)row[2]=Math.max(row[2],.34+Math.sqrt(.42**2-dz**2));arch.push(row);}}arch.push(rows[rows.length-1]);
-   parent.add(loft(arch,this.paint),loft(roof,glass));
+   parent.add(loft(rows,this.paint,true),loft(roof,glass));
    if(isSUV){
     box(1.43,.07,2.50,this.paint,0,1.63,.13,parent);
     for(const x of [-.57,.57])box(.065,.07,2.12,chrome,x,1.71,.12,parent);
     for(const x of [-.88,.88]){box(.06,.21,1.82,dark,x,.35,.08,parent);box(.055,.035,.15,chrome,x,1.08,.38,parent);}
     box(1.70,.22,.11,dark,0,.51,-2.34,parent);box(1.70,.22,.11,dark,0,.51,2.34,parent);
     box(1.28,.27,.055,trim,0,.86,-2.36,parent);
-    for(const x of [-.65,.65]){box(.31,.16,.04,this.lampMat,x,1.04,-2.34,parent);box(.18,.29,.04,this.brakeMat,x,.91,2.34,parent);}
+    for(const x of [-.65,.65]){optical(parent,"suv",false,1.04,x);optical(parent,"suv",true,.91,x);}
    }else{
     box(1.22,.045,.66,this.paint,0,1.07,-.04,parent);
     box(1.76,.05,.16,dark,0,.31,-2.33,parent);box(1.68,.06,.12,dark,0,.37,2.34,parent);
-    for(const x of [-.66,.66]){box(.38,.063,.045,this.lampMat,x,.65,-2.33,parent);box(.36,.065,.045,this.brakeMat,x,.68,2.34,parent);box(.18,.20,.10,this.paint,x,.83,1.80,parent);}
+    for(const x of [-.66,.66]){optical(parent,"sport",false,.65,x);optical(parent,"sport",true,.68,x);box(.18,.20,.10,this.paint,x,.83,1.80,parent);}
     box(1.70,.065,.27,this.paint,0,.98,1.84,parent);box(1.02,.12,.045,dark,0,.49,-2.36,parent);
    }
    for(const x of [-.83,.83]){box(.09,.06,.14,this.paint,x,isSUV?1.22:.82,-.53,parent);box(.025,.035,.14,chrome,x,isSUV?.99:.65,.35,parent);}
@@ -131,9 +134,8 @@ export class MuscleCar {
   alternative(this.suvParts,[[-2.35,.82,.39,.98,1.05],[-1.42,.90,.29,1.05,1.11],[-.55,.90,.28,1.06,1.12],[.85,.90,.28,1.06,1.12],[1.42,.90,.29,1.05,1.11],[2.35,.82,.39,.99,1.08]],[[-1.04,.77,1.08,1.10,1.14],[-.62,.73,1.10,1.58,1.63],[1.35,.73,1.10,1.58,1.63],[2.04,.78,1.08,1.40,1.46]],true);
   // Additional models are allocated only on selection; remote cars retain the original budget.
   this.makeExtra=(id)=>{
-   const parent=new THREE.Group(),spec=EXTRA_BODIES[id],rows=spec.body,arch:number[][]=[];
-   for(let i=0;i<rows.length-1;i++){const a=rows[i],b=rows[i+1],n=Math.ceil((b[0]-a[0])/.075);for(let j=0;j<n;j++){const row=a.map((v,k)=>v+(b[k]-v)*j/n);const dz=Math.min(Math.abs(row[0]+1.37),Math.abs(row[0]-1.37));if(dz<.42)row[2]=Math.max(row[2],.34+Math.sqrt(.42**2-dz**2));arch.push(row);}}arch.push(rows[rows.length-1]);
-   parent.add(loft(arch,this.paint));
+   const parent=new THREE.Group(),spec=EXTRA_BODIES[id],rows=spec.body;
+   parent.add(loft(rows,this.paint,true));
    if(spec.roof.length){parent.add(loft(spec.roof,glass));if(id!=="electric")box(1.23,.035,id==="pickup"?.9:id==="rally"?1.03:.56,this.paint,0,spec.top,.15,parent);}
    if(id==="roadster"){
     box(1.12,.025,.59,dark,0,.73,.06,parent);
@@ -147,8 +149,8 @@ export class MuscleCar {
    if(id==="rally"){for(const x of [-.62,.62])box(.08,.22,.11,trim,x,1.01,1.84,parent);box(1.60,.07,.29,this.paint,0,1.15,1.84,parent);}
    if(id==="gt"){box(.54,.022,.34,satin,0,.81,-1.45,parent);box(1.4,.06,.12,chrome,0,.40,2.36,parent);}
    if(id==="electric")box(1.35,.032,.025,this.lampMat,0,spec.lamp,-2.36,parent);
-   else for(const x of [-.65,.65])box(.27,.095,.035,this.lampMat,x,spec.lamp,-2.36,parent);
-   for(const x of [-.65,.65])box(.30,.075,.035,this.brakeMat,x,spec.lamp,2.36,parent);
+   else for(const x of [-.65,.65])optical(parent,id,false,spec.lamp,x);
+   for(const x of [-.65,.65])optical(parent,id,true,spec.lamp,x);
    box(1.55,.085,.09,dark,0,.41,-2.35,parent);box(1.55,.085,.09,dark,0,.41,2.35,parent);
    for(const x of [-.84,.84]){box(.12,.06,.14,this.paint,x,spec.top*.78,-.56,parent);box(.022,.035,.14,chrome,x,spec.lamp+.07,.25,parent);}
    parent.name="chassis-"+id;g.add(parent);parent.visible=false;
@@ -168,8 +170,9 @@ export class MuscleCar {
   this.group.position.set(x,y,z);this.group.rotation.y=yaw;this.hoverGlow.visible=airborne;
   for(const w of this.front)w.rotation.y=-steer*.48;
   for(const w of this.rims)w.rotation.x-=speed*dt/.34;
-  this.brakeMat.emissiveIntensity=braking?3:.35;
-  this.lampMat.emissiveIntensity=(night?3:1.1)*(1-.85*this.frontDamage);
+  const lamps=vehicleLampLevels(braking,night,this.frontDamage);
+  this.brakeMat.emissiveIntensity=lamps.rear;
+  this.lampMat.emissiveIntensity=lamps.front;
  }
  setDamage(front:number,rear:number){
   this.frontDamage=THREE.MathUtils.clamp(front,0,1);this.rearDamage=THREE.MathUtils.clamp(rear,0,1);
@@ -179,8 +182,9 @@ export class MuscleCar {
  setGarage(input:GarageProfile){
   const p=normalizeGarage(input);this.setColor(p.color);
   const surface=p.finish==="gloss"?[.23,1,.13]:p.finish==="satin"?[.39,.45,.32]:[.78,.04,.65];
-  this.paint.roughness=surface[0];this.paint.clearcoat=surface[1];this.paint.clearcoatRoughness=surface[2];
+  this.paint.roughness=surface[0];this.paint.clearcoat=surface[1];this.paint.clearcoatRoughness=surface[2];this.paint.metalness=p.finish==="matte"?.20:p.finish==="satin"?.36:.48;
   this.rimFinish.color.set(p.rims==="chrome"?0xc2c9cb:p.rims==="bronze"?0xb38750:0x343b43);
+  const angles=wheelSpokeAngles(p.chassis);for(const spokes of this.wheelSpokes)for(let i=0;i<spokes.length;i++){const sp=spokes[i];sp.visible=i<angles.length;if(sp.visible){const a=angles[i];sp.position.y=Math.cos(a)*.137;sp.position.z=Math.sin(a)*.137;sp.rotation.x=a;}}
   for(const part of this.classicParts)part.visible=p.chassis==="classic";
   this.sportParts.visible=p.chassis==="sport";this.suvParts.visible=p.chassis==="suv";
   if(isExtraChassis(p.chassis)&&!this.extraParts.has(p.chassis)){this.extraParts.set(p.chassis,this.makeExtra(p.chassis));this.setDamage(this.frontDamage,this.rearDamage);}
