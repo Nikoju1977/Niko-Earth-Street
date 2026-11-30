@@ -510,7 +510,7 @@ export class Engine {
 
   setPhotoTerrain(enabled:boolean) { this.tiles.setPhotoTerrain(enabled); this.publish(true); }
 
-  setAnalog(x:number,y:number){ this.analog=this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy?{x:0,y:0}:stick(x,y); }
+  setAnalog(x:number,y:number){ this.analog=this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy?{x:0,y:0}:stick(x,y); }
   setLookSensitivity(v:number){ if(Number.isFinite(v))this.lookSensitivity=THREE.MathUtils.clamp(v,.45,2); }
   setWalkSpeed(v:number){ if(Number.isFinite(v))this.walkSpeed=THREE.MathUtils.clamp(v,1,3.2); }
   setViewFov(v:number){ if(Number.isFinite(v)){this.viewFov=THREE.MathUtils.clamp(v,50,90);this.camera.fov=this.viewFov;this.camera.updateProjectionMatrix();} }
@@ -567,6 +567,8 @@ export class Engine {
 
   setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();if(v==="detail"&&this.walkThirdPerson)void this.ensureReferenceAvatar(); }
   private scanPaused=false;
+  private stadiumMediaFocused=false;
+  setStadiumMediaFocused(focused:boolean){this.stadiumMediaFocused=focused&&!!this.stadium;this.resetInput();this.clock.getDelta();}
   private contextLost=false;
   private renderFailed=false;
   setScanPaused(paused:boolean){if(this.disposed)return;if(paused)this.exitStadium();this.walkJump={...initialJump};this.scanPaused=paused;this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.clock.getDelta();}
@@ -575,7 +577,7 @@ export class Engine {
   private resetInput(){this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
 
   setVirtualKey(code: string, down: boolean) {
-    if((this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy)&&down)return;
+    if((this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy)&&down)return;
     if(down&&!this.keys.has(code)&&code==="KeyF"){this.keys.add(code);this.toggleCarFlight();return;}
     if(down&&!this.keys.has(code)&&code==="KeyJ"){this.keys.add(code);this.jumpCar();return;}
     if (down) this.keys.add(code);
@@ -862,7 +864,7 @@ export class Engine {
       return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "BUTTON" || t.isContentEditable);
     };
     const kd = (e: KeyboardEvent) => {
-      if (this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy||isTyping(e)) return;
+      if (this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy||isTyping(e)) return;
       if(e.code==="KeyF"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.toggleCarFlight();return;}
       if(e.code==="KeyJ"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.jumpCar();return;}
       if (e.code === "KeyV" && !e.repeat) {
@@ -884,7 +886,7 @@ export class Engine {
       if (!this.menuOpen&&document.pointerLockElement === el) look(e.movementX, e.movementY);
     };
     const pd = (e: PointerEvent) => {
-      if(this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy||this.drag || (e.pointerType==="mouse" && e.button!==0) || document.pointerLockElement===el)return;
+      if(this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy||this.drag || (e.pointerType==="mouse" && e.button!==0) || document.pointerLockElement===el)return;
       this.drag = { id:e.pointerId,x: e.clientX, y: e.clientY, moved: 0,type:e.pointerType };
       try {
         el.setPointerCapture(e.pointerId);
@@ -1070,7 +1072,7 @@ export class Engine {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, this.clock.getDelta());
-    if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden){this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;return;}
+    if(this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||document.hidden){this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;return;}
     try{
       const started=performance.now();
       this.renderFrame(dt);
@@ -1083,7 +1085,7 @@ export class Engine {
     }catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
   };
   enterStadium():boolean{if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed||this.garageStage||this.interior||this.mode!=="walk")return false;if(this.stadium)return true;try{const stadium=new RaveStadium();this.stadiumLook={yaw:this.yaw,pitch:this.pitch};this.stadium=stadium;this.yaw=0;this.pitch=0;this.resetInput();stadium.setPlayers(this.stadiumPlayers);stadium.setSpectrum(this.raveSpectrum);this.publish(true);return true;}catch(err){console.error("Stadium unavailable",err);return false;}}
-  exitStadium(){if(!this.stadium)return;this.stadium.dispose();this.stadium=null;if(this.stadiumLook){this.yaw=this.stadiumLook.yaw;this.pitch=this.stadiumLook.pitch;}this.stadiumLook=null;this.resetInput();this.publish(true);}
+  exitStadium(){this.stadiumMediaFocused=false;if(!this.stadium)return;this.stadium.dispose();this.stadium=null;if(this.stadiumLook){this.yaw=this.stadiumLook.yaw;this.pitch=this.stadiumLook.pitch;}this.stadiumLook=null;this.resetInput();this.publish(true);}
   stadiumScreenCorners(){return this.stadium?.screenCorners(this.renderer.domElement.getBoundingClientRect())??null;}
   setStadiumVideo(video:HTMLVideoElement|null){if(!this.stadium)return false;this.stadium.setVideo(video);return true;}
   async importStadiumScan(bytes:ArrayBuffer){if(!this.stadium)return false;return this.stadium.importScan(bytes);}
