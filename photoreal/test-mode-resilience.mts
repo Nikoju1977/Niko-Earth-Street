@@ -79,3 +79,28 @@ test("camera tests its final position and retracts with a collision margin",()=>
  assert.equal(cameraClearance(NaN,1,.25,.6,()=>false),0);
  assert.equal(cameraClearance(7,.25,.25,.6,x=>x<.4),0);
 });
+
+test("agent flight: zero time cannot complete landing; positive time clamps speed",()=>{
+ const s={phase:"landing" as const,y:100.05,vy:-.3,speed:0};
+ assert.deepEqual(verticalFlight(s,100,0,0,true),s);
+ assert.deepEqual(verticalFlight(s,100,NaN,0,true),s);
+ assert.equal(verticalFlight(s,100,.05,0,true),null);
+ const h={phase:"hover" as const,y:110,vy:0,speed:1e90};
+ assert(verticalFlight(h,100,.05,0,true)!.speed<=221/3.6);
+ assert(verticalFlight({...h,speed:-100},100,.05,0,true)!.speed>=0);
+});
+test("agent graphics: extreme joystick inputs retain direction and budget stays positive",()=>{
+ const p=stick(Number.MAX_VALUE,Number.MAX_VALUE);
+ assert(p.x>.70&&p.y>.70&&Math.hypot(p.x,p.y)<=1.0000001);
+ assert.deepEqual(stick(.01,.01),{x:0,y:0});
+ const r=renderBudget(Number.MAX_VALUE,Number.MAX_VALUE,2,"auto",0,true);
+ assert(Number.isFinite(r.ratio)&&r.ratio>0);
+ const s=renderBudget(1920,1080,2,"auto",0,true);assert(1920*1080*s.ratio*s.ratio<=1600000.001);
+});
+test("agent Rave: FFT bins genuinely overlap bass band",()=>{
+ assert.equal(bassEnergy(new Uint8Array(8).fill(255),48000,16),0);
+ assert.equal(bassEnergy(new Uint8Array(1024).fill(255),48000,2048.5),0);
+ assert.equal(bassEnergy(new Uint8Array(1024).fill(255),48000,2048),1);
+ assert.equal(playbackOffset(0,2000,10),2);
+ assert(Number.isFinite(playbackOffset(-Number.MAX_VALUE,Number.MAX_VALUE,10)));
+});
