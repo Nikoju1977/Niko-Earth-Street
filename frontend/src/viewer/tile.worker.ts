@@ -1,3 +1,4 @@
+import {cleanRoadPoints,interiorPortal,roadNormal,type RoadVertex} from "./roadGeometry";
 import {wallUV} from "./landscapeDetail";
 // Builds 3D geometry for a map tile off the main thread so walking/flying never stutters.
 import { ShapeUtils, Vector2 } from "three";
@@ -343,7 +344,6 @@ function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c:
     return (base === undefined ? g : g * (1 - k) + base * k) + y * k;
   };
   const yl = L.map(lift), yr = R.map(lift);
-  const ny = down ? -1 : 1; // `down` : face tournée vers le sol (le dessous d'un tablier)
   for (let i = 0; i < n - 1; i++) {
     const v6: [number, number, number, number, number][] = [
       [R[i][0], yr[i], R[i][1], 1, V[i]],
@@ -353,7 +353,8 @@ function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c:
       [L[i + 1][0], yl[i + 1], L[i + 1][1], 0, V[i + 1]],
       [L[i][0], yl[i], L[i][1], 0, V[i]],
     ];
-    for (const [x, yy, z, uu, vv] of (down ? [...v6].reverse() : v6)) acc.v(x, yy, z, 0, ny, 0, uu, vv, c);
+    const verts=down?[...v6].reverse():v6;
+    for(let k=0;k<6;k+=3){const face=verts.slice(k,k+3);const n=roadNormal(...face.map(v=>[v[0],v[1],v[2]] as RoadVertex) as [RoadVertex,RoadVertex,RoadVertex]);if(!n)continue;for(const [x,yy,z,uu,vv] of face)acc.v(x,yy,z,n[0],n[1],n[2],uu,vv,c);}
   }
 }
 
@@ -785,14 +786,15 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   for (const r of t.roads) {
     const st = ROAD_STYLE[r.kind];
     if (!st) continue;
-    const pts = toW(r.pts);
+    const pts = cleanRoadPoints(toW(r.pts));
+    if(pts.length<2)continue;
     if (r.tunnel) {
       const couvre = lineLen(pts);
       if (pts.length >= 2 && couvre >= 25) {
         for (const first of [true, false]) {
           const i = first ? 0 : pts.length - 1, j = first ? 1 : pts.length - 2;
           const q = pts[i];
-          if (q[0] < PORTAL_EDGE || q[1] < PORTAL_EDGE || q[0] > mpt - PORTAL_EDGE || q[1] > mpt - PORTAL_EDGE) continue;
+          if(!interiorPortal(q,(t.x-gx0)*mpt,(t.y-gy0)*mpt,mpt,PORTAL_EDGE))continue;
           const dx = q[0] - pts[j][0], dz = q[1] - pts[j][1];
           const l = Math.hypot(dx, dz) || 1;
           mouths.push({ p: q, dir: [dx / l, dz / l], w: st.w });
