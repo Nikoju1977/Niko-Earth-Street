@@ -1,3 +1,4 @@
+import {wallUV} from "./landscapeDetail";
 // Builds 3D geometry for a map tile off the main thread so walking/flying never stutters.
 import { ShapeUtils, Vector2 } from "three";
 import { apiGet, tileVersion } from "@/lib/api";
@@ -191,10 +192,8 @@ function wallLoop(acc: Acc, ring: Pt[], y0: number, y1: number, c: number[], pla
     if (len < 0.05) continue;
     const nx = dz / len;
     const nz = -dx / len;
-    const u0 = plain ? dist / 2 : dist / us;
-    const u1 = plain ? (dist + len) / 2 : (dist + len) / us;
-    const v0 = plain ? (y0-vOff) / 2 : (y0 - vOff) / vs;
-    const v1 = plain ? (y1-vOff) / 2 : (y1 - vOff) / vs;
+    const [u0,v0]=wallUV(dist,y0-vOff,plain,us,vs);
+    const [u1,v1]=wallUV(dist+len,y1-vOff,plain,us,vs);
     // (a0, b1, b0) and (a0, a1, b1): counter-clockwise seen from outside
     acc.v(a[0], y0, a[1], nx, 0, nz, u0, v0, c);
     acc.v(b[0], y1, b[1], nx, 0, nz, u1, v1, c);
