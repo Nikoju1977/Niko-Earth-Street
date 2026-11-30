@@ -4,7 +4,7 @@ import {CarHeadlights,nextHeadlightMode,type HeadlightMode} from "./carHeadlight
 import * as THREE from "three";
 import { stick, damping, renderBudget, visualBudget, type GraphicsMode } from "./motion";
 import { driveCar, initialDrive } from "./car";
-import {newDamage,impact,tickDamage,health,driveFactor,type ImpactKind} from "./carDamage";
+import {newDamage,impact,tickDamage,health,driveFactor,repairDamage,type ImpactKind} from "./carDamage";
 import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
 import {GarageStage} from "./GarageStage";
@@ -545,7 +545,7 @@ export class Engine {
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
   getVehicleCondition(){return {health:health(this.damage),front:Math.round(this.damage.front*100),rear:Math.round(this.damage.rear*100),engine:Math.round(this.damage.engine*100)};}
-  repairCar():boolean{if(this.disposed||this.scanPaused||this.contextLost||this.renderFailed||(!this.garageStage&&this.mode!=="car")||this.flight||this.busy||Math.abs(this.carSpeed)>1)return false;this.damage=newDamage();this.muscleCar.setDamage(0,0);this.garageStage?.setDamage(0,0);this.resetInput();this.publish(true);return true;}
+  repairCar():boolean{if(this.disposed||this.scanPaused||this.contextLost||this.renderFailed||(!this.garageStage&&this.mode!=="car")||this.flight||this.busy||Math.abs(this.carSpeed)>1)return false;this.damage=repairDamage(this.damage);this.muscleCar.setDamage(0,0);this.garageStage?.setDamage(0,0);this.resetInput();this.publish(true);return true;}
   private registerImpact(speed:number,kind:ImpactKind){const next=impact(this.damage,speed,kind);if(next===this.damage)return;this.damage=next;this.muscleCar.setDamage(next.front,next.rear);}
 
   setGarageProfile(profile:GarageProfile){const p=normalizeGarage(profile);this.muscleCar.setGarage(p);this.garageStage?.setProfile(p);}
