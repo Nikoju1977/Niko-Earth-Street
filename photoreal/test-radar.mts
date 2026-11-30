@@ -22,3 +22,5 @@ test("GPS and RTK uncertainty are never rounded down; claimed centimetre thresho
 });
 
 test("agent geodesy rejects distant and antipodal radar aliases",()=>{const a={lat:0,lon:0,heading:0};assert.throws(()=>preciseVirtualRelative(a,{lat:0,lon:180}));assert.throws(()=>preciseVirtualRelative(a,{lat:0,lon:1}));assert(Math.abs(preciseVirtualRelative(a,{lat:0,lon:1000/6378137*180/Math.PI}).distance-1000)<.00001);const p=localMetric({lat:0,lon:179.99999995},{lat:0,lon:-179.99999995});assert(p.distance>.01&&p.distance<.012);});
+
+test("agent RTK rejects inherited metadata, malformed timestamps and out-of-range or forged uncertainty",()=>{const a={schema:"niko-rtk-v1",datum:"WGS84",solution:"fixed",lat:0,lon:0,horizontal95M:.005,timestamp:1000} as const;assert.throws(()=>parseRtk(Object.create(a),2000));assert.throws(()=>parseRtk({...a,timestamp:1000.5},2000));assert.throws(()=>parseRtk(a,NaN));const p=parseRtk(a,2000);assert.throws(()=>compareRtk(p,{...p,horizontal95M:-1}));assert.throws(()=>compareRtk(p,{...p,lon:180}));assert.throws(()=>compareRtk(p,{...p,lon:1000.5/6378137*180/Math.PI}));});
