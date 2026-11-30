@@ -46,6 +46,7 @@ export default function Explorer() {
   const [help, setHelp] = useState(false);
   const [satellite,setSatellite]=useState<"local"|"world"|null>(null);
   const [streetPhotos,setStreetPhotos]=useState(false);
+  const [facadeCredit,setFacadeCredit]=useState<{author:string;license:string;url:string}|null>(null);
   const [immersive, setImmersive] = useState(false);
   const [look, setLook] = useState<WorldLook>("cinema");
   const [photo, setPhoto] = useState(true);
@@ -350,7 +351,8 @@ export default function Explorer() {
           <button type="button" aria-label={t("Mode cinéma")} aria-pressed={immersive} onClick={()=>{closePanels();setImmersive(v=>!v);}}><Eye/><span>{t("Vue")}</span></button>
         </nav>
         <div className="niko-mode-strip" data-testid="niko-mode-strip"><strong>{hud?.raveStadium?"NIKO RAVE STADIUM":hud?.depthRoom?"Reconstruction réelle":hud?.photoRoom?"Décor photo":hud?.indoors?"Visite intérieure":hud?.worldScanVisible?"Monde + relevé privé":mode==="car"?"Conduite":mode==="fly"?"Survol":"Exploration à pied"}</strong><span>{hud?.raveStadium?"Stade virtuel · mode piéton":hud?.depthRoom?"Surfaces mesurées · local":hud?.photoRoom?"Projection · local":hud?.indoors?"Intérieur privé ou simulé":mode==="car"?`${Math.round(hud?.speedKmh??0)} km/h`:mode==="fly"?`${Math.round(hud?.altitude??0)} m AGL`:hud?.worldScanVisible?(hud.worldScanGeoreferenced?"Recalage GPS/Wi-Fi · estimé":"Placement virtuel · non GPS"):"Monde 3D · carte"}</span></div>
-        {streetPhotos&&hud&&<StreetPhotos lat={hud.lat} lon={hud.lon} onClose={()=>setStreetPhotos(false)} onGo={(lat,lon)=>{setStreetPhotos(false);goTo(lat,lon,"Point de vue Panoramax");}}/>}
+        {streetPhotos&&hud&&<StreetPhotos lat={hud.lat} lon={hud.lon} onClose={()=>setStreetPhotos(false)} onGo={(lat,lon)=>{setStreetPhotos(false);goTo(lat,lon,"Point de vue Panoramax");}} onFacade={(canvas,photo)=>{if(!engine.current)throw Error("Moteur indisponible");engine.current.applyFacadePhoto(canvas,photo);setFacadeCredit({author:photo.author,license:photo.license,url:photo.licenseUrl});setStreetPhotos(false);toast.success("Façade photographique locale appliquée");}}/>}
+        {facadeCredit&&<aside style={{position:"fixed",bottom:8,left:8,zIndex:75,background:"#111d",color:"white",fontSize:11,padding:"4px 8px",maxWidth:"70vw"}}>Dernière façade : © {facadeCredit.author} · <a href={facadeCredit.url} target="_blank" rel="noopener noreferrer">{facadeCredit.license}</a> · Panoramax · aperçu local</aside>}
         {satellite&&hud&&<SatelliteMap key={satellite} lat={hud.lat} lon={hud.lon} heading={hud.heading} players={roomPlayers} room={!!socialToken} world={satellite==="world"} onClose={()=>setSatellite(null)}/>}
         {quickPanel&&<button type="button" className="niko-close-panel" aria-label={t("Fermer le panneau")} onClick={closePanels}><X/></button>}
         <button type="button" className="world-focus" data-testid="world-focus" aria-pressed={immersive}
