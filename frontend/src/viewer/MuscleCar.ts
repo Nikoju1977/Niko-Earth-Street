@@ -25,17 +25,17 @@ export class MuscleCar {
  private wheelSpokes:THREE.Mesh[][]=[];
  private brakeMat=new THREE.MeshStandardMaterial({color:0x9b1310,emissive:0xff2110,emissiveIntensity:.3,roughness:.25});
  private lampMat=new THREE.MeshStandardMaterial({color:0xfff4db,emissive:0xffe6b5,emissiveIntensity:1.6,roughness:.25});
- private paint=new THREE.MeshPhysicalMaterial({color:0x09090b,metalness:.48,roughness:.23,clearcoat:1,clearcoatRoughness:.10,ior:1.5});
+ private paint=new THREE.MeshPhysicalMaterial({color:0x09090b,metalness:.48,roughness:.23,clearcoat:1,clearcoatRoughness:.10,ior:1.5,envMapIntensity:1.3});
  constructor(){
   const g=this.group;
   const dark=new THREE.MeshStandardMaterial({color:0x101216,metalness:.35,roughness:.65});
   const chrome=new THREE.MeshStandardMaterial({color:0xc2c9cb,metalness:.86,roughness:.3});
   const stripe=new THREE.MeshStandardMaterial({color:0x858585,metalness:.25,roughness:.38});
   const satin=new THREE.MeshStandardMaterial({color:0x101012,roughness:.66,metalness:.08});
-  const glass=new THREE.MeshPhysicalMaterial({color:0x142632,metalness:.18,roughness:.13,clearcoat:1,clearcoatRoughness:.09,ior:1.48});
+  const glass=new THREE.MeshPhysicalMaterial({color:0x142632,metalness:.05,roughness:.12,clearcoat:1,clearcoatRoughness:.09,ior:1.48,envMapIntensity:1.15});
   const rubber=new THREE.MeshStandardMaterial({color:0x151515,roughness:.96});
   const trim=new THREE.MeshStandardMaterial({color:0x34383b,metalness:.7,roughness:.31});
-  const treadCanvas=document.createElement("canvas");treadCanvas.width=128;treadCanvas.height=128;const ctx=treadCanvas.getContext("2d")!;ctx.fillStyle="#999";ctx.fillRect(0,0,128,128);ctx.strokeStyle="#303030";ctx.lineWidth=5;for(let y=-32;y<160;y+=24){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(64,y+20);ctx.lineTo(128,y);ctx.stroke();}for(const x of [22,64,106]){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,128);ctx.stroke();}const tread=new THREE.CanvasTexture(treadCanvas);tread.wrapS=tread.wrapT=THREE.RepeatWrapping;tread.repeat.set(10,1);rubber.bumpMap=tread;rubber.bumpScale=.009;
+  const treadCanvas=document.createElement("canvas");treadCanvas.width=128;treadCanvas.height=128;const ctx=treadCanvas.getContext("2d")!;ctx.fillStyle="#999";ctx.fillRect(0,0,128,128);ctx.strokeStyle="#303030";ctx.lineWidth=5;for(let y=-32;y<160;y+=24){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(64,y+20);ctx.lineTo(128,y);ctx.stroke();}for(const x of [22,64,106]){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,128);ctx.stroke();}const tread=new THREE.CanvasTexture(treadCanvas);tread.wrapS=tread.wrapT=THREE.RepeatWrapping;tread.repeat.set(10,1);tread.anisotropy=4;rubber.bumpMap=tread;rubber.bumpScale=.004;
   const mesh=(geo:THREE.BufferGeometry,mat:THREE.Material,x=0,y=0,z=0,parent:THREE.Object3D=g)=>{
    const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
   };
@@ -190,7 +190,7 @@ export class MuscleCar {
  setGarage(input:GarageProfile){
   const p=normalizeGarage(input);this.setColor(p.color);
   const surface=p.finish==="gloss"?[.23,1,.13]:p.finish==="satin"?[.39,.45,.32]:[.78,.04,.65];
-  this.paint.roughness=surface[0];this.paint.clearcoat=surface[1];this.paint.clearcoatRoughness=surface[2];this.paint.metalness=p.finish==="matte"?.20:p.finish==="satin"?.36:.48;
+  this.paint.roughness=surface[0];this.paint.clearcoat=surface[1];this.paint.clearcoatRoughness=surface[2];this.paint.metalness=p.finish==="matte"?.08:p.finish==="satin"?.18:.28;this.paint.envMapIntensity=p.finish==="matte"?.7:p.finish==="satin"?1:1.3;
   this.rimFinish.color.set(p.rims==="chrome"?0xc2c9cb:p.rims==="bronze"?0xb38750:0x343b43);
   const angles=wheelSpokeAngles(p.chassis);for(const spokes of this.wheelSpokes)for(let i=0;i<spokes.length;i++){const sp=spokes[i];sp.visible=i<angles.length;if(sp.visible){const a=angles[i];sp.position.y=Math.cos(a)*.137;sp.position.z=Math.sin(a)*.137;sp.rotation.x=a;}}
   for(const part of this.classicParts)part.visible=p.chassis==="classic";
