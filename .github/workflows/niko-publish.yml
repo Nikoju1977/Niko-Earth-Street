@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: 'ff2a0a46b55a93363d62992e9fcb47afdbff0a08'
+          ref: '23dbb6001d0d560cb04e773e2293e3497d708589'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -33,7 +33,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-cross-mode.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-cross-mode.mts photoreal/test-mode-resilience.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -619,7 +619,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'ff2a0a46b55a93363d62992e9fcb47afdbff0a08'
+          ref: '23dbb6001d0d560cb04e773e2293e3497d708589'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -878,7 +878,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'ff2a0a46b55a93363d62992e9fcb47afdbff0a08'
+          ref: '23dbb6001d0d560cb04e773e2293e3497d708589'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -922,7 +922,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=ff2a0a46b55a93363d62992e9fcb47afdbff0a08")" = 'ff2a0a46b55a93363d62992e9fcb47afdbff0a08'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=23dbb6001d0d560cb04e773e2293e3497d708589")" = '23dbb6001d0d560cb04e773e2293e3497d708589'; then exit 0; fi
             sleep 3
           done
           exit 1
