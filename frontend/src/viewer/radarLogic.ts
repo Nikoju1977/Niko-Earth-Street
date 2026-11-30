@@ -46,6 +46,8 @@ export function localMetric(a:GeoPoint,b:GeoPoint){
 }
 export function preciseVirtualRelative(a:GeoPoint&{heading:number},b:GeoPoint){
  if(!Number.isFinite(a.heading))throw Error("Cap invalide");
+ // A tangent plane wraps distant or antipodal points back near the origin.
+ if(distance(a,b)>2000)throw Error("Position hors portée du radar local");
  const d=localMetric(a,b);return {...d,angle:Math.atan2(d.east,d.north)-a.heading*RAD};
 }
 export function reportedAccuracy(m:number){
