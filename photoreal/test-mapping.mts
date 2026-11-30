@@ -35,3 +35,6 @@ test("agent navigation: cancellation wins after decoding and provider failure fa
 
 import {facadeProject} from "../frontend/src/viewer/facadePhoto.ts";
 test("facade photograph rectification preserves all four control points and rejects crossings",()=>{const q:[[number,number],[number,number],[number,number],[number,number]]=[[.1,.2],[.8,.1],[.9,.8],[.2,.9]];const f=facadeProject(q);for(const [i,p] of ([[0,0],[1,0],[1,1],[0,1]] as const).entries())assert(f(...p).every((v,k)=>Math.abs(v-q[i][k])<1e-10));assert(f(.5,.5).every(v=>v>0&&v<1));assert.throws(()=>facadeProject([q[0],q[2],q[1],q[3]]));assert.throws(()=>facadeProject([[0,0],[0,0],[1,1],[0,1]]));});
+
+import {HOUSE_STYLES,houseStyle,inferredRoofHeight} from "../frontend/src/viewer/houseStyle.ts";
+test("six residential styles vary windows, wall finishes and roof slopes within bounded geometry",()=>{assert.equal(HOUSE_STYLES.length,6);assert.equal(new Set(HOUSE_STYLES.map(s=>s.wall)).size,6);assert.equal(new Set(HOUSE_STYLES.map(s=>s.windowWidth)).size,6);assert.equal(new Set(Array.from({length:60},(_,i)=>houseStyle(i/60).name)).size,6);for(const seed of [NaN,-1,0,.2,.4,.6,.8,1,100]){const r=inferredRoofHeight(12,seed);assert(r>=.3&&r<=7);assert.equal(houseStyle(seed),houseStyle(seed));}assert.equal(inferredRoofHeight(NaN,.2),.3);});
