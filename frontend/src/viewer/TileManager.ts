@@ -11,7 +11,7 @@ import { createGroundFacade,createResidentialFacade, type Materials } from "./ma
 import {CONIFER_PROFILE,CONIFER_PROFILE_COARSE,canopyRadius} from "./landscapeDetail";
 import { sampleGrid } from "./terrain";
 import { inOrthoRegion, loadPhotoTile } from "./ignOrtho";
-import {visualBudget, residentPhotoSize,type GraphicsMode} from "./motion";
+import {visualBudget, residentPhotoSize,showSurfaceRoad,type GraphicsMode} from "./motion";
 import { globalToLonLat } from "./geo";
 
 export type TileStatus = "none" | "queued" | "anticipated" | "loading" | "ready" | "error";
@@ -119,6 +119,7 @@ export class TileManager {
   private mats: Materials;
   private inflight = 0;
   private photoEnabled = false;
+  private photoAltitude = 0;
   private hiddenSurveyKey: string | null = null;
   setSurveyHidden(key:string,hide:boolean) {
     if(hide){this.hiddenSurveyKey=key;}else if(this.hiddenSurveyKey===key){this.hiddenSurveyKey=null;}
@@ -172,10 +173,10 @@ export class TileManager {
           p.photo.dispose();p.photo.image=canvas;p.photo.needsUpdate=true;
           previous.width=previous.height=0;
           p.size=size;p.requested=size;
-          if(size<2048)for(const road of p.roadMeshes)road.visible=true;
           if(size<1024&&p.roof&&p.roofOriginal){p.roof.material=p.roofOriginal;if(p.roofUV)p.roof.geometry.setAttribute('uv',p.roofUV);p.roofPhoto?.dispose();p.roofPhoto=undefined;}
         }
       }
+      for(const road of p.roadMeshes)road.visible=showSurfaceRoad(p.size,this.photoAltitude);
       p.photo.anisotropy=Math.min(this.aniso,this.photoBudget.anisotropy);
     }
     const excess=[...this.photoMaps.keys()].sort((a,b)=>ring(b)-ring(a)||b.priority-a.priority);
@@ -204,8 +205,8 @@ export class TileManager {
       const photo=new THREE.CanvasTexture(result.canvas);photo.flipY=false;photo.colorSpace=THREE.SRGBColorSpace;photo.anisotropy=Math.min(this.aniso,this.photoBudget.anisotropy);
       const material=mesh.material;
       const roadMeshes=job.group.children.filter(o=>o.userData.surfaceRoad===true);
-      // Retain narrow 3D roads on the lower-resolution fallback, and always retain bridges.
-      if(result.size>=2048)for(const road of roadMeshes)road.visible=false;
+      // Orthophotos retain genuine aerial detail; street views use sharp metric road surfaces.
+      for(const road of roadMeshes)road.visible=showSurfaceRoad(result.size,this.photoAltitude);
       const roof=job.group.getObjectByName("photo-roofs") as THREE.Mesh|undefined;
       const roofOriginal=roof&&!Array.isArray(roof.material)?roof.material:undefined;
       const roofUV=roof?.geometry.getAttribute('uv');
@@ -334,6 +335,7 @@ export class TileManager {
   update(pos: THREE.Vector3, vel: THREE.Vector3, altitude: number, yaw = 0, fly = false) {
     const now = performance.now();
     const { tx, ty } = this.tileAt(pos.x, pos.z);
+    this.photoAltitude=altitude;
     this.updatePhoto(tx,ty);
     // Le mode survol démarre à 45 m : se fier à altitude > 160 bloquait le rayon à 1 tuile (~1,6 km).
     // En survol (ou en altitude), on porte à 4 tuiles devant (~6,5 km), 2 sur les côtés,
