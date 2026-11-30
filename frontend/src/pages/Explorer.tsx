@@ -420,7 +420,7 @@ export default function Explorer() {
             initial={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.45 }}
-            className="absolute inset-0 z-30 overflow-hidden bg-[#05080f]"
+            className="absolute inset-0 z-30 overflow-y-auto bg-[#05080f]"
             data-testid="splash-screen"
           >
             {/* Terre en 3D, en caractères ASCII, qui tourne derrière le logo */}
@@ -432,7 +432,7 @@ export default function Explorer() {
                   WebkitMaskImage: "radial-gradient(circle at center, #000 58%, transparent 82%)",
                 }}
               >
-                <AsciiGlobe className="size-full" />
+                {!bridgeTarget&&<AsciiGlobe className="size-full" />}
               </div>
             </div>
             {/* Voile : assombrit seulement la colonne de texte, le globe reste lisible sur les côtés */}
@@ -450,11 +450,11 @@ export default function Explorer() {
                   "linear-gradient(180deg, #05080f 0%, rgba(5,8,15,0) 18%, rgba(5,8,15,0) 82%, #05080f 100%)",
               }}
             />
-            <div className="relative flex h-full items-center justify-center p-6">
+            <div className="relative flex min-h-full items-center justify-center p-6">
               <motion.div
-                initial={{ y: 20, opacity: 0 }}
+                initial={bridgeTarget?false:{ y: 20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 280, damping: 24 }}
+                transition={bridgeTarget?{duration:0}:{ type: "spring", stiffness: 280, damping: 24 }}
                 className="w-full max-w-xl text-center"
               >
                 <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-emerald-950/50 px-3.5 py-1 font-mono text-[11px] tracking-[0.22em] text-emerald-300 uppercase">
