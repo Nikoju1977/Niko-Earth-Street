@@ -1,3 +1,4 @@
+import {HOUSE_STYLES,houseStyle,inferredRoofHeight} from "./houseStyle";
 import {cleanRoadPoints,interiorPortal,roadNormal} from "./roadGeometry";
 import {wallUV} from "./landscapeDetail";
 // Builds 3D geometry for a map tile off the main thread so walking/flying never stutters.
@@ -943,7 +944,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     if (signedArea(outer) < 0) outer.reverse();
     const holes = b.rings.slice(1).map(ring).filter((h) => h.length >= 3);
     for (const h of holes) if (signedArea(h) > 0) h.reverse();
-    const seed = hash(b.rings[0][0], b.rings[0][1]);
+    const seed = hash(Math.round((t.x+b.rings[0][0]/ext)*4096), Math.round((t.y+b.rings[0][1]/ext)*4096));
     const area = Math.abs(signedArea(outer));
     let gMin = Infinity;
     for (const p of outer) gMin = Math.min(gMin, H(p[0], p[1]));
@@ -1017,21 +1018,25 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
 
     const city = rel > 15;
     const facade = (city ? CITY_FACADES : FACADES)[Math.floor(seed * (city ? CITY_FACADES.length : FACADES.length))];
-    const hasGround = !coarse && rel >= 5 && b.mh < 0.5;
-    const split = gMin + 3.6;
+    const residential=!coarse&&!city&&b.mh<.5;
+    const style=houseStyle(seed),styleIndex=HOUSE_STYLES.indexOf(style);
+    const hasGround = !coarse && b.mh < 0.5 && rel>=4;
+    const split = Math.min(top,gMin + 3.3);
+    const tint=residential?WHITE:facade;
     if (hasGround) {
-      const ga = groundAcc(city ? "shop" : "d");
-      wallLoop(ga, outer, base, split, facade, false, gMin, 7.2, 3.6);
-      for (const h of holes) wallLoop(ga, h, base, split, facade, false, gMin, 7.2, 3.6);
+      const ga = groundAcc(residential?"house-ground-"+styleIndex:city ? "shop" : "d");
+      wallLoop(ga, outer, base, split, tint, false, gMin, 7.2, 3.6);
+      for (const h of holes) wallLoop(ga, h, base, split, tint, false, gMin, 7.2, 3.6);
     }
-    wallLoop(walls, outer, hasGround ? split : base, top, facade, false, gMin);
-    for (const h of holes) wallLoop(walls, h, hasGround ? split : base, top, facade, false, gMin);
+    const upper=residential?groundAcc("house-upper-"+styleIndex):walls;
+    if(top>(hasGround?split:base)+.05){wallLoop(upper, outer, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3);
+    for (const h of holes) wallLoop(upper, h, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3);}
 
     const pitched = holes.length === 0 && b.mh < 0.5 && area > 12 && area < 650 && rel <= 18 && outer.length <= 40;
     const roofPick = hash(seed * 1e6, 7);
     if (pitched) {
       const f = principalFrame(outer);
-      const rh = Math.min(f.W * 0.5, 7);
+      const rh = inferredRoofHeight(f.W,seed);
       const rc = TILE_ROOFS[Math.floor(roofPick * TILE_ROOFS.length)];
       hipRoof(roofs, outer, f, top, rh, rc);
     } else {
