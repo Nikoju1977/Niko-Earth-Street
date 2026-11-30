@@ -35,13 +35,13 @@ export class DepthSurface{
   // Only link immediate neighbours from the same tracked depth image.
   const ids=new Int32Array(grid.length).fill(-1);
   const cellId=(i:number)=>{if(ids[i]>=0)return ids[i];const p=grid[i];if(!valid(p))return -1;const q=p.map(v=>Math.round(v/this.spacing)),k=q.join(":");let id=this.voxels.get(k);if(id!==undefined&&dist(p,this.cells[id].p)>this.spacing)id=undefined;if(id===undefined){let best=this.spacing*.92;for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++){const i=this.voxels.get([q[0]+x,q[1]+y,q[2]+z].join(":"));if(i===undefined)continue;const dd=dist(p,this.cells[i].p);if(dd<best){best=dd;id=i;}}}
-   if(id===undefined){if(this.cells.length>=this.maxVertices)return -1;id=this.cells.length;this.cells.push({p:[...p],n:1,last:frame});this.voxels.set(k,id);}else{const c=this.cells[id];if(c.last!==frame){c.last=frame;c.n=Math.min(32,c.n+1);for(let j=0;j<3;j++)c.p[j]+=(p[j]-c.p[j])/Math.max(2,c.n);}}ids[i]=id;return id;};
-  const tri=(i:number,j:number,k:number)=>{if(this.faces.length>=this.maxFaces)return;const a=grid[i],b=grid[j],c=grid[k];if(!valid(a)||!valid(b)||!valid(c))return;
+   if(id===undefined){if(this.cells.length>=this.maxVertices||this.faces.length>=this.maxFaces)return -1;id=this.cells.length;this.cells.push({p:[...p],n:1,last:frame});this.voxels.set(k,id);}else{const c=this.cells[id];if(c.last!==frame){c.last=frame;c.n=Math.min(32,c.n+1);for(let j=0;j<3;j++)c.p[j]+=(p[j]-c.p[j])/Math.max(2,c.n);}}ids[i]=id;return id;};
+  const tri=(i:number,j:number,k:number)=>{const a=grid[i],b=grid[j],c=grid[k];if(!valid(a)||!valid(b)||!valid(c))return;
    const edge=Math.max(dist(a,b),dist(b,c),dist(c,a));if(edge>(depths ? .55 : .32))return;
    if(depths){const ds=[depths[i],depths[j],depths[k]];if(!ds.every(v=>Number.isFinite(v)&&v>0)||Math.max(...ds)-Math.min(...ds)>Math.max(.09,Math.min(...ds)*.12))return;}
    const ab=b.map((v,t)=>v-a[t]),ac=c.map((v,t)=>v-a[t]);const area=Math.hypot(ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]);if(area<(depths?Math.max(.000025,this.spacing*this.spacing*.12):.0005))return;
    const f:Point=[cellId(i),cellId(j),cellId(k)];if(f.some(v=>v<0)||new Set(f).size!==3)return;
-   const key=[...f].sort((a,b)=>a-b).join(":");if(this.faceKeys.has(key))return;const edges=this.edgeKeys(f);if(edges.some(e=>(this.edgeUse.get(e)??0)>=2))return;if(!this.coverage.accept(f.map(id=>this.cells[id].p) as [Point,Point,Point]))return;this.faceKeys.add(key);for(const e of edges)this.edgeUse.set(e,(this.edgeUse.get(e)??0)+1);this.faces.push(f);
+   const key=[...f].sort((a,b)=>a-b).join(":");if(this.faceKeys.has(key)||this.faces.length>=this.maxFaces)return;const edges=this.edgeKeys(f);if(edges.some(e=>(this.edgeUse.get(e)??0)>=2))return;if(!this.coverage.accept(f.map(id=>this.cells[id].p) as [Point,Point,Point]))return;this.faceKeys.add(key);for(const e of edges)this.edgeUse.set(e,(this.edgeUse.get(e)??0)+1);this.faces.push(f);
   };
   for(let y=0;y<height-1;y++)for(let x=0;x<width-1;x++){const a=y*width+x,b=a+1,c=a+width,d=c+1;tri(a,c,b);tri(b,c,d);}
  }
