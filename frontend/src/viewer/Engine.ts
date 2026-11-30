@@ -1,3 +1,4 @@
+import {cameraClearance} from "./immersionPolicy";
 import {CarHeadlights,nextHeadlightMode,type HeadlightMode} from "./carHeadlights";
 // Three.js engine: daylight scene, first-person walk + fly controls, streaming world.
 import * as THREE from "three";
@@ -1166,11 +1167,10 @@ export class Engine {
         const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw);
         const velocity=THREE.MathUtils.clamp(Math.abs(this.carSpeed)/61.4,0,1);
         const desiredDistance=this.flight?8+velocity:6.2+velocity*1.2;
-        let distance=desiredDistance;
+        const distance=this.flight?desiredDistance:cameraClearance(desiredDistance,1,.25,.6,1.2,d=>!!this.tiles.buildingAt(p.x+sy*d,p.z+cy*d));
         const fov=65+velocity*9;
         if(Math.abs(this.chaseCamera.fov-fov)>.1){this.chaseCamera.fov=THREE.MathUtils.lerp(this.chaseCamera.fov,fov,damping(dt,5));this.chaseCamera.updateProjectionMatrix();}
         // Pull the chase camera in if the sampled path crosses a building.
-        for(let d=1;d<=distance;d+=.5){if(!this.flight&&this.tiles.buildingAt(p.x+sy*d,p.z+cy*d)){distance=Math.max(1.2,d-.6);break;}}
         this.chaseDesired.set(p.x+sy*distance,carY+(this.flight?4.1:3.1),p.z+cy*distance);
         const camGround=this.tiles.heightAt(this.chaseDesired.x,this.chaseDesired.z);if(camGround!==null)this.chaseDesired.y=Math.max(this.chaseDesired.y,camGround+.65);
         if(!this.chaseReady||distance<desiredDistance||this.chaseCamera.position.distanceTo(this.chaseDesired)>20){this.chaseCamera.position.copy(this.chaseDesired);this.chaseReady=true;}
@@ -1189,12 +1189,8 @@ export class Engine {
       // avoidance, gradual recovery and independently damped look target.
       const speed=Math.hypot(this.vel.x,this.vel.z),run=THREE.MathUtils.clamp((speed-1.6)/3,0,1);
       const desiredDistance=3.45+run*.85;
-      let clearDistance=desiredDistance;
       const shoulder=this.walkShoulder;
-      for(let d=.55;d<=desiredDistance;d+=.22){
-        const q=shoulder*Math.min(1,d/2);
-        if(this.blocked(p.x+sy*d+cy*q,p.z+cy*d-sy*q)){clearDistance=Math.max(.35,d-.32);break;}
-      }
+      const clearDistance=cameraClearance(desiredDistance,.55,.18,.32,.35,d=>{const q=shoulder*Math.min(1,d/2);return this.blocked(p.x+sy*d+cy*q,p.z+cy*d-sy*q);});
       this.walkDistance=!this.walkCameraReady?clearDistance:clearDistance<this.walkDistance?clearDistance:THREE.MathUtils.lerp(this.walkDistance,clearDistance,damping(dt,3.8));
       const distance=this.walkDistance,q=shoulder*Math.min(1,distance/2);
       const y=this.ground+this.walkJump.offset+this.avatarHeight+.5+Math.sin(-this.pitch)*Math.min(distance,2);
