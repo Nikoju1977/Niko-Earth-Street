@@ -40,3 +40,12 @@ test("remote characters have stable valid diverse styles",()=>{const p=remoteAva
 test("agent: asymmetric smooth eyelid motion retains timing and geometry",()=>{
  assert.equal(blinkAmount(2.76),0);assert(blinkAmount(2.7601)<.0001);assert(blinkAmount(2.82)>.99);assert(blinkAmount(2.85)>.99);assert(blinkAmount(2.94)>0);assert.equal(blinkAmount(2.98),0);assert(Math.abs(blinkAmount(2.9)-blinkAmount(2.9+3.695991))<1e-8);
 });
+
+import {prefersReferenceAvatar} from "../frontend/src/viewer/avatarProfile.ts";
+test("animated reference is default only and saved character customization survives restart",()=>{
+ assert(prefersReferenceAvatar(defaultAvatar));assert(prefersReferenceAvatar({...defaultAvatar,jacket:"#151518"}));
+ assert(!prefersReferenceAvatar({...defaultAvatar,hairstyle:"short"}));
+ assert(!prefersReferenceAvatar({...defaultAvatar,height:1.8}));
+ assert(!prefersReferenceAvatar({...defaultAvatar,jacket:"#ff0000"}));
+ assert(!prefersReferenceAvatar({...defaultAvatar,build:1.2}));
+});
