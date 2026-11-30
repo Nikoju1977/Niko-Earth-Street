@@ -92,6 +92,20 @@ jobs:
             assert.deepEqual(shaderErrors,[]);assert.deepEqual(runtimeErrors,[]);
             await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-cinema.png'});
             console.log('WebGL cinematic render verified',JSON.stringify(state));
+            const samples=[];
+            for(let i=0;i<3;i++){
+              const sample=await page.evaluate(async()=>{
+                const e=window.__france3d,start=performance.now(),frame=e.renderer.info.render.frame;
+                await new Promise(resolve=>setTimeout(resolve,30000));
+                const elapsed=performance.now()-start,frames=e.renderer.info.render.frame-frame;
+                return {elapsedMs:elapsed,frames,fps:frames*1000/elapsed,contextLost:e.renderer.getContext().isContextLost()};
+              });
+              assert(sample.frames>0&&!sample.contextLost&&Number.isFinite(sample.fps));
+              samples.push(sample);
+            }
+            const {writeFileSync:writeBenchmark}=await import('node:fs');
+            writeBenchmark(process.env.RUNNER_TEMP+'/niko-render-benchmark.json',JSON.stringify({sha:process.env.GITHUB_SHA,renderer:'CI SwiftShader software rendering',viewport:{width:1024,height:640},samples,medianFps:samples.map(s=>s.fps).sort((a,b)=>a-b)[1],physicalDeviceValidated:false},null,2));
+
             const rig=await page.evaluate(async()=>{const e=window.__france3d;const r=await fetch('/Niko-Earth-Street/avatars/casual-walker.glb');if(!r.ok)throw Error('Missing reference GLB');const ok=await e.importAvatar(await r.arrayBuffer());return {ok,loaded:!!e.walker.rig};});
             assert(rig.ok&&rig.loaded,JSON.stringify(rig));
             await page.waitForTimeout(500);
@@ -567,7 +581,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: niko-connect-smoke
-          path: ${{ runner.temp }}/niko-*.png
+          path: |
+            ${{ runner.temp }}/niko-*.png
+            ${{ runner.temp }}/niko-render-benchmark.json
           if-no-files-found: ignore
   integrated:
     runs-on: ubuntu-24.04
