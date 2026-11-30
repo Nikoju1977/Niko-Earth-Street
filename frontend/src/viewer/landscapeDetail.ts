@@ -9,3 +9,6 @@ export function seededNoise(seed:number){
  let state=seed>>>0;
  return ()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
 }
+
+// Metric UV coordinates keep photographic plaster from collapsing to a single texel.
+export function wallUV(distance:number,height:number,plain:boolean,width=3.6,storey=3.3):[number,number]{return [distance/(plain?2:width),height/(plain?2:storey)];}
