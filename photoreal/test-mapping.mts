@@ -16,10 +16,27 @@ test("RGBA8 mipmapped texture storage estimate decreases by about 75 percent per
  assert(photoTextureBytes(1024)/photoTextureBytes(2048)<.251);
 });
 
-import {CONIFER_PROFILE,canopyRadius,seededNoise} from "../frontend/src/viewer/landscapeDetail.ts";
+import {CONIFER_PROFILE,CONIFER_PROFILE_COARSE,canopyRadius,seededNoise} from "../frontend/src/viewer/landscapeDetail.ts";
 test("tree silhouettes remain bounded and deterministic",()=>{
  assert.equal(CONIFER_PROFILE[0][0],0);assert.equal(CONIFER_PROFILE.at(-1)?.[0],0);assert.equal(CONIFER_PROFILE.at(-1)?.[1],2.6);
- assert(CONIFER_PROFILE.length<=12);for(let i=1;i<CONIFER_PROFILE.length;i++)assert(CONIFER_PROFILE[i][1]>=CONIFER_PROFILE[i-1][1]);
+ assert(CONIFER_PROFILE_COARSE.length<=12);assert(CONIFER_PROFILE.length<=20);assert(CONIFER_PROFILE.length>CONIFER_PROFILE_COARSE.length);for(const profile of [CONIFER_PROFILE,CONIFER_PROFILE_COARSE])for(let i=1;i<profile.length;i++)assert(profile[i][1]>=profile[i-1][1]);
+ assert((CONIFER_PROFILE_COARSE.length-1)*8*2<=176);assert((CONIFER_PROFILE.length-1)*8*2<=304);
  for(let i=0;i<100;i++){const r=canopyRadius(Math.sin(i),Math.cos(i),Math.sin(i*2));assert(r>=.859&&r<=1.141);}
 });
 test("procedural texture noise is repeatable and stays in range",()=>{const a=seededNoise(123),b=seededNoise(123);for(let i=0;i<100;i++){const x=a();assert.equal(x,b());assert(x>=0&&x<1);}assert.notEqual(seededNoise(1)(),seededNoise(2)());});
+
+import {cleanRoadPoints,interiorPortal,roadNormal} from "../frontend/src/viewer/roadGeometry.ts";
+test("road geometry ignores duplicate or corrupt points before bridge and tunnel construction",()=>{assert.deepEqual(cleanRoadPoints([[0,0],[0,0],[.00001,0],[10,4]]),[[0,0],[10,4]]);assert.deepEqual(cleanRoadPoints([[0,0],[NaN,4]]),[]);assert.deepEqual(cleanRoadPoints([]),[]);});
+test("tunnel portal margins are tile-relative across positive and negative origins",()=>{for(const [ox,oz] of [[0,0],[-4000,8000],[12000,-9000]]){assert(interiorPortal([ox+50,oz+70],ox,oz,1000,40));assert(!interiorPortal([ox+39,oz+70],ox,oz,1000,40));assert(!interiorPortal([ox+961,oz+70],ox,oz,1000,40));}});
+test("road slopes produce physical unit normals and underside winding is reversed",()=>{const a=[0,0,0],b=[0,2,-10],c=[-4,2,-10];const n=roadNormal(a,b,c)!;assert(n[1]>0&&n[2]>0);assert(Math.abs(Math.hypot(...n)-1)<1e-12);assert.deepEqual(roadNormal(a,a,c),null);const reverse=roadNormal(c,b,a)!;assert(n.every((v,i)=>Math.abs(v+reverse[i])<1e-12));});
+
+import {fetchWorldRoute,parseRoute} from "../frontend/src/viewer/worldRoute.ts";
+test("agent navigation: cancellation wins after decoding and provider failure falls back",async()=>{const a={lat:47,lon:-1},b={lat:47.01,lon:-1},payload={code:"Ok",routes:[{geometry:{type:"LineString",coordinates:[[-1,47],[-1,47.01]]},distance:1112,duration:90}]};const original=globalThis.fetch;try{const ctrl=new AbortController();let calls=0;globalThis.fetch=async()=>{calls++;return {ok:true,json:async()=>{ctrl.abort();return payload;}} as Response;};await assert.rejects(fetchWorldRoute(a,b,ctrl.signal),{name:"AbortError"});assert.equal(calls,1);calls=0;globalThis.fetch=async()=>{calls++;if(calls===1)throw Error("offline");return {ok:true,json:async()=>payload} as Response;};assert.deepEqual(await fetchWorldRoute(a,b,new AbortController().signal),parseRoute(payload));assert.equal(calls,2);}finally{globalThis.fetch=original;}});
+
+import {facadeProject} from "../frontend/src/viewer/facadePhoto.ts";
+test("facade photograph rectification preserves all four control points and rejects crossings",()=>{const q:[[number,number],[number,number],[number,number],[number,number]]=[[.1,.2],[.8,.1],[.9,.8],[.2,.9]];const f=facadeProject(q);for(const [i,p] of ([[0,0],[1,0],[1,1],[0,1]] as const).entries())assert(f(...p).every((v,k)=>Math.abs(v-q[i][k])<1e-10));assert(f(.5,.5).every(v=>v>0&&v<1));assert.throws(()=>facadeProject([q[0],q[2],q[1],q[3]]));assert.throws(()=>facadeProject([[0,0],[0,0],[1,1],[0,1]]));});
+
+import {HOUSE_STYLES,houseStyle,inferredRoofHeight,selectHouseStyle} from "../frontend/src/viewer/houseStyle.ts";
+test("six residential styles vary windows, wall finishes and roof slopes within bounded geometry",()=>{assert.equal(HOUSE_STYLES.length,6);assert.equal(new Set(HOUSE_STYLES.map(s=>s.wall)).size,6);assert.equal(new Set(HOUSE_STYLES.map(s=>s.windowWidth)).size,6);assert.equal(new Set(Array.from({length:60},(_,i)=>houseStyle(i/60).name)).size,6);for(const seed of [NaN,-1,0,.2,.4,.6,.8,1,100]){const r=inferredRoofHeight(12,seed);assert(r>=.3&&r<=7);assert.equal(houseStyle(seed),houseStyle(seed));}assert.equal(inferredRoofHeight(NaN,.2),.3);});
+
+test("agent architecture selects bounded archetypes compatible with area and height",()=>{for(let i=0;i<100;i++){const s=i/100;assert(["farm","stone"].includes(selectHouseStyle(s,25,4).name));assert(["white","cream","modern","granite"].includes(selectHouseStyle(s,250,6).name));assert(["white","cream","modern","granite"].includes(selectHouseStyle(s,80,11).name));assert.equal(selectHouseStyle(s,NaN,8),houseStyle(s));}assert.equal(new Set(Array.from({length:100},(_,i)=>selectHouseStyle(i/100,80,7).name)).size,6);});

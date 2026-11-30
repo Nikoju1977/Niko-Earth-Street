@@ -1,9 +1,10 @@
+import {cameraClearance} from "./immersionPolicy";
 import {CarHeadlights,nextHeadlightMode,type HeadlightMode} from "./carHeadlights";
 // Three.js engine: daylight scene, first-person walk + fly controls, streaming world.
 import * as THREE from "three";
 import { stick, damping, renderBudget, visualBudget, type GraphicsMode } from "./motion";
 import { driveCar, initialDrive } from "./car";
-import {newDamage,impact,tickDamage,health,driveFactor,type ImpactKind} from "./carDamage";
+import {newDamage,impact,tickDamage,health,driveFactor,repairDamage,type ImpactKind} from "./carDamage";
 import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
 import {GarageStage} from "./GarageStage";
@@ -17,7 +18,7 @@ import { ContactPatch } from "./ContactPatch";
 import { Traffic } from "./Traffic";
 import { RemoteAvatars } from "./RemoteAvatars";
 import { Interior } from "./Interior";
-import {validHome,type HomeModel} from "./homeModel";
+import {validHome,validDensePoints,type HomeModel} from "./homeModel";
 import {validLocalMesh,type LocalMesh} from "./localMesh";
 import {appendMeasuredPatch} from "./MeasuredPatch";
 import {archiveGroup,restoreGroup,disposeArchiveGroup} from "./SceneArchiveRender";
@@ -36,12 +37,12 @@ import { createMaterials, type Materials } from "./materials";
 import { sweepWalk, stepJump, initialJump } from "./walkPhysics";
 import { TileManager, type TileStatus } from "./TileManager";
 import { lonLatToWorld, makeOrigin, tileKey, worldToLonLat } from "./geo";
-import { fallbackWeather, fetchLiveWeather, refreshSolar, weatherZoneKey, weatherRefreshDue, type LiveWeather } from "./weather";
+import { fallbackWeather, fetchLiveWeather, refreshSolar, weatherZoneKey, weatherRefreshDue, manualAtmosphere, normalizeManual, DEFAULT_MANUAL, type ManualAtmosphere, type LiveWeather } from "./weather";
 import { WeatherFx } from "./weatherFx";
 import { OverlayLayer, type GeoJSONInput, type PinHandle, type PinOptions, type TrackHandle, type TrackOptions } from "./overlays";
 
 export type Mode = "walk" | "car" | "fly";
-export type TimeOfDay = "live" | "morning" | "noon" | "golden" | "dusk" | "night";
+export type TimeOfDay = "manual" | "live" | "morning" | "noon" | "golden" | "dusk" | "night";
 export type TeleportPhase = "leaving" | "loading" | "arriving" | "done";
 
 export interface MoveEvent {
@@ -101,6 +102,10 @@ export interface HudState {
   locked: boolean;
   tile: string;
   weatherLabel: string | null;
+  weatherMode?:TimeOfDay;
+  weatherSource?:LiveWeather["source"];
+  weatherTemp?:number;
+  weatherWind?:number;
   photoSource?: string;
   surveySource?: string;
   streetSource?: string;
@@ -117,7 +122,7 @@ export interface EngineCallbacks {
 const EYE = 1.75;
 const CAR_EYE = 1.35;
 type SkyPreset = { elev: number; az: number; sun: string; sunI: number; sky: string; gnd: string; hemiI: number; top: string; horizon: string; exposure: number; lantern: number };
-const TIMES: Record<Exclude<TimeOfDay, "live">, SkyPreset> = {
+const TIMES: Record<Exclude<TimeOfDay, "live" | "manual">, SkyPreset> = {
   morning: { elev: 22, az: 110, sun: "#fff0d8", sunI: 2.7, sky: "#c4dcf2", gnd: "#8a8466", hemiI: 1.9, top: "#5a92d4", horizon: "#d6e4ee", exposure: 1.0, lantern: 0.25 },
   noon: { elev: 58, az: 175, sun: "#ffffff", sunI: 3.0, sky: "#cfe3f7", gnd: "#8f8a6e", hemiI: 2.0, top: "#3d7dd0", horizon: "#c3dbef", exposure: 0.95, lantern: 0.2 },
   golden: { elev: 9, az: 252, sun: "#ffc386", sunI: 2.5, sky: "#f0d2b0", gnd: "#6e5a48", hemiI: 1.5, top: "#5b7fb6", horizon: "#f5c99c", exposure: 1.05, lantern: 1.2 },
@@ -150,7 +155,7 @@ export class Engine {
   private privateHome=false;
   private photoRoom=false;
   private depthRoom=false;
-  private lastMeasured:{model:HomeModel;mesh:LocalMesh|undefined;spawn:[number,number,number];look:{yaw:number;pitch:number};appearance?:LocalAppearance;photoQuality?:{coverage:number;complete:boolean}}|null=null;
+  private lastMeasured:{model:HomeModel;mesh:LocalMesh|undefined;spawn:[number,number,number];look:{yaw:number;pitch:number};appearance?:LocalAppearance;photoQuality?:{coverage:number;complete:boolean};densePoints?:number[][]}|null=null;
   private stitchRevision=0;
   private worldScan:{lat:number;lon:number;yaw:number;offsetX:number;offsetZ:number;object:THREE.Group;key:string;floorOffset?:number;accuracy?:number}&VerticalAnchor|null=null;
   private photoFix:Fix|null=null;
@@ -162,6 +167,9 @@ export class Engine {
   private sunSprite: THREE.Sprite;
   private weatherFx: WeatherFx;
   private timeMode: TimeOfDay = "live";
+  private manualWeather=DEFAULT_MANUAL;
+  private manualLabel:string|null=null;
+  private manualZone="";
   private worldLook: WorldLook = "cinema";
   private lastSky: { preset: SkyPreset; showSun: boolean } | null = null;
 
@@ -426,7 +434,7 @@ export class Engine {
     if(!near){this.cb.onError("Approchez-vous à moins de 12 m d’un bâtiment chargé.");return false;}
     this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior();this.publish(true);return true;
   }
-  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance,photoQuality?:{coverage:number;complete:boolean}){if(this.disposed||this.garageStage||this.stadium)return false;if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance);this.stitchRevision++;this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance,photoQuality};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
+  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance,photoQuality?:{coverage:number;complete:boolean},densePoints?:number[][]){if(this.disposed||this.garageStage||this.stadium||this.scanPaused)return false;if(densePoints!==undefined&&(mesh||!validDensePoints(densePoints,model)))return false;if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance,densePoints);this.stitchRevision++;this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance,photoQuality,densePoints};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
   openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(this.disposed||this.garageStage||this.contextLost||this.renderFailed||this.stadium||!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
   openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(this.disposed||this.garageStage||this.contextLost||this.renderFailed||this.stadium||!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
   // Explicit private overlay at the current virtual player's position; no GPS claim and no upload.
@@ -446,7 +454,7 @@ export class Engine {
     else if(m.colors){const colors:number[]=[],c=new THREE.Color();for(const [red,green,blue] of m.colors){c.setRGB(red/255,green/255,blue/255,THREE.SRGBColorSpace);colors.push(c.r,c.g,c.b);}g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});}
     else material=new THREE.MeshStandardMaterial({color:0xc2d8d0,side:THREE.DoubleSide,roughness:.9});
     object.add(new THREE.Mesh(g,material));
-   }else{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(r.model.points.flat(),3));object.add(new THREE.Points(g,new THREE.PointsMaterial({color:0x70e2c7,size:.045}))); }
+   }else{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute((r.densePoints??r.model.points).flat(),3));object.add(new THREE.Points(g,new THREE.PointsMaterial({color:0x70e2c7,size:.045}))); }
    const phoneX=anchor?anchor.cal.phoneX:r.spawn[0],phoneZ=anchor?anchor.cal.phoneZ:r.spawn[2];
    const offsetX=-(cs*phoneX+sn*phoneZ),offsetZ=-(-sn*phoneX+cs*phoneZ);
    this.scene.add(object);this.worldScan={lat:ll.lat,lon:ll.lon,yaw,offsetX,offsetZ,object,key:"",floorOffset:anchor?.cal.floorOffset,accuracy:anchor?.fix.accuracy,...anchor?.vertical};this.leaveInterior();this.updateWorldScan();this.publish(true);return true;}
@@ -502,7 +510,7 @@ export class Engine {
 
   setPhotoTerrain(enabled:boolean) { this.tiles.setPhotoTerrain(enabled); this.publish(true); }
 
-  setAnalog(x:number,y:number){ this.analog=this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy?{x:0,y:0}:stick(x,y); }
+  setAnalog(x:number,y:number){ this.analog=this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy?{x:0,y:0}:stick(x,y); }
   setLookSensitivity(v:number){ if(Number.isFinite(v))this.lookSensitivity=THREE.MathUtils.clamp(v,.45,2); }
   setWalkSpeed(v:number){ if(Number.isFinite(v))this.walkSpeed=THREE.MathUtils.clamp(v,1,3.2); }
   setViewFov(v:number){ if(Number.isFinite(v)){this.viewFov=THREE.MathUtils.clamp(v,50,90);this.camera.fov=this.viewFov;this.camera.updateProjectionMatrix();} }
@@ -535,25 +543,32 @@ export class Engine {
   private async ensureReferenceAvatar(){if(this.disposed||this.referenceAvatarChoice!=="auto"||this.referenceAvatarReady||this.referenceAvatarLoading)return;const id=++this.referenceAvatarRequest;this.referenceAvatarLoading=true;try{const res=await fetch(import.meta.env.BASE_URL+"avatars/casual-walker.glb",{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("reference avatar");const bytes=await res.arrayBuffer();if(this.disposed||id!==this.referenceAvatarRequest||this.referenceAvatarChoice!=="auto")return;this.referenceAvatarReady=await this.walker.importRig(bytes,this.coarse,this.renderer);}catch{/* original procedural avatar remains available */}finally{this.referenceAvatarLoading=false;}}
 
   setWalkShoulder(side:number){this.walkShoulder=Number.isFinite(side)?THREE.MathUtils.clamp(side,-.45,.45):0;}
-  setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;if(third&&this.graphicsMode==="detail")void this.ensureReferenceAvatar();}
+  applyFacadePhoto(canvas:HTMLCanvasElement,photo:{lat:number;lon:number;author:string;license:string}){
+    if(this.disposed||this.busy||this.mode!=="walk"||this.walkThirdPerson||this.interior||this.stadium||this.garageStage)throw Error("Passez à pied en première personne et visez le mur avant d’ouvrir Rue réelle");
+    this.tiles.applyFacade(this.camera,canvas,photo);
+  }
+  setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;if(third)void this.ensureReferenceAvatar();}
   cycleHeadlights(){this.headlightMode=nextHeadlightMode(this.headlightMode);this.publish(true);}
   setCarView(chase:boolean){this.chaseView=chase;this.chaseReady=false;}
   setCarColor(hex:string){this.muscleCar.setColor(hex);}
-  repairCar():boolean{if(this.mode!=="car"||this.flight||this.busy||Math.abs(this.carSpeed)>1)return false;this.damage=newDamage();this.muscleCar.setDamage(0,0);this.resetInput();this.publish(true);return true;}
+  getVehicleCondition(){return {health:health(this.damage),front:Math.round(this.damage.front*100),rear:Math.round(this.damage.rear*100),engine:Math.round(this.damage.engine*100)};}
+  repairCar():boolean{if(this.disposed||this.scanPaused||this.contextLost||this.renderFailed||(!this.garageStage&&this.mode!=="car")||this.flight||this.busy||Math.abs(this.carSpeed)>1)return false;this.damage=repairDamage(this.damage);this.muscleCar.setDamage(0,0);this.garageStage?.setDamage(0,0);this.resetInput();this.publish(true);return true;}
   private registerImpact(speed:number,kind:ImpactKind){const next=impact(this.damage,speed,kind);if(next===this.damage)return;this.damage=next;this.muscleCar.setDamage(next.front,next.rear);}
 
   setGarageProfile(profile:GarageProfile){const p=normalizeGarage(profile);this.muscleCar.setGarage(p);this.garageStage?.setProfile(p);}
   openGarage(profile:GarageProfile):boolean{
     if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed||this.stadium||this.interior)return false;
     if(this.garageStage)return true;
-    try{this.garageStage=new GarageStage(normalizeGarage(profile));this.resetInput();this.setMenuOpen(true);return true;}
+    try{this.garageStage=new GarageStage(normalizeGarage(profile));this.garageStage.setDamage(this.damage.front,this.damage.rear);this.resetInput();this.setMenuOpen(true);return true;}
     catch(err){console.error("Garage unavailable",err);return false;}
   }
   rotateGarage(delta:number){this.garageStage?.rotate(delta);}
   closeGarage(){this.garageStage?.dispose();this.garageStage=null;this.clock.getDelta();this.setMenuOpen(false);}
 
-  setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();if(v==="detail"&&this.walkThirdPerson)void this.ensureReferenceAvatar(); }
+  setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();if(this.walkThirdPerson)void this.ensureReferenceAvatar(); }
   private scanPaused=false;
+  private stadiumMediaFocused=false;
+  setStadiumMediaFocused(focused:boolean){this.stadiumMediaFocused=focused&&!!this.stadium;this.resetInput();this.clock.getDelta();}
   private contextLost=false;
   private renderFailed=false;
   setScanPaused(paused:boolean){if(this.disposed)return;if(paused)this.exitStadium();this.walkJump={...initialJump};this.scanPaused=paused;this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.clock.getDelta();}
@@ -562,7 +577,7 @@ export class Engine {
   private resetInput(){this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
 
   setVirtualKey(code: string, down: boolean) {
-    if((this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy)&&down)return;
+    if((this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy)&&down)return;
     if(down&&!this.keys.has(code)&&code==="KeyF"){this.keys.add(code);this.toggleCarFlight();return;}
     if(down&&!this.keys.has(code)&&code==="KeyJ"){this.keys.add(code);this.jumpCar();return;}
     if (down) this.keys.add(code);
@@ -650,14 +665,25 @@ export class Engine {
     return this.mode;
   }
 
+  setManualWeather(value:ManualAtmosphere){
+    if(this.disposed)return;
+    this.manualWeather=normalizeManual(value);this.setTimeOfDay("manual");
+  }
+  private applyManualWeather(lat:number,lon:number){const w=manualAtmosphere(this.manualWeather,lat,lon);this.manualZone=weatherZoneKey(lat,lon);this.manualLabel=w.label;this.applyLiveAtmosphere(w);}
   setTimeOfDay(t: TimeOfDay) {
     this.timeMode = t;
+    if(t==="manual"){
+      this.weatherRequest?.abort();this.weatherRequest=null;
+      const p=this.camera.position,ll=this.tiles?worldToLonLat(this.tiles.origin,p.x,p.z):{lat:0,lon:0};
+      this.applyManualWeather(ll.lat,ll.lon);this.publish(true);return;
+    }
+    this.manualLabel=null;
     if (t === "live") {
       const p = this.camera.position;
       const ll = this.tiles ? worldToLonLat(this.tiles.origin, p.x, p.z) : null;
       if(ll){this.liveWeather=this.liveWeather&&this.weatherZone===weatherZoneKey(ll.lat,ll.lon)?refreshSolar(this.liveWeather,ll.lat,ll.lon):fallbackWeather(ll.lat,ll.lon);this.applyLiveAtmosphere(this.liveWeather);}
       if (ll) void this.syncLiveWeather(ll.lat, ll.lon);
-      return;
+      this.publish(true);return;
     }
     this.weatherRequest?.abort();this.weatherRequest=null;
     this.fogFactor = 1;
@@ -755,6 +781,8 @@ export class Engine {
     this.exitStadium();
     this.leaveInterior();
     this.busy = true;
+    // Stream destinations at a conservative budget; recover detail from measured FPS.
+    if(this.graphicsMode!=="detail"&&this.quality<2){this.quality=2;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();}
     this.flight=null;
     this.walkCameraReady=false;
     this.chaseReady=false;
@@ -817,13 +845,15 @@ export class Engine {
       const done = () => {
         if (fini) return;
         fini = true;
+        window.clearTimeout(timer);
+        if(this.anim?.resolve===done){this.agl=to;this.anim=null;}
         resolve();
       };
       this.anim = { from: this.agl, to, t0: performance.now(), dur, resolve: done };
       // Filet de sécurité : si l'animation ne se termine pas (onglet en arrière-plan, boucle
       // suspendue), la descente se clôt quand même. Sans ça, l'application restait bloquée en
       // « déplacement » : bouton d'analyse grisé et analyse automatique muette.
-      window.setTimeout(done, dur + 2500);
+      const timer=window.setTimeout(done, dur + 2500);
     });
   }
 
@@ -834,7 +864,7 @@ export class Engine {
       return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "BUTTON" || t.isContentEditable);
     };
     const kd = (e: KeyboardEvent) => {
-      if (this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy||isTyping(e)) return;
+      if (this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy||isTyping(e)) return;
       if(e.code==="KeyF"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.toggleCarFlight();return;}
       if(e.code==="KeyJ"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.jumpCar();return;}
       if (e.code === "KeyV" && !e.repeat) {
@@ -856,7 +886,7 @@ export class Engine {
       if (!this.menuOpen&&document.pointerLockElement === el) look(e.movementX, e.movementY);
     };
     const pd = (e: PointerEvent) => {
-      if(this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy||this.drag || (e.pointerType==="mouse" && e.button!==0) || document.pointerLockElement===el)return;
+      if(this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy||this.drag || (e.pointerType==="mouse" && e.button!==0) || document.pointerLockElement===el)return;
       this.drag = { id:e.pointerId,x: e.clientX, y: e.clientY, moved: 0,type:e.pointerType };
       try {
         el.setPointerCapture(e.pointerId);
@@ -1042,16 +1072,20 @@ export class Engine {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, this.clock.getDelta());
-    if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden){this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;return;}
+    if(this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||document.hidden){this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;return;}
     try{
+      const started=performance.now();
       this.renderFrame(dt);
-      const measured=sampleFrame(this.frameWindow,performance.now(),!this.busy);
+      const ended=performance.now();
+      // A single exceptionally expensive frame must not hide a persistent overload.
+      if(ended-started>500&&this.quality<4){this.quality++;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();}
+      const measured=sampleFrame(this.frameWindow,ended,true);
       this.frameWindow=measured.window;
       if(measured.fps!==null){this.fps=measured.fps;this.adaptQuality();}
     }catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
   };
   enterStadium():boolean{if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed||this.garageStage||this.interior||this.mode!=="walk")return false;if(this.stadium)return true;try{const stadium=new RaveStadium();this.stadiumLook={yaw:this.yaw,pitch:this.pitch};this.stadium=stadium;this.yaw=0;this.pitch=0;this.resetInput();stadium.setPlayers(this.stadiumPlayers);stadium.setSpectrum(this.raveSpectrum);this.publish(true);return true;}catch(err){console.error("Stadium unavailable",err);return false;}}
-  exitStadium(){if(!this.stadium)return;this.stadium.dispose();this.stadium=null;if(this.stadiumLook){this.yaw=this.stadiumLook.yaw;this.pitch=this.stadiumLook.pitch;}this.stadiumLook=null;this.resetInput();this.publish(true);}
+  exitStadium(){this.stadiumMediaFocused=false;if(!this.stadium)return;this.stadium.dispose();this.stadium=null;if(this.stadiumLook){this.yaw=this.stadiumLook.yaw;this.pitch=this.stadiumLook.pitch;}this.stadiumLook=null;this.resetInput();this.publish(true);}
   stadiumScreenCorners(){return this.stadium?.screenCorners(this.renderer.domElement.getBoundingClientRect())??null;}
   setStadiumVideo(video:HTMLVideoElement|null){if(!this.stadium)return false;this.stadium.setVideo(video);return true;}
   async importStadiumScan(bytes:ArrayBuffer){if(!this.stadium)return false;return this.stadium.importScan(bytes);}
@@ -1116,6 +1150,7 @@ export class Engine {
         if(weatherRefreshDue(now,this.weatherLast,zKey!==this.weatherZone)&&(!this.weatherRequest||zKey!==this.weatherZone))void this.syncLiveWeather(ll.lat,ll.lon);
         if(this.liveWeather&&now-this.solarLast>=60000){this.solarLast=now;this.liveWeather=refreshSolar(this.liveWeather,ll.lat,ll.lon);this.applyLiveAtmosphere(this.liveWeather);}
       }
+      if(this.timeMode==="manual"){const ll=worldToLonLat(this.tiles.origin,p.x,p.z);if(weatherZoneKey(ll.lat,ll.lon)!==this.manualZone)this.applyManualWeather(ll.lat,ll.lon);}
       if (this.nightStrength > 0.04) {
         // 1ère lumière : suit notre position (éclairage local là où on se trouve)
         const pLight = this.streetLights[0];
@@ -1157,17 +1192,18 @@ export class Engine {
       if(this.chaseView){
         const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw);
         const velocity=THREE.MathUtils.clamp(Math.abs(this.carSpeed)/61.4,0,1);
-        let distance=this.flight?8+velocity:6.2+velocity*1.2;
+        const desiredDistance=this.flight?8+velocity:6.2+velocity*1.2;
+        const distance=this.flight?desiredDistance:cameraClearance(desiredDistance,.25,.25,.6,d=>!!this.tiles.buildingAt(p.x+sy*d,p.z+cy*d));
         const fov=65+velocity*9;
         if(Math.abs(this.chaseCamera.fov-fov)>.1){this.chaseCamera.fov=THREE.MathUtils.lerp(this.chaseCamera.fov,fov,damping(dt,5));this.chaseCamera.updateProjectionMatrix();}
         // Pull the chase camera in if the sampled path crosses a building.
-        for(let d=1;d<=distance;d+=.5){if(!this.flight&&this.tiles.buildingAt(p.x+sy*d,p.z+cy*d)){distance=Math.max(1.2,d-.6);break;}}
         this.chaseDesired.set(p.x+sy*distance,carY+(this.flight?4.1:3.1),p.z+cy*distance);
         const camGround=this.tiles.heightAt(this.chaseDesired.x,this.chaseDesired.z);if(camGround!==null)this.chaseDesired.y=Math.max(this.chaseDesired.y,camGround+.65);
-        if(!this.chaseReady||distance<3||this.chaseCamera.position.distanceTo(this.chaseDesired)>20){this.chaseCamera.position.copy(this.chaseDesired);this.chaseReady=true;}
+        if(!this.chaseReady||distance<desiredDistance||this.chaseCamera.position.distanceTo(this.chaseDesired)>20){this.chaseCamera.position.copy(this.chaseDesired);this.chaseReady=true;}
         else this.chaseCamera.position.lerp(this.chaseDesired,damping(dt,9));
         this.chaseTarget.set(p.x-sy*4,carY+1.0,p.z-cy*4);
         this.chaseCamera.lookAt(this.chaseTarget);
+        this.muscleCar.group.visible=distance>=1.2;
         this.renderer.render(this.scene,this.chaseCamera);
       }else{
         this.renderer.render(this.scene,this.camera);
@@ -1180,12 +1216,8 @@ export class Engine {
       // avoidance, gradual recovery and independently damped look target.
       const speed=Math.hypot(this.vel.x,this.vel.z),run=THREE.MathUtils.clamp((speed-1.6)/3,0,1);
       const desiredDistance=3.45+run*.85;
-      let clearDistance=desiredDistance;
       const shoulder=this.walkShoulder;
-      for(let d=.55;d<=desiredDistance;d+=.22){
-        const q=shoulder*Math.min(1,d/2);
-        if(this.blocked(p.x+sy*d+cy*q,p.z+cy*d-sy*q)){clearDistance=Math.max(.35,d-.32);break;}
-      }
+      const clearDistance=cameraClearance(desiredDistance,.2,.18,.32,d=>{const q=shoulder*Math.min(1,d/2);return this.blocked(p.x+sy*d+cy*q,p.z+cy*d-sy*q);});
       this.walkDistance=!this.walkCameraReady?clearDistance:clearDistance<this.walkDistance?clearDistance:THREE.MathUtils.lerp(this.walkDistance,clearDistance,damping(dt,3.8));
       const distance=this.walkDistance,q=shoulder*Math.min(1,distance/2);
       const y=this.ground+this.walkJump.offset+this.avatarHeight+.5+Math.sin(-this.pitch)*Math.min(distance,2);
@@ -1207,10 +1239,10 @@ export class Engine {
   /** Keep motion fluid on any device: trade resolution and shadows for frame rate. */
   private adaptQuality() {
     const q = nextQuality({ level: this.quality, slow: this.slowSeconds, fast: this.goodSeconds },
-      this.fps, !this.busy && !document.hidden);
+      this.fps, !document.hidden);
     this.goodSeconds = q.fast;
     this.slowSeconds = q.slow;
-    if (q.level === this.quality) return;
+    if (q.level === this.quality || (this.busy&&q.level<this.quality)) return;
     this.quality = q.level;
     this.applyRenderBudget();
   }
@@ -1257,7 +1289,9 @@ export class Engine {
       photoSource: this.tiles.photoStatus(p.x,p.z),
       surveySource: this.survey.getStatus(),
       streetSource: this.streetMesh.getStatus(),
-      weatherLabel: this.timeMode === "live" ? (this.liveWeather?.label ?? null) : null,
+      weatherLabel: this.timeMode === "live" ? (this.liveWeather?.label ?? null) : this.timeMode==="manual"?this.manualLabel:"Éclairage simulé",
+      weatherMode:this.timeMode,weatherSource:this.timeMode==="live"?this.liveWeather?.source:undefined,
+      weatherTemp:this.timeMode==="live"?this.liveWeather?.temp:undefined,weatherWind:this.timeMode==="live"?this.liveWeather?.windSpeed:undefined,
       isNight: this.nightStrength > 0.35,
     });
     if (this.moveListeners.size) {

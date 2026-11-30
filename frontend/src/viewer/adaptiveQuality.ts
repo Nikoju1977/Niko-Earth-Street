@@ -3,6 +3,7 @@
  */
 export interface QualityState { level: number; slow: number; fast: number }
 export function nextQuality(s: QualityState, fps: number, active = true): QualityState {
+  s={level:Number.isFinite(s.level)?Math.max(0,Math.min(4,Math.round(s.level))):0,slow:Number.isFinite(s.slow)?Math.max(0,Math.min(2,Math.floor(s.slow))):0,fast:Number.isFinite(s.fast)?Math.max(0,Math.min(6,Math.floor(s.fast))):0};
   if (!active || !Number.isFinite(fps) || fps <= 0) return {level: s.level, slow: 0, fast: 0};
   const slow = fps < 40 ? s.slow + 1 : 0;
   const fast = fps >= 55 ? s.fast + 1 : 0;
@@ -15,7 +16,7 @@ export type FrameWindow={start:number;frames:number};
 export function sampleFrame(state:FrameWindow,now:number,active:boolean):{window:FrameWindow;fps:number|null}{
  if(!active||!Number.isFinite(now)||now<0)return {window:{start:-1,frames:0},fps:null};
  const elapsed=now-state.start;
- if(state.start<0||!Number.isFinite(elapsed)||elapsed<0||elapsed>3000)return {window:{start:now,frames:1},fps:null};
+ if(!Number.isSafeInteger(state.frames)||state.frames<0||state.start<0||!Number.isFinite(elapsed)||elapsed<0||elapsed>3000)return {window:{start:now,frames:1},fps:null};
  const frames=state.frames+1;
  if(elapsed<1000)return {window:{start:state.start,frames},fps:null};
  return {window:{start:now,frames:0},fps:Math.round(frames*1000/elapsed)};

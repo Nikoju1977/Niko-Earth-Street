@@ -1,0 +1,75 @@
+name: Rave focused iframe browser regression
+on:
+  push:
+    branches: ['upgrade/all-mode-resilience']
+    paths:
+      - '.github/workflows/rave-focused-reader.yml'
+      - 'frontend/src/components/hud/StadiumPanel.tsx'
+      - 'frontend/src/components/hud/RavePanel.css'
+permissions:
+  contents: read
+jobs:
+  interaction:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+        working-directory: frontend
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/qa/node_modules/.bin/playwright" install --with-deps chrome
+          cat > frontend/rave-focus-qa.html <<'HTML'
+          <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/rave-focus-qa.tsx"></script>
+          HTML
+          cat > frontend/rave-focus-qa.tsx <<'JS'
+          import React from 'react';
+          import {createRoot} from 'react-dom/client';
+          import StadiumPanel from './src/components/hud/StadiumPanel';
+          import './src/index.css';
+          import './src/components/hud/RavePanel.css';
+          let focused=false;
+          const engine={current:{setPsyPreset(){},setPsyIntensity(){},setStadiumVideo(){return true},setStadiumMediaFocused(v){focused=v;},stadiumScreenCorners(){return [{x:40,y:180},{x:280,y:170},{x:275,y:315},{x:45,y:320}];}}};
+          window.focusQA=()=>focused;
+          createRoot(document.getElementById('root')).render(<main><div id="niko-media-tray"/><StadiumPanel engine={engine} stadium={true} session={null} people={[]} messages={[]}/></main>);
+          JS
+          (cd frontend && npm run dev -- --host 127.0.0.1) > "$RUNNER_TEMP/vite.log" 2>&1 &
+          for n in {1..30}; do curl -fsS http://127.0.0.1:5173/rave-focus-qa.html >/dev/null && break; sleep 1; done
+          cat > "$RUNNER_TEMP/qa/test.mjs" <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({channel:'chrome',args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+          try {
+            for(const viewport of [{width:1280,height:800},{width:390,height:844},{width:844,height:390}]){
+              const touch=viewport.width!==1280,ctx=await browser.newContext({viewport,hasTouch:touch}),p=await ctx.newPage();
+              const errors=[];p.on('pageerror',e=>errors.push(e.message));
+              await p.route('https://www.tiktok.com/player/v1/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><button style="min-width:80px;min-height:44px" onclick="if(event.isTrusted)this.textContent=\'Touch OK\'">Touch</button>'}));
+              await p.goto('http://127.0.0.1:5173/rave-focus-qa.html');
+              const stadium=p.getByTestId('stadium-panel');
+              await stadium.getByPlaceholder('https://…/clip.mp4').fill('https://www.tiktok.com/@dj/video/6718335390845095173');
+              await stadium.getByRole('button',{name:'Regarder dans le jeu'}).click();
+              const reader=p.getByTestId('stadium-touch-player'),controls=p.getByTestId('stadium-touch-controls');
+              await p.waitForFunction(()=>document.querySelector('[data-testid="stadium-touch-player"]')?.dataset.projected==='true');
+              await controls.getByRole('button',{name:'Agrandir écran'}).click();
+              await p.getByRole('dialog',{name:'Live TikTok'}).waitFor();
+              assert(await p.evaluate(()=>window.focusQA()&&document.getElementById('root').inert));
+              assert.equal(await reader.evaluate(el=>getComputedStyle(el).transform),'none');
+              const button=reader.frameLocator('iframe').getByRole('button',{name:'Touch',exact:true});
+              if(touch)await button.tap();else await button.click();
+              await reader.frameLocator('iframe').getByRole('button',{name:'Touch OK'}).waitFor({timeout:10000});
+              await reader.getByRole('button',{name:'Retour à la LED'}).click();
+              await p.waitForFunction(()=>!window.focusQA()&&!document.getElementById('root').inert&&document.querySelector('[data-testid="stadium-touch-player"]')?.dataset.projected==='true');
+              await controls.getByRole('button',{name:'Fermer lecteur'}).click();
+              await reader.waitFor({state:'detached'});
+              assert.deepEqual(errors,[]);
+              console.log('TRUSTED_RAVE_INPUT_PASSED',viewport.width,viewport.height,touch?'touch':'mouse');
+              await ctx.close();
+            }
+          }finally{await browser.close();}
+          JS
+          node "$RUNNER_TEMP/qa/test.mjs"

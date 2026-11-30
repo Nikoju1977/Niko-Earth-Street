@@ -1,3 +1,4 @@
+import {streamingPriority} from "./immersionPolicy";
 // Streams map tiles around the explorer and ANTICIPATES where they are heading:
 // the 3x3 block around the player is always kept warm, and the tiles along the
 // velocity vector (a few seconds ahead) are fetched and built before arrival.
@@ -5,9 +6,9 @@ import * as THREE from "three";
 import type { MeshArrays, TileBuild, WorkerReply, WorldPlace, WorldPoi } from "./buildTypes";
 import { ROAD_MATS } from "./buildTypes";
 import type { Origin } from "./geo";
-import { tileKey, worldToGlobal } from "./geo";
-import { createGroundFacade, type Materials } from "./materials";
-import {CONIFER_PROFILE,canopyRadius} from "./landscapeDetail";
+import { tileKey, worldToGlobal, lonLatToWorld } from "./geo";
+import { createGroundFacade,createResidentialFacade, type Materials } from "./materials";
+import {CONIFER_PROFILE,CONIFER_PROFILE_COARSE,canopyRadius} from "./landscapeDetail";
 import { sampleGrid } from "./terrain";
 import { inOrthoRegion, loadPhotoTile } from "./ignOrtho";
 import {visualBudget, residentPhotoSize,type GraphicsMode} from "./motion";
@@ -64,6 +65,7 @@ interface Entry {
 
 // Same two instanced canopy batches, with bounded geometry for distant forests.
 const coniferGeo = new THREE.LatheGeometry(CONIFER_PROFILE.map(([r,y])=>new THREE.Vector2(r,y)),8);
+const coniferCoarseGeo = new THREE.LatheGeometry(CONIFER_PROFILE_COARSE.map(([r,y])=>new THREE.Vector2(r,y)),8);
 const deciduousGeo = new THREE.IcosahedronGeometry(1,1);
 {
  const p=deciduousGeo.getAttribute("position");
@@ -123,7 +125,7 @@ export class TileManager {
     const group=this.tiles.get(key)?.group;if(group)group.visible=!hide;
   }
   private photoJob: {entry:Entry; group:THREE.Group; ctrl:AbortController; size:number} | null = null;
-  private photoMaps = new Map<Entry,{material:THREE.MeshStandardMaterial; original:THREE.Texture|null; photo:THREE.Texture; color:THREE.Color; size:number; requested:number; source:string; roadMeshes:THREE.Object3D[]; roof:THREE.Mesh|undefined; roofOriginal:THREE.Material|undefined; roofPhoto:THREE.MeshStandardMaterial|undefined}>();
+  private photoMaps = new Map<Entry,{material:THREE.MeshStandardMaterial; original:THREE.Texture|null; photo:THREE.Texture; color:THREE.Color; size:number; requested:number; source:string; roadMeshes:THREE.Object3D[]; roof:THREE.Mesh|undefined; roofOriginal:THREE.Material|undefined; roofUV:THREE.BufferAttribute|THREE.InterleavedBufferAttribute|undefined; roofPhoto:THREE.MeshStandardMaterial|undefined}>();
   private photoRetry = new Map<Entry,number>();
   private photoMobile=window.matchMedia("(pointer:coarse)").matches;
   private photoBudget=visualBudget("auto",0,this.photoMobile);
@@ -146,7 +148,7 @@ export class TileManager {
     const p=this.photoMaps.get(e);if(!p)return;
     p.material.map=p.original;p.material.color.copy(p.color);p.material.needsUpdate=true;
     for(const road of p.roadMeshes)road.visible=true;
-    if(p.roof&&p.roofOriginal)p.roof.material=p.roofOriginal;
+    if(p.roof&&p.roofOriginal){p.roof.material=p.roofOriginal;if(p.roofUV)p.roof.geometry.setAttribute('uv',p.roofUV);}
     p.roofPhoto?.dispose();p.photo.dispose();this.photoMaps.delete(e);
   }
   private updatePhoto(tx:number,ty:number){
@@ -171,7 +173,7 @@ export class TileManager {
           previous.width=previous.height=0;
           p.size=size;p.requested=size;
           if(size<2048)for(const road of p.roadMeshes)road.visible=true;
-          if(size<1024&&p.roof&&p.roofOriginal){p.roof.material=p.roofOriginal;p.roofPhoto?.dispose();p.roofPhoto=undefined;}
+          if(size<1024&&p.roof&&p.roofOriginal){p.roof.material=p.roofOriginal;if(p.roofUV)p.roof.geometry.setAttribute('uv',p.roofUV);p.roofPhoto?.dispose();p.roofPhoto=undefined;}
         }
       }
       p.photo.anisotropy=Math.min(this.aniso,this.photoBudget.anisotropy);
@@ -206,6 +208,7 @@ export class TileManager {
       if(result.size>=2048)for(const road of roadMeshes)road.visible=false;
       const roof=job.group.getObjectByName("photo-roofs") as THREE.Mesh|undefined;
       const roofOriginal=roof&&!Array.isArray(roof.material)?roof.material:undefined;
+      const roofUV=roof?.geometry.getAttribute('uv');
       let roofPhoto:THREE.MeshStandardMaterial|undefined;
       if(roof&&roofOriginal&&result.size>=1024){
         const pos=roof.geometry.getAttribute("position"),uv=new Float32Array(pos.count*2),o=this.origin;
@@ -218,7 +221,7 @@ export class TileManager {
         // Never stretch the tile edge onto a roof crossing the imagery bounds.
         if(inside){roof.geometry.setAttribute("uv",new THREE.BufferAttribute(uv,2));roofPhoto=new THREE.MeshStandardMaterial({map:photo,roughness:.92});roof.material=roofPhoto;}
       }
-      this.photoMaps.set(e,{material,original:material.map,photo,color:material.color.clone(),size:result.size,requested:size,source:result.source,roadMeshes,roof,roofOriginal,roofPhoto});
+      this.photoMaps.set(e,{material,original:material.map,photo,color:material.color.clone(),size:result.size,requested:size,source:result.source,roadMeshes,roof,roofOriginal,roofUV,roofPhoto});
       material.map=photo;material.color.set(0xffffff);material.needsUpdate=true;this.photoRetry.delete(e);
     }).catch(()=>{if(!job.ctrl.signal.aborted&&e.group===job.group)this.photoRetry.set(e,performance.now()+60000);}).finally(()=>{if(this.photoJob===job)this.photoJob=null;});
   }
@@ -242,6 +245,8 @@ export class TileManager {
   private groundMaterial(key: string): THREE.Material {
     let m = this.groundMats.get(key);
     if (m) return m;
+    const style=/^house-(ground|upper)-([0-5])$/.exec(key);
+    if(style){m=createResidentialFacade(Number(style[2]),style[1]==='ground',this.aniso);this.groundMats.set(key,m);return m;}
     m = createGroundFacade(
       key === "shop"
         ? { kind: "vitrines", wall: "#d9cfbf", plinth: "#a89a88", frame: "#3b4046", sign: "#7a1f2b" }
@@ -305,12 +310,14 @@ export class TileManager {
     this.monumentPool.map?.dispose();
     this.monumentPool.dispose();
     this.worker.terminate();
+    for(const key of [...this.waiters.keys()])this.release(key);
     for (const e of this.tiles.values()) this.unload(e);
     this.tiles.clear();
   }
 
   reset(origin: Origin) {
     this.hiddenSurveyKey = null;
+    for(const key of [...this.waiters.keys()])this.release(key);
     for (const e of this.tiles.values()) this.unload(e);
     this.tiles.clear();
     this.inflight = 0;
@@ -343,9 +350,9 @@ export class TileManager {
     const mpt = this.origin.mpt;
     const capSur = Number.isFinite(yaw) ? yaw : 0;
     const fx = -Math.sin(capSur), fz = -Math.cos(capSur);
+    const g = worldToGlobal(this.origin, pos.x, pos.z);
     const consider = (x: number, y: number, anticipated: boolean, bias: number) => {
       const k = tileKey(x, y);
-      const g = worldToGlobal(this.origin, pos.x, pos.z);
       const dx = (x + 0.5 - g.gx) * mpt;
       const dz = (y + 0.5 - g.gy) * mpt;
       const dist = Math.hypot(dx, dz);
@@ -355,7 +362,8 @@ export class TileManager {
         const maxRing = along > 0.25 ? radius : along > -0.25 ? 2 : 1;
         if (ring > maxRing) return;
       }
-      const pr = dist - along * mpt * 2.0 + bias;
+      // Always build the tile beneath the player before speculative forward tiles.
+      const pr = streamingPriority(ring,dist,along,mpt,bias);
       // Au-delà de 3 km à la ronde : tuile allégée, plus 1 km de détail supplémentaire droit
       // devant (le regard porte loin). Les bâtiments restent dans les deux cas ; on retire le
       // travail fin (murs < 40 m², églises, sol 2048, arbres, cimetières, panneaux), invisible
@@ -440,15 +448,22 @@ export class TileManager {
     if (e && (e.status === "ready" || e.status === "error")) return Promise.resolve();
     return new Promise((resolve) => {
       const list = this.waiters.get(key) ?? [];
-      list.push(resolve);
+      const finish=()=>{
+        clearTimeout(timer);
+        const current=this.waiters.get(key);
+        if(current){const i=current.indexOf(finish);if(i>=0)current.splice(i,1);if(!current.length)this.waiters.delete(key);}
+        resolve();
+      };
+      list.push(finish);
       this.waiters.set(key, list);
-      setTimeout(resolve, timeoutMs);
+      const timer=setTimeout(finish, timeoutMs);
     });
   }
 
   private release(key: string) {
-    this.waiters.get(key)?.forEach((r) => r());
+    const list=this.waiters.get(key);
     this.waiters.delete(key);
+    list?.forEach(r=>r());
   }
 
   private onReply(msg: WorkerReply) {
@@ -508,8 +523,8 @@ export class TileManager {
       g.add(tm);
     }
     for (const m of ROAD_MATS) { add(b.roads[m], this.mats.roads[m], false); add(b.surfaceRoads[m],this.mats.roads[m],false,true,"surface-road"); }
-    add(b.walls, this.mats.walls, true);
-    for (const w of b.groundWalls) add(w.arrays, this.groundMaterial(w.key), true);
+    add(b.walls, this.mats.walls, true,true,"facade-wall");
+    for (const w of b.groundWalls) add(w.arrays, this.groundMaterial(w.key), true,true,"facade-wall");
     if (b.stationAtlas && b.stationSigns.pos.length) {
       const geo = geometry(b.stationSigns);
       if (geo) {
@@ -525,8 +540,10 @@ export class TileManager {
       }
     }
 
-    add(b.plainWalls, this.mats.stone, true);
+    add(b.plainWalls, this.mats.stone, true,true,"facade-wall");
     add(b.roofs, this.mats.roofs, true, false,"photo-roofs");
+    const roofMesh=g.getObjectByName("photo-roofs") as THREE.Mesh|undefined;
+    if(roofMesh){const p=roofMesh.geometry.getAttribute("position"),uv=new Float32Array(p.count*2);for(let i=0;i<p.count;i++){uv[i*2]=p.getX(i);uv[i*2+1]=p.getZ(i);}roofMesh.geometry.setAttribute("uv",new THREE.BufferAttribute(uv,2));}
 
     const n = b.trees.length / 6;
     if (n > 0) {
@@ -536,7 +553,7 @@ export class TileManager {
       // moins par tuile sur les 40 tuiles de la couronne.
       const withTrunk = !this.hideTrees;
       const trunks = withTrunk ? new THREE.InstancedMesh(trunkGeo, this.mats.trunk, n) : null;
-      const conifer=new THREE.InstancedMesh(coniferGeo,this.mats.leaves,n);
+      const conifer=new THREE.InstancedMesh(e.lod==='detail'&&!this.hideTrees?coniferGeo:coniferCoarseGeo,this.mats.leaves,n);
       const leafy=new THREE.InstancedMesh(deciduousGeo,this.mats.leaves,n);
       const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),s=new THREE.Vector3(),p=new THREE.Vector3();
       let nc=0,nl=0;
@@ -655,6 +672,31 @@ export class TileManager {
     });
     e.group = undefined;
     e.build = undefined;
+  }
+
+  // Explicitly calibrated facade previews. The texture lives only with its loaded tile.
+  applyFacade(camera:THREE.Camera,canvas:HTMLCanvasElement,photo:{lat:number;lon:number;author:string;license:string}){
+    camera.updateMatrixWorld(true);
+    const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(0,0),camera);ray.far=45;
+    const walls:THREE.Mesh[]=[];
+    for(const e of this.tiles.values())if(e.group?.visible)for(const child of e.group.children)if(child instanceof THREE.Mesh&&child.name==="facade-wall"){child.updateMatrixWorld(true);walls.push(child);}
+    const hit=ray.intersectObjects(walls,false)[0];if(!hit||hit.faceIndex==null)throw Error("Visez une façade proche en vue piéton première personne");
+    const mesh=hit.object as THREE.Mesh,p=mesh.geometry.getAttribute("position"),start=Math.floor(hit.faceIndex/2)*6;
+    if(mesh.geometry.index||start+5>=p.count)throw Error("Mur non calibrable");
+    const v=Array.from({length:6},(_,i)=>new THREE.Vector3().fromBufferAttribute(p,start+i));
+    const a=v[0],b=v[2],d=v[4],c=v[1],horizontal=b.clone().sub(a),vertical=d.clone().sub(a);
+    if(Math.abs(horizontal.y)>.03||Math.hypot(vertical.x,vertical.z)>.03||horizontal.length()<1||vertical.y<1||c.distanceTo(b.clone().add(vertical))>.05||v[3].distanceTo(a)>.05||v[5].distanceTo(c)>.05)throw Error("Cette surface n’est pas une façade rectangulaire");
+    const centre=a.clone().add(b).multiplyScalar(.5).applyMatrix4(mesh.matrixWorld),source=lonLatToWorld(this.origin,photo.lat,photo.lon);
+    if(!Number.isFinite(source.x+source.z)||Math.hypot(source.x-centre.x,source.z-centre.z)>70)throw Error("Photo trop éloignée du mur visé");
+    const group=mesh.parent;if(!group)throw Error("Tuile indisponible");
+    const key=mesh.uuid+":"+start;
+    const previous=group.children.find(o=>o.userData.facadeKey===key) as THREE.Mesh|undefined;
+    if(previous){group.remove(previous);previous.geometry.dispose();const m=previous.material as THREE.MeshStandardMaterial;m.map?.dispose();m.dispose();}
+    const existing=group.children.filter(o=>o.userData.facadeKey);if(existing.length>=8)throw Error("Limite de huit façades photographiques par tuile");
+    const normal=new THREE.Vector3().crossVectors(c.clone().sub(a),b.clone().sub(a)).normalize();
+    const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(v.flatMap(p=>p.clone().addScaledVector(normal,.025).toArray()),3));geo.setAttribute("uv",new THREE.Float32BufferAttribute([1,0,0,1,0,0,1,0,1,1,0,1],2));geo.computeVertexNormals();
+    const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=Math.min(4,this.aniso);
+    const overlay=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map,roughness:.88,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));overlay.receiveShadow=true;overlay.userData={own:true,facadeKey:key,author:photo.author,license:photo.license};group.add(overlay);
   }
 
   private near(x: number, z: number, pad: number) {

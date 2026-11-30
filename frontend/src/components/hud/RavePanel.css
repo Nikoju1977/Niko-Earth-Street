@@ -26,3 +26,7 @@ dialog.niko-stage-touch-player{right:auto;bottom:auto;padding:0}
 dialog.niko-official-player{width:100%;height:100%;overflow:auto}
 dialog.niko-official-player::backdrop{background:#05070bee}
 dialog.niko-stage-touch-player:not([open]),dialog.niko-official-player:not([open]){display:none}
+
+/* A fresh fixed reader outside the game root: no inherited projective transform. */
+.niko-focused-reader{margin:0;border:0;width:100%;height:100%;max-width:none;max-height:none;overflow:auto;pointer-events:auto;isolation:isolate;touch-action:auto;transform:none!important;visibility:visible!important}
+.niko-focused-reader iframe{display:block;position:relative;pointer-events:auto;touch-action:auto;transform:none!important}

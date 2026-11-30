@@ -1,3 +1,6 @@
+import {HOUSE_STYLES,selectHouseStyle,inferredRoofHeight} from "./houseStyle";
+import {cleanRoadPoints,interiorPortal,roadNormal} from "./roadGeometry";
+import {wallUV} from "./landscapeDetail";
 // Builds 3D geometry for a map tile off the main thread so walking/flying never stutters.
 import { ShapeUtils, Vector2 } from "three";
 import { apiGet, tileVersion } from "@/lib/api";
@@ -191,10 +194,8 @@ function wallLoop(acc: Acc, ring: Pt[], y0: number, y1: number, c: number[], pla
     if (len < 0.05) continue;
     const nx = dz / len;
     const nz = -dx / len;
-    const u0 = plain ? 0.04 : dist / us;
-    const u1 = plain ? 0.04 : (dist + len) / us;
-    const v0 = plain ? 0.04 : (y0 - vOff) / vs;
-    const v1 = plain ? 0.04 : (y1 - vOff) / vs;
+    const [u0,v0]=wallUV(dist,y0-vOff,plain,us,vs);
+    const [u1,v1]=wallUV(dist+len,y1-vOff,plain,us,vs);
     // (a0, b1, b0) and (a0, a1, b1): counter-clockwise seen from outside
     acc.v(a[0], y0, a[1], nx, 0, nz, u0, v0, c);
     acc.v(b[0], y1, b[1], nx, 0, nz, u1, v1, c);
@@ -305,7 +306,9 @@ function densify(src: Pt[], step: number): Pt[] {
 
 function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c: number[], taper = 0, base?: number, down = false, step = 12) {
   if (rawPts.length < 2) return;
-  const pts = densify(rawPts, step);
+  const clean = cleanRoadPoints(rawPts);
+  if (clean.length < 2) return;
+  const pts = densify(clean, step);
   const n = pts.length;
   if (n < 2) return;
   const hw = w / 2;
@@ -320,8 +323,9 @@ function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c:
   for (let i = 0; i < n; i++) {
     const n1 = segN[Math.max(0, i - 1)], n2 = segN[Math.min(n - 2, i)];
     let mx = n1[0] + n2[0], mz = n1[1] + n2[1];
-    const ml = Math.hypot(mx, mz) || 1;
-    mx /= ml; mz /= ml;
+    const ml = Math.hypot(mx, mz);
+    if (ml < 1e-6) { mx = n2[0]; mz = n2[1]; }
+    else { mx /= ml; mz /= ml; }
     const k = hw / Math.max(0.45, mx * n2[0] + mz * n2[1]);
     L.push([pts[i][0] + mx * k, pts[i][1] + mz * k]);
     R.push([pts[i][0] - mx * k, pts[i][1] - mz * k]);
@@ -344,7 +348,6 @@ function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c:
     return (base === undefined ? g : g * (1 - k) + base * k) + y * k;
   };
   const yl = L.map(lift), yr = R.map(lift);
-  const ny = down ? -1 : 1; // `down` : face tournée vers le sol (le dessous d'un tablier)
   for (let i = 0; i < n - 1; i++) {
     const v6: [number, number, number, number, number][] = [
       [R[i][0], yr[i], R[i][1], 1, V[i]],
@@ -354,7 +357,8 @@ function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c:
       [L[i + 1][0], yl[i + 1], L[i + 1][1], 0, V[i + 1]],
       [L[i][0], yl[i], L[i][1], 0, V[i]],
     ];
-    for (const [x, yy, z, uu, vv] of (down ? [...v6].reverse() : v6)) acc.v(x, yy, z, 0, ny, 0, uu, vv, c);
+    const verts=down?[...v6].reverse():v6;
+    for(let k=0;k<6;k+=3){const n=roadNormal(verts[k],verts[k+1],verts[k+2]);if(!n)continue;for(let j=k;j<k+3;j++){const [x,yy,z,uu,vv]=verts[j];acc.v(x,yy,z,n[0],n[1],n[2],uu,vv,c);}}
   }
 }
 
@@ -786,14 +790,15 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   for (const r of t.roads) {
     const st = ROAD_STYLE[r.kind];
     if (!st) continue;
-    const pts = toW(r.pts);
+    const pts = cleanRoadPoints(toW(r.pts));
+    if(pts.length<2)continue;
     if (r.tunnel) {
       const couvre = lineLen(pts);
       if (pts.length >= 2 && couvre >= 25) {
         for (const first of [true, false]) {
           const i = first ? 0 : pts.length - 1, j = first ? 1 : pts.length - 2;
           const q = pts[i];
-          if (q[0] < PORTAL_EDGE || q[1] < PORTAL_EDGE || q[0] > mpt - PORTAL_EDGE || q[1] > mpt - PORTAL_EDGE) continue;
+          if(!interiorPortal(q,(t.x-gx0)*mpt,(t.y-gy0)*mpt,mpt,PORTAL_EDGE))continue;
           const dx = q[0] - pts[j][0], dz = q[1] - pts[j][1];
           const l = Math.hypot(dx, dz) || 1;
           mouths.push({ p: q, dir: [dx / l, dz / l], w: st.w });
@@ -942,7 +947,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     if (signedArea(outer) < 0) outer.reverse();
     const holes = b.rings.slice(1).map(ring).filter((h) => h.length >= 3);
     for (const h of holes) if (signedArea(h) > 0) h.reverse();
-    const seed = hash(b.rings[0][0], b.rings[0][1]);
+    const seed = hash(Math.round((t.x+b.rings[0][0]/ext)*4096), Math.round((t.y+b.rings[0][1]/ext)*4096));
     const area = Math.abs(signedArea(outer));
     let gMin = Infinity;
     for (const p of outer) gMin = Math.min(gMin, H(p[0], p[1]));
@@ -1016,21 +1021,25 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
 
     const city = rel > 15;
     const facade = (city ? CITY_FACADES : FACADES)[Math.floor(seed * (city ? CITY_FACADES.length : FACADES.length))];
-    const hasGround = !coarse && rel >= 5 && b.mh < 0.5;
-    const split = gMin + 3.6;
+    const residential=!coarse&&!city&&b.mh<.5;
+    const style=selectHouseStyle(seed,area,rel),styleIndex=HOUSE_STYLES.indexOf(style);
+    const hasGround = !coarse && b.mh < 0.5 && rel>=4;
+    const split = Math.min(top,gMin + 3.3);
+    const tint=residential?WHITE:facade;
     if (hasGround) {
-      const ga = groundAcc(city ? "shop" : "d");
-      wallLoop(ga, outer, base, split, facade, false, gMin, 7.2, 3.6);
-      for (const h of holes) wallLoop(ga, h, base, split, facade, false, gMin, 7.2, 3.6);
+      const ga = groundAcc(residential?"house-ground-"+styleIndex:city ? "shop" : "d");
+      wallLoop(ga, outer, base, split, tint, false, gMin, 7.2, 3.6);
+      for (const h of holes) wallLoop(ga, h, base, split, tint, false, gMin, 7.2, 3.6);
     }
-    wallLoop(walls, outer, hasGround ? split : base, top, facade, false, gMin);
-    for (const h of holes) wallLoop(walls, h, hasGround ? split : base, top, facade, false, gMin);
+    const upper=residential?groundAcc("house-upper-"+styleIndex):walls;
+    if(top>(hasGround?split:base)+.05){wallLoop(upper, outer, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3);
+    for (const h of holes) wallLoop(upper, h, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3);}
 
     const pitched = holes.length === 0 && b.mh < 0.5 && area > 12 && area < 650 && rel <= 18 && outer.length <= 40;
     const roofPick = hash(seed * 1e6, 7);
     if (pitched) {
       const f = principalFrame(outer);
-      const rh = Math.min(f.W * 0.5, 7);
+      const rh = residential ? Math.max(.3,Math.min(7,f.W*style.roofPitch)) : inferredRoofHeight(f.W,seed);
       const rc = TILE_ROOFS[Math.floor(roofPick * TILE_ROOFS.length)];
       hipRoof(roofs, outer, f, top, rh, rc);
     } else {

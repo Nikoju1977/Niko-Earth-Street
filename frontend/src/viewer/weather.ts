@@ -118,3 +118,29 @@ export async function fetchLiveWeather(lat:number,lon:number,signal?:AbortSignal
  return fallbackWeather(lat,lon);
  }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
 }
+
+/** Local simulated atmosphere: no network or device-location request. Hour is local mean solar time. */
+export const MANUAL_WEATHER={
+ clear:{label:"Soleil",code:0,clouds:.04,precip:"none",precipIntensity:0,foggy:false,storm:false,windSpeed:6,temp:20},
+ cloudy:{label:"Nuageux",code:3,clouds:.94,precip:"none",precipIntensity:0,foggy:false,storm:false,windSpeed:15,temp:15},
+ rain:{label:"Pluie",code:63,clouds:.88,precip:"rain",precipIntensity:.65,foggy:false,storm:false,windSpeed:20,temp:12},
+ storm:{label:"Orage",code:95,clouds:1,precip:"rain",precipIntensity:1,foggy:false,storm:true,windSpeed:65,temp:16},
+ snow:{label:"Neige",code:73,clouds:.86,precip:"snow",precipIntensity:.75,foggy:false,storm:false,windSpeed:12,temp:-2},
+ fog:{label:"Brouillard",code:45,clouds:.74,precip:"none",precipIntensity:0,foggy:true,storm:false,windSpeed:3,temp:8}
+} as const;
+export type ManualWeatherKind=keyof typeof MANUAL_WEATHER;
+export type ManualAtmosphere={hour:number;kind:ManualWeatherKind;intensity:number;wind:number};
+export const DEFAULT_MANUAL:ManualAtmosphere={hour:12,kind:"clear",intensity:.65,wind:12};
+const bound=(v:unknown,min:number,max:number,fallback:number)=>typeof v==="number"&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):fallback;
+export function normalizeManual(value:unknown):ManualAtmosphere{
+ const p=(value&&typeof value==="object"?value:{}) as Partial<ManualAtmosphere>;
+ return {hour:bound(p.hour,0,23.75,12),kind:typeof p.kind==="string"&&Object.hasOwn(MANUAL_WEATHER,p.kind)?p.kind:"clear",intensity:bound(p.intensity,0,1,.65),wind:bound(p.wind,0,90,12)};
+}
+export function manualAtmosphere(value:unknown,lat:number,lon:number,date=new Date()):LiveWeather{
+ const p=normalizeManual(value),w=MANUAL_WEATHER[p.kind],y=bound(lat,-85,85,0),x=bound(lon,-180,180,0);
+ const offset=x*240000,day=new Date((Number.isFinite(date.getTime())?date.getTime():0)+offset);
+ day.setUTCHours(0,0,0,0);
+ const at=new Date(day.getTime()+p.hour*3600000-offset),sol=solarPosition(y,x,at);
+ const h=Math.floor(p.hour),m=Math.floor((p.hour-h)*60);
+ return {...w,lat:y,lon:x,...sol,isDay:sol.elev>-1,windSpeed:p.wind,windDir:240,precipIntensity:w.precip==="none"?0:p.intensity,precip:p.intensity===0?"none":w.precip,storm:w.storm&&p.intensity>0,label:"Simulation · "+w.label+" · "+String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+" solaire"};
+}

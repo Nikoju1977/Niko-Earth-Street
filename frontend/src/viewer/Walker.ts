@@ -14,6 +14,9 @@ export class Walker {
  private elbows:THREE.Group[]=[];
  private motion={speed:0,phase:0,gait:0,run:0};
  private idle=0;
+ private blinkClock=0;
+ private breath=0;
+ private gaze=0;
  private eyelids:THREE.Mesh[]=[];
  private palette!: {skin:THREE.MeshStandardMaterial;jacket:THREE.MeshPhysicalMaterial;trousers:THREE.MeshStandardMaterial;boots:THREE.MeshStandardMaterial;hair:THREE.MeshStandardMaterial};
  private shortHair=new THREE.Group();
@@ -30,11 +33,11 @@ export class Walker {
   const fabric=new THREE.MeshStandardMaterial({color:0x111114,roughness:.96});
   const boots=new THREE.MeshStandardMaterial({color:0x0b0b0d,roughness:.52});
   const sole=new THREE.MeshStandardMaterial({color:0x252528,roughness:.97});
-  const skin=new THREE.MeshStandardMaterial({color:0xc79576,roughness:.75});
+  const skin=new THREE.MeshStandardMaterial({color:0xc79576,roughness:.68});
   const hair=new THREE.MeshStandardMaterial({color:0x30231f,roughness:.92});
   // Small deterministic material microstructure, not photographic evidence.
   const detail=(woven:boolean)=>{const n=64,data=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=(y*n+x)*4,noise=((x*73+y*151+x*y*19)%37)/37,pattern=woven?((x%4===0||y%4===0)?22:0):0,v=Math.round(110+noise*32+pattern);data[i]=data[i+1]=data[i+2]=v;data[i+3]=255;}const t=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(4,4);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;this.detailMaps.push(t);return t;};
-  leather.bumpMap=detail(false);leather.bumpScale=.0018;fabric.bumpMap=detail(true);fabric.bumpScale=.0012;boots.bumpMap=leather.bumpMap;boots.bumpScale=.001;
+  leather.bumpMap=detail(false);leather.bumpScale=.0018;fabric.bumpMap=detail(true);fabric.bumpScale=.0012;boots.bumpMap=leather.bumpMap;boots.bumpScale=.001;skin.bumpMap=detail(false);skin.bumpScale=.00025;
   this.palette={skin,jacket:leather,trousers:fabric,boots,hair};
   const steel=new THREE.MeshStandardMaterial({color:0x85878a,metalness:.73,roughness:.35});
   const eyes=new THREE.MeshStandardMaterial({color:0x42362f,roughness:.38});
@@ -87,6 +90,8 @@ export class Walker {
   for(const side of [-1,1])oval(this.longHair,hair,side*.075,.055,.025,.033,.125,.061);
   for(const side of [-1,1]){
    oval(this.head,skin,side*.087,.099,-.003,.014,.028,.018);
+   oval(this.head,lip,side*.096,.101,-.008,.004,.014,.009);
+   oval(this.head,skin,side*.093,.091,-.014,.006,.008,.006);
    oval(this.head,sclera,side*.032,.121,-.085,.015,.006,.007);
    oval(this.head,eyes,side*.032,.121,-.092,.0058,.0058,.003);
    oval(this.head,pupil,side*.032,.121,-.094,.0028,.003,.0015);
@@ -111,7 +116,9 @@ export class Walker {
    const elbow=pivot(arm,side*.024,-.253,0);this.elbows.push(elbow);
    capsule(elbow,leather,.051,.256,0,-.107,0);
    capsule(elbow,seams,.049,.064,0,-.22,0);
-   oval(elbow,skin,0,-.274,-.006,.039,.061,.025);
+   oval(elbow,skin,0,-.274,-.006,.035,.047,.022);
+   const thumb=oval(elbow,skin,-side*.028,-.276,-.018,.012,.026,.012);thumb.rotation.z=-side*.28;
+   for(let finger=0;finger<4;finger++){const length=[.029,.034,.032,.025][finger];oval(elbow,skin,(finger-1.5)*.014,-.31-length*.25,-.009,.008,length,.011);}
   }
   this.setProfile(defaultAvatar);
   this.group.visible=false;
@@ -132,7 +139,9 @@ export class Walker {
   this.motion=smoothGait(this.motion,speed,dt);
   const {phase,gait,run}=this.motion,amp=gait*(.42+.32*run);
   this.idle=(this.idle+dt*1.7)%(Math.PI*2);
-  const blink=blinkAmount(this.idle/1.7);for(const lid of this.eyelids){lid.position.y=.128-.006*blink;lid.scale.y=.002+.007*blink;}
+  this.breath=(this.breath+dt*1.35)%(Math.PI*2);
+  this.blinkClock=(this.blinkClock+dt)%3.695991;
+  const blink=blinkAmount(this.blinkClock);for(const lid of this.eyelids){lid.position.y=.128-.006*blink;lid.scale.y=.002+.007*blink;}
   const pose=(old:number,target:number)=>old+(target-old)*(1-Math.exp(-dt*18));
   this.group.position.set(x,y,z);this.group.rotation.y=this.heading;
   if(this.rig){this.rig.update(this.motion.speed,dt);return;}
@@ -140,7 +149,10 @@ export class Walker {
   this.pelvis.rotation.z=Math.sin(phase)*.026*gait;
   this.chest.rotation.x=pose(this.chest.rotation.x,run*.12);this.chest.rotation.y=pose(this.chest.rotation.y,Math.sin(phase)*.085*gait);
   this.chest.rotation.z=-this.pelvis.rotation.z*.65;
-  this.head.rotation.y=Math.max(-.35,Math.min(.35,Math.atan2(Math.sin(cameraYaw-this.heading),Math.cos(cameraYaw-this.heading))))*(1-run*.6);
+  const gazeTarget=Math.max(-.35,Math.min(.35,Math.atan2(Math.sin(cameraYaw-this.heading),Math.cos(cameraYaw-this.heading))))*(1-run*.6);
+  this.gaze+=(gazeTarget-this.gaze)*(1-Math.exp(-dt*7));this.head.rotation.y=this.gaze;
+  this.head.rotation.x=pose(this.head.rotation.x,-.012*Math.sin(phase*2)*gait+.009*Math.sin(this.breath)*(1-gait));
+  this.chest.scale.set(1+.003*Math.sin(this.breath)*(1-gait),1,1+.012*Math.sin(this.breath)*(1-gait));
   for(let i=0;i<2;i++){
    const a=phase+i*Math.PI,w=Math.sin(a);
    this.legs[i].rotation.x=pose(this.legs[i].rotation.x,w*amp);

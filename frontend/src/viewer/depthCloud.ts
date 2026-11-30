@@ -1,7 +1,7 @@
 // Real depth samples in camera-plane metres, fused into a bounded local voxel cloud.
 export type Point=[number,number,number];
 export function depthPoint(u:number,v:number,depth:number,projection:ArrayLike<number>,transform:ArrayLike<number>):Point|null{
- if(!Number.isFinite(depth)||depth<.25||depth>8||projection.length!==16||transform.length!==16||!projection[0]||!projection[5])return null;
+ if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||u>1||v<0||v>1||!Number.isFinite(depth)||depth<.25||depth>8||projection.length!==16||transform.length!==16||!projection[0]||!projection[5])return null;
  // Invert the two lateral equations of the tracked perspective projection.
  const q=projection,rx=(2*u-1+q[8])*depth-q[12],ry=(1-2*v+q[9])*depth-q[13],det=q[0]*q[5]-q[4]*q[1];
  if(!Number.isFinite(det)||Math.abs(det)<1e-8)return null;
@@ -14,7 +14,7 @@ export class DepthCloud{
  private spacing:number;
  private limit:number;
  constructor(spacing=.04,limit=30000){if(!Number.isFinite(spacing)||spacing<=0||!Number.isInteger(limit)||limit<1||limit>60000)throw Error('Invalid voxel configuration');this.spacing=spacing;this.limit=limit;}
- add(p:Point){if(!p.every(Number.isFinite)||p.some(x=>Math.abs(x)>20))return;const key=p.map(v=>Math.floor(v/this.spacing)).join(":");const a=this.cells.get(key);if(a){if(a.n<32){for(let i=0;i<3;i++)a.sum[i]+=p[i];a.n++;}}else if(this.cells.size<this.limit)this.cells.set(key,{sum:[...p],n:1});}
+ add(p:Point){if(!p.every(Number.isFinite)||p.some(x=>Math.abs(x)>20))return;const key=p.map(v=>Math.floor(v/this.spacing)).join(":");const a=this.cells.get(key);if(a){if(a.n<32){for(let i=0;i<3;i++)a.sum[i]+=p[i];a.n++;}else{const k=a.n;for(let i=0;i<3;i++)a.sum[i]=a.sum[i]*(k-1)/k+p[i];}}else if(this.cells.size<this.limit)this.cells.set(key,{sum:[...p],n:1});}
  get size(){return this.cells.size;}
  points(minObservations=2):Point[]{return [...this.cells.values()].filter(v=>v.n>=minObservations).map(v=>v.sum.map(x=>Math.round(x/v.n*1000)/1000) as Point);}
 }
@@ -36,5 +36,5 @@ export function cloudPreview(points:Point[],camera:Point|null){
  const cx=(loX+hiX)/2,cz=(loZ+hiZ)/2;
  const local=([x,y,z]:Point):Point=>[Math.round((x-cx)*1000)/1000,y,Math.round((z-cz)*1000)/1000];
  const stride=Math.max(1,Math.ceil(p.length/1500)),model={width,depth,height,points:p.filter((_,i)=>i%stride===0).map(local)};
- return {model,spawn:pos?local(pos):[0,1.65,0] as Point};
+ return {model,densePoints:p.slice(0,60000).map(local),spawn:pos?local(pos):[0,1.65,0] as Point};
 }

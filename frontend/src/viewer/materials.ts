@@ -1,3 +1,4 @@
+import {HOUSE_STYLES} from "./houseStyle";
 // Procedural textures + shared materials (no external assets: everything is drawn on canvases).
 import * as THREE from "three";
 import type { RoadMat } from "./buildTypes";
@@ -151,7 +152,9 @@ export function createMaterials(aniso: number): Materials {
   }), aniso, false);
   const facadeRoughness=tex(canvas(256,256,g=>{g.fillStyle="#dddddd";g.fillRect(0,0,256,256);g.fillStyle="#454545";g.fillRect(74,60,108,134);g.fillStyle="#aaaaaa";g.fillRect(125,60,6,134);g.fillRect(74,112,108,5);}),aniso,false);
   const roadHeight=tex(canvas(128,512,g=>{g.fillStyle="#808080";g.fillRect(0,0,128,512);let seed=12345;for(let i=0;i<12000;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const x=seed%128;seed=(Math.imul(seed,1664525)+1013904223)>>>0;const y=seed%512;const n=85+(seed>>>24)%85;g.fillStyle="rgb("+n+","+n+","+n+")";g.fillRect(x,y,1,1);}}),aniso,false);
-  textures.push(facadeHeight,facadeRoughness,roadHeight);
+  // Neutral mineral microrelief for unknown roofs; does not invent a roof type.
+  const roofHeight=tex(canvas(128,128,g=>{g.fillStyle="#808080";g.fillRect(0,0,128,128);noise(g,128,128,.25,4800);}),aniso,false);
+  textures.push(facadeHeight,facadeRoughness,roadHeight,roofHeight);
   const groundTex = tGrass.clone();
   groundTex.repeat.set(9000, 9000);
   textures.push(groundTex);
@@ -163,7 +166,7 @@ export function createMaterials(aniso: number): Materials {
   const m: Materials = {
     walls: new THREE.MeshStandardMaterial({ map: tFacade, bumpMap: facadeHeight, bumpScale: 0.035, roughnessMap:facadeRoughness,vertexColors: true, roughness: 0.84, metalness: 0,envMapIntensity:.35 }),
     stone: new THREE.MeshStandardMaterial({ map: tPlaster, vertexColors: true, roughness: 0.9 }),
-    roofs: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
+    roofs: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, bumpMap:roofHeight,bumpScale:.018 }),
     ground: new THREE.MeshStandardMaterial({ map: groundTex, color: "#97a771", roughness: 1 }),
     roads: { major: road(tMajor), minor: road(tMinor), gravel: road(tGravel), paving: road(tPaving), rail: road(tRail) },
     trunk: new THREE.MeshStandardMaterial({ color: "#5a4334", roughness: 1 }),
@@ -204,6 +207,16 @@ export function createMaterials(aniso: number): Materials {
     if(!pack||disposed)return;const [color,normal,rough]=pack;
     m.stone.map=color;m.stone.normalMap=normal;m.stone.normalScale.set(.45,.45);
     m.stone.roughnessMap=rough;m.stone.roughness=1;m.stone.needsUpdate=true;
+  });
+  // Real CC0 bark and worn path detail. Shared maps: no extra draw calls.
+  void maps("bark").then(pack=>{
+    if(!pack||disposed)return;const [color,normal,rough]=pack;
+    color.repeat.set(2,1);normal.repeat.copy(color.repeat);rough.repeat.copy(color.repeat);
+    m.trunk.color.set("#ffffff");m.trunk.map=color;m.trunk.normalMap=normal;m.trunk.normalScale.set(.65,.65);m.trunk.roughnessMap=rough;m.trunk.roughness=1;m.trunk.needsUpdate=true;
+  });
+  void maps("path").then(pack=>{
+    if(!pack||disposed)return;const [color,normal,rough]=pack;
+    const road=m.roads.gravel;road.map=color;road.normalMap=normal;road.normalScale.set(.6,.6);road.roughnessMap=rough;road.roughness=1;road.bumpMap=null;road.needsUpdate=true;
   });
   return m;
 }
@@ -259,4 +272,23 @@ export function createGroundFacade(
     }
   });
   return new THREE.MeshStandardMaterial({ map: tex(c, aniso), vertexColors: true, roughness: 0.85 });
+}
+
+export function createResidentialFacade(index:number,ground:boolean,aniso:number){
+ const s=HOUSE_STYLES[index]??HOUSE_STYLES[0],W=512,H=256;
+ const c=canvas(W,H,g=>{
+  g.fillStyle=s.wall;g.fillRect(0,0,W,H);noise(g,W,H,.12,4500);
+  if(s.stone){for(let y=0;y<H;y+=22){g.fillStyle="rgba(45,40,34,.22)";g.fillRect(0,y,W,1.5);for(let x=(y%44?0:24);x<W;x+=48)g.fillRect(x,y,1.4,22);}}
+  const shade=g.createLinearGradient(0,0,0,H);shade.addColorStop(0,"rgba(25,20,16,.12)");shade.addColorStop(.4,"rgba(25,20,16,0)");shade.addColorStop(1,"rgba(25,20,16,.13)");g.fillStyle=shade;g.fillRect(0,0,W,H);
+  if(ground){g.fillStyle=s.plinth;g.fillRect(0,H-30,W,30);}
+  for(let i=0;i<s.bays;i++){
+   const cx=(i+.5)*W/s.bays,ww=Math.min(s.windowWidth,W/s.bays-45),hh=s.windowHeight,x=cx-ww/2,y=52;
+   if(ground&&i===0){g.fillStyle=s.frame;g.fillRect(cx-43,44,86,212);g.fillStyle=s.shutter;g.fillRect(cx-36,53,72,203);g.fillStyle="#c1ab77";g.fillRect(cx+23,151,5,8);continue;}
+   g.fillStyle=s.frame;g.fillRect(x-8,y-8,ww+16,hh+16);
+   const glass=g.createLinearGradient(x,y,x,y+hh);glass.addColorStop(0,"#8093a3");glass.addColorStop(.5,"#41505b");glass.addColorStop(1,"#293039");g.fillStyle=glass;g.fillRect(x,y,ww,hh);
+   g.fillStyle=s.frame;g.fillRect(cx-2,y,4,hh);g.fillRect(x,y+hh*.49,ww,4);
+   if(s.name!=="modern"){const sw=Math.min(24,(W/s.bays-ww-20)/2);g.fillStyle=s.shutter;g.fillRect(x-9-sw,y,sw,hh);g.fillRect(x+ww+9,y,sw,hh);g.fillStyle="rgba(0,0,0,.2)";for(let yy=y+5;yy<y+hh;yy+=7){g.fillRect(x-9-sw,yy,sw,1);g.fillRect(x+ww+9,yy,sw,1);}}
+   g.fillStyle=s.plinth;g.fillRect(x-10,y+hh+7,ww+20,5);
+  }
+ });return new THREE.MeshStandardMaterial({map:tex(c,aniso),vertexColors:true,roughness:.88});
 }

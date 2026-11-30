@@ -1,3 +1,4 @@
+import {initialSuspension,suspensionPose} from "./vehicleSuspension";
 import * as THREE from "three";
 import {normalizeGarage,type GarageProfile} from "./garageProfile";
 import {EXTRA_BODIES,isExtraChassis,type ExtraChassis} from "./garageBodies";
@@ -9,6 +10,8 @@ import {vehicleLampLevels} from "./carHeadlights";
 export class MuscleCar {
  readonly group=new THREE.Group();
  private wheels:THREE.Group[]=[];
+ private bodyMotion=new THREE.Group();
+ private suspension=initialSuspension();
  private hoverGlow=new THREE.Group();
  private damageMeshes:{mesh:THREE.Mesh;original:Float32Array}[]=[];
  private frontDamage=0;private rearDamage=0;
@@ -153,7 +156,7 @@ export class MuscleCar {
    for(const x of [-.65,.65])optical(parent,id,true,spec.lamp,x);
    box(1.55,.085,.09,dark,0,.41,-2.35,parent);box(1.55,.085,.09,dark,0,.41,2.35,parent);
    for(const x of [-.84,.84]){box(.12,.06,.14,this.paint,x,spec.top*.78,-.56,parent);box(.022,.035,.14,chrome,x,spec.lamp+.07,.25,parent);}
-   parent.name="chassis-"+id;g.add(parent);parent.visible=false;
+   parent.name="chassis-"+id;this.bodyMotion.add(parent);parent.visible=false;
    parent.traverse(o=>{if(o instanceof THREE.Mesh&&o.material===this.paint){const pos=o.geometry.getAttribute("position");if(pos)this.damageMeshes.push({mesh:o,original:new Float32Array(pos.array)});}});
    return parent;
   };
@@ -163,11 +166,16 @@ export class MuscleCar {
   g.add(this.hoverGlow);this.hoverGlow.visible=false;
   // Store original body positions for reversible, bounded visual deformation.
   g.traverse(o=>{if(o instanceof THREE.Mesh&&o.geometry instanceof THREE.BufferGeometry){const p=o.geometry.getAttribute("position");if(p&&o.material===this.paint&&(o.parent===g||o.parent===this.sportParts||o.parent===this.suvParts))this.damageMeshes.push({mesh:o,original:new Float32Array(p.array)});}});
+  // Move only sprung body parts; wheel positions and collision envelope remain fixed.
+  for(const child of [...g.children])if(!this.wheels.includes(child as THREE.Group)&&child!==this.hoverGlow)this.bodyMotion.add(child);
+  g.add(this.bodyMotion);
   // Small integrated dashboard visible in bonnet view; no trademark assets.
   this.group.visible=false;
  }
  update(x:number,y:number,z:number,yaw:number,speed:number,steer:number,dt:number,braking:boolean,night:boolean,airborne=false){
   this.group.position.set(x,y,z);this.group.rotation.y=yaw;this.hoverGlow.visible=airborne;
+  this.suspension=suspensionPose(this.suspension,speed,steer,dt,airborne);
+  this.bodyMotion.rotation.set(this.suspension.pitch,0,this.suspension.roll);this.bodyMotion.position.y=this.suspension.heave;
   for(const w of this.front)w.rotation.y=-steer*.48;
   for(const w of this.rims)w.rotation.x-=speed*dt/.34;
   const lamps=vehicleLampLevels(braking,night,this.frontDamage);
@@ -175,7 +183,7 @@ export class MuscleCar {
   this.lampMat.emissiveIntensity=lamps.front;
  }
  setDamage(front:number,rear:number){
-  this.frontDamage=THREE.MathUtils.clamp(front,0,1);this.rearDamage=THREE.MathUtils.clamp(rear,0,1);
+  this.frontDamage=Number.isFinite(front)?THREE.MathUtils.clamp(front,0,1):0;this.rearDamage=Number.isFinite(rear)?THREE.MathUtils.clamp(rear,0,1):0;
   for(const {mesh,original} of this.damageMeshes){const p=mesh.geometry.getAttribute("position");for(let i=0;i<p.count;i++){const j=i*3,z=original[j+2],worldZ=z+mesh.position.z,weight=Math.max(0,Math.min(1,(Math.abs(worldZ)-1.2)/1.2)),d=(worldZ<0?this.frontDamage:this.rearDamage)*weight;p.setXYZ(i,original[j]*(1-.10*d),original[j+1]-.08*d*Math.sin(i*1.7),z-Math.sign(worldZ)*.30*d);}p.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingSphere();}
  }
  setColor(hex:string){if(/^#[0-9a-f]{6}$/i.test(hex))this.paint.color.set(hex);}

@@ -2,7 +2,7 @@
 """Build-time acquisition of a small, curated CC0 PBR pack; no runtime API requests."""
 import hashlib, json, pathlib, urllib.request, urllib.parse
 ROOT = pathlib.Path(__file__).resolve().parents[1] / "frontend/public/pbr"
-ASSETS = {"asphalt": "asphalt_02", "plaster": "plastered_wall"}
+ASSETS = {"asphalt": "asphalt_02", "plaster": "plastered_wall", "bark": "tree_bark_03", "path": "grass_path_2"}
 LIMIT = 5 * 1024 * 1024
 def fetch(url, limit):
     req = urllib.request.Request(url, headers={"User-Agent":"StudioNiko-EarthStreet/1.0 (build-time texture acquisition)"})

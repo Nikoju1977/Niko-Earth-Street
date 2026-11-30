@@ -29,15 +29,23 @@ export function nextEdge(g:Graph,e:Edge,kind:Agent["kind"],seed:number){
  const ax=(e.bx-e.ax)/e.length,az=(e.bz-e.az)/e.length;
  const choices=(g.out.get(e.to)??[]).filter(n=>n.to!==e.from&&fits(n,kind)).map(n=>({n,score:ax*(n.bx-n.ax)/n.length+az*(n.bz-n.az)/n.length}));
  choices.sort((a,b)=>b.score-a.score||a.n.id.localeCompare(b.n.id));
- return choices.length?choices[Math.abs(seed)%Math.min(choices.length,2)].n:null;
+ const pick=Number.isFinite(seed)?Math.trunc(Math.abs(seed)):0;
+ return choices.length?choices[pick%Math.min(choices.length,2)].n:null;
 }
 export function stepAgent(g:Graph,a:Agent,dt:number,limit:number,canMove:(x:number,z:number,yaw:number)=>boolean):Agent{
  const e=g.edges.get(a.edge);if(!e)return {...a,speed:0};
+ if(![a.x,a.z,a.t,a.speed,a.yaw].every(Number.isFinite))return {...a,speed:0};
+ // A zero timestep leaves a valid actor exactly as it was.
+ if(dt===0)return {...a};
+ if(!Number.isFinite(dt)||dt<0||!Number.isFinite(limit))return {...a,speed:0};
+ // A zero dynamic movement cap freezes the actor without sliding it toward the lane center.
+ if(limit<=0)return {...a,speed:0};
  const h=clamp(dt,0,.1),next=nextEdge(g,e,a.kind,a.seed);
- const top=a.kind==="car"?Math.min(e.limit,limit):Math.min(1.45,limit);
+ const top=Math.max(0,a.kind==="car"?Math.min(e.limit,limit):Math.min(1.45,limit));
  const remain=e.length-a.t;
  // Decelerate for turns, dead ends, and obstacles. Never jump across a disconnected edge.
  const target=Math.min(top,next?Math.max(a.kind==="car"?3:1.0,Math.sqrt(Math.max(0,remain)*4)):Math.sqrt(Math.max(0,remain)*3));
+ // Dynamic obstacle limits remain hard safety caps.
  const speed=clamp(a.speed+clamp(target-a.speed,-h*5,h*(a.kind==="car"?2.5:2)),0,top);
  let t=a.t+speed*h,edge=e;
  if(t>e.length){if(!next){t=e.length;}else{t=Math.min(next.length,t-e.length);edge=next;}}

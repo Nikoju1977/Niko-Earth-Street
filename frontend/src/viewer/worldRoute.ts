@@ -24,7 +24,13 @@ export async function fetchWorldRoute(from:RoutePoint,to:RoutePoint,signal:Abort
     try{
       const res=await fetch(`${base}/${path}?overview=full&geometries=geojson&steps=false`,{signal:ctrl.signal});
       if(!res.ok) throw new Error(`HTTP ${res.status}`);
-      return parseRoute(await res.json());
+      const payload=await res.json();
+      if(signal.aborted) throw new DOMException('Annulé','AbortError');
+      if(ctrl.signal.aborted) continue;
+      const route=parseRoute(payload);
+      if(signal.aborted) throw new DOMException('Annulé','AbortError');
+      if(ctrl.signal.aborted) continue;
+      return route;
     }catch{if(signal.aborted)throw new DOMException('Annulé','AbortError');}
     finally{clearTimeout(timer);signal.removeEventListener('abort',cancel);}
   }
