@@ -37,3 +37,17 @@ test("road ribbon normals follow slope and underside orientation",()=>{
  const normals=runInNewContext(code+`\nconst result=[];for(const down of [false,true]){const vertices=[];ribbon({v:(x,y,z,nx,ny,nz)=>vertices.push([nx,ny,nz])},[[0,0],[20,0]],6,0.1,4,[1,1,1],0,undefined,down);result.push(vertices);}result;`,sandbox);
  for(let i=0;i<2;i++){assert(normals[i].length>0);for(const [x,y,z] of normals[i]){const sign=i===0?1:-1;assert(Math.abs(Math.hypot(x,y,z)-1)<1e-8);assert(y*sign>0);assert(Math.abs(x+0.2*y)<1e-8);assert(Math.abs(z+0.1*y)<1e-8);}}
 });
+
+test("road reversal retains full-width cross section",()=>{
+ const source=readFileSync(new URL("../frontend/src/viewer/tile.worker.ts",import.meta.url),"utf8");
+ const start=source.indexOf("function densify("),end=source.indexOf("// ---------- ponts et tunnels",start);
+ assert(start>=0&&end>start);
+ const code=ts.transpileModule(source.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+ const vertices=runInNewContext(code+`\nconst vertices=[];ribbon({v:(x,y,z)=>vertices.push([x,y,z])},[[0,0],[10,0],[0,0]],6,0.1,4,[1,1,1]);vertices;`,{H:()=>0,Math});
+ assert.equal(vertices.length,12);
+ const atTurn=vertices.filter(([x]:number[])=>Math.abs(x-10)<1e-8);
+ assert(atTurn.length>=2);
+ assert(atTurn.every((v:number[])=>v.every(Number.isFinite)));
+ const zs=atTurn.map((v:number[])=>v[2]);
+ assert(Math.abs(Math.max(...zs)-Math.min(...zs)-6)<1e-8);
+});
