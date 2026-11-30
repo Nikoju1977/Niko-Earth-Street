@@ -31,3 +31,38 @@ export function virtualRelative(a:{lat:number;lon:number;heading:number},b:{lat:
  const angle=(bearing-a.heading)*r;
  return {distance:distance(a,b),angle};
 }
+
+// WGS84 ellipsoidal local tangent plane. All calculations remain float64.
+// Horizontal only: the browser's altitude and vertical uncertainty are not inferred.
+const A84=6378137,E2=6.6943799901413165e-3,RAD=Math.PI/180;
+type GeoPoint={lat:number;lon:number};
+function validGeo(p:GeoPoint){return Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;}
+function ecef(p:GeoPoint){const phi=p.lat*RAD,lam=p.lon*RAD,s=Math.sin(phi),c=Math.cos(phi),n=A84/Math.sqrt(1-E2*s*s);return [n*c*Math.cos(lam),n*c*Math.sin(lam),n*(1-E2)*s];}
+export function localMetric(a:GeoPoint,b:GeoPoint){
+ if(!validGeo(a)||!validGeo(b))throw Error("Coordonnées invalides");
+ const p=ecef(a),q=ecef(b),dx=q[0]-p[0],dy=q[1]-p[1],dz=q[2]-p[2],phi=a.lat*RAD,lam=a.lon*RAD;
+ const east=-Math.sin(lam)*dx+Math.cos(lam)*dy,north=-Math.sin(phi)*Math.cos(lam)*dx-Math.sin(phi)*Math.sin(lam)*dy+Math.cos(phi)*dz;
+ return {east,north,distance:Math.hypot(east,north)};
+}
+export function preciseVirtualRelative(a:GeoPoint&{heading:number},b:GeoPoint){
+ if(!Number.isFinite(a.heading))throw Error("Cap invalide");
+ const d=localMetric(a,b);return {...d,angle:Math.atan2(d.east,d.north)-a.heading*RAD};
+}
+export function reportedAccuracy(m:number){
+ if(!Number.isFinite(m)||m<=0)return "incertitude inconnue";
+ return m<1?"± "+(Math.ceil(m*100-1e-10))+" cm":"± "+(Math.ceil(m*10-1e-10)/10).toFixed(1)+" m";
+}
+// Import a receiver-provided RTK measurement; cannot authenticate the file or
+// establish field accuracy. All coordinates remain in memory, never uploaded.
+export type RtkObservation={schema:"niko-rtk-v1";datum:"WGS84";solution:"fixed"|"float"|"single";lat:number;lon:number;horizontal95M:number;timestamp:number};
+export function parseRtk(value:unknown,now=Date.now()):RtkObservation{
+ if(!value||typeof value!=="object")throw Error("Relevé RTK invalide");
+ const p=value as RtkObservation;
+ if(p.schema!=="niko-rtk-v1"||p.datum!=="WGS84"||!["fixed","float","single"].includes(p.solution)||!validGeo(p)||!Number.isFinite(p.horizontal95M)||p.horizontal95M<=0||p.horizontal95M>100||!Number.isFinite(p.timestamp)||p.timestamp<=0||p.timestamp>now+5000)throw Error("Format, référentiel ou incertitude RTK invalide");
+ return {schema:p.schema,datum:p.datum,solution:p.solution,lat:p.lat,lon:p.lon,horizontal95M:p.horizontal95M,timestamp:p.timestamp};
+}
+export function compareRtk(a:RtkObservation,b:RtkObservation){
+ const d=localMetric(a,b),uncertainty=a.horizontal95M+b.horizontal95M;
+ if(distance(a,b)>1000)throw Error("Référence locale : distance maximale 1 km");
+ return {...d,uncertainty,centimetricDeclared:a.solution==="fixed"&&b.solution==="fixed"&&uncertainty<=.01};
+}
