@@ -7,7 +7,7 @@ import type { MeshArrays, TileBuild, WorkerReply, WorldPlace, WorldPoi } from ".
 import { ROAD_MATS } from "./buildTypes";
 import type { Origin } from "./geo";
 import { tileKey, worldToGlobal, lonLatToWorld } from "./geo";
-import { createGroundFacade, type Materials } from "./materials";
+import { createGroundFacade,createResidentialFacade, type Materials } from "./materials";
 import {CONIFER_PROFILE,CONIFER_PROFILE_COARSE,canopyRadius} from "./landscapeDetail";
 import { sampleGrid } from "./terrain";
 import { inOrthoRegion, loadPhotoTile } from "./ignOrtho";
@@ -245,6 +245,8 @@ export class TileManager {
   private groundMaterial(key: string): THREE.Material {
     let m = this.groundMats.get(key);
     if (m) return m;
+    const style=/^house-(ground|upper)-([0-5])$/.exec(key);
+    if(style){m=createResidentialFacade(Number(style[2]),style[1]==='ground',this.aniso);this.groundMats.set(key,m);return m;}
     m = createGroundFacade(
       key === "shop"
         ? { kind: "vitrines", wall: "#d9cfbf", plinth: "#a89a88", frame: "#3b4046", sign: "#7a1f2b" }
@@ -522,7 +524,7 @@ export class TileManager {
     }
     for (const m of ROAD_MATS) { add(b.roads[m], this.mats.roads[m], false); add(b.surfaceRoads[m],this.mats.roads[m],false,true,"surface-road"); }
     add(b.walls, this.mats.walls, true,true,"facade-wall");
-    for (const w of b.groundWalls) add(w.arrays, this.groundMaterial(w.key), true);
+    for (const w of b.groundWalls) add(w.arrays, this.groundMaterial(w.key), true,true,"facade-wall");
     if (b.stationAtlas && b.stationSigns.pos.length) {
       const geo = geometry(b.stationSigns);
       if (geo) {
