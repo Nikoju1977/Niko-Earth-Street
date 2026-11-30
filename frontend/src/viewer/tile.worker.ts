@@ -1,4 +1,4 @@
-import {HOUSE_STYLES,houseStyle,inferredRoofHeight} from "./houseStyle";
+import {HOUSE_STYLES,selectHouseStyle,inferredRoofHeight} from "./houseStyle";
 import {cleanRoadPoints,interiorPortal,roadNormal} from "./roadGeometry";
 import {wallUV} from "./landscapeDetail";
 // Builds 3D geometry for a map tile off the main thread so walking/flying never stutters.
@@ -1019,7 +1019,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     const city = rel > 15;
     const facade = (city ? CITY_FACADES : FACADES)[Math.floor(seed * (city ? CITY_FACADES.length : FACADES.length))];
     const residential=!coarse&&!city&&b.mh<.5;
-    const style=houseStyle(seed),styleIndex=HOUSE_STYLES.indexOf(style);
+    const style=selectHouseStyle(seed,area,rel),styleIndex=HOUSE_STYLES.indexOf(style);
     const hasGround = !coarse && b.mh < 0.5 && rel>=4;
     const split = Math.min(top,gMin + 3.3);
     const tint=residential?WHITE:facade;
@@ -1036,7 +1036,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     const roofPick = hash(seed * 1e6, 7);
     if (pitched) {
       const f = principalFrame(outer);
-      const rh = inferredRoofHeight(f.W,seed);
+      const rh = residential ? Math.max(.3,Math.min(7,f.W*style.roofPitch)) : inferredRoofHeight(f.W,seed);
       const rc = TILE_ROOFS[Math.floor(roofPick * TILE_ROOFS.length)];
       hipRoof(roofs, outer, f, top, rh, rc);
     } else {
