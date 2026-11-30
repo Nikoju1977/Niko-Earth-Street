@@ -2,7 +2,15 @@ name: Earth Street complete repository audit
 on:
   push:
     branches: ['upgrade/all-mode-resilience']
-    paths: ['.github/workflows/repository-audit.yml']
+    paths:
+      - '.github/workflows/repository-audit.yml'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - 'backend/**'
+      - 'connect/**'
+      - 'reality/**'
+      - 'native/ios/**'
+      - 'rf-android/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -64,7 +72,7 @@ jobs:
           npm ci
           npm audit --json > "$RUNNER_TEMP/npm-audit-full.json" || true
           npm audit --omit=dev --json > "$RUNNER_TEMP/npm-audit-production.json" || true
-          node -e 'const fs=require("fs"); for(const name of ["production","full"]){const d=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/npm-audit-"+name+".json","utf8"));if(!d.metadata)throw Error("Audit unavailable");console.log(name,JSON.stringify(d.metadata));for(const [pkg,v] of Object.entries(d.vulnerabilities??{}))console.log(pkg,JSON.stringify({severity:v.severity,range:v.range,fixAvailable:v.fixAvailable}));if(name==="production"&&(d.metadata.vulnerabilities.high||d.metadata.vulnerabilities.critical))process.exitCode=1;}'
+          node -e 'const fs=require("fs"); for(const name of ["production","full"]){const d=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/npm-audit-"+name+".json","utf8"));if(!d.metadata)throw Error("Audit unavailable");console.log(name,JSON.stringify(d.metadata));for(const [pkg,v] of Object.entries(d.vulnerabilities??{}))console.log(pkg,JSON.stringify({severity:v.severity,range:v.range,fixAvailable:v.fixAvailable}));if(d.metadata.vulnerabilities.high||d.metadata.vulnerabilities.critical)process.exitCode=1;}'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
