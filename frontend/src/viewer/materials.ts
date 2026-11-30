@@ -151,7 +151,7 @@ export function createMaterials(aniso: number): Materials {
     g.fillStyle = "#b0b0b0"; g.fillRect(60, 199, 136, 4);
   }), aniso, false);
   const facadeRoughness=tex(canvas(256,256,g=>{g.fillStyle="#dddddd";g.fillRect(0,0,256,256);g.fillStyle="#454545";g.fillRect(74,60,108,134);g.fillStyle="#aaaaaa";g.fillRect(125,60,6,134);g.fillRect(74,112,108,5);}),aniso,false);
-  const roadHeight=tex(canvas(128,512,g=>{g.fillStyle="#808080";g.fillRect(0,0,128,512);let seed=12345;for(let i=0;i<12000;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const x=seed%128;seed=(Math.imul(seed,1664525)+1013904223)>>>0;const y=seed%512;const n=85+(seed>>>24)%85;g.fillStyle="rgb("+n+","+n+","+n+")";g.fillRect(x,y,1,1);}}),aniso,false);
+  const roadHeight=tex(canvas(128,512,g=>{g.fillStyle="#808080";g.fillRect(0,0,128,512);const random=seededNoise(12345);for(let i=0;i<12000;i++){const x=Math.floor(random()*128),y=Math.floor(random()*512),n=85+Math.floor(random()*85);g.fillStyle="rgb("+n+","+n+","+n+")";g.fillRect(x,y,1,1);}}),aniso,false);
   // Neutral mineral microrelief for unknown roofs; does not invent a roof type.
   const roofHeight=tex(canvas(128,128,g=>{g.fillStyle="#808080";g.fillRect(0,0,128,128);noise(g,128,128,.25,4800);}),aniso,false);
   textures.push(facadeHeight,facadeRoughness,roadHeight,roofHeight);
@@ -196,7 +196,16 @@ export function createMaterials(aniso: number): Materials {
   });
   void maps("asphalt").then(pack=>{
     if(!pack||disposed)return;const [color,normal,rough]=pack;
-    // Keep major-road lane marking atlas. The minor-road material gets a real albedo.
+    // Preserve the lane layout, but use the bundled photographic asphalt beneath it.
+    // The existing procedural atlas remains a fallback when a map is absent.
+    try {
+      const marked=tex(canvas(256,1024,g=>{
+        for(let y=0;y<1024;y+=256)g.drawImage(color.image as CanvasImageSource,0,y,256,256);
+        g.fillStyle="rgba(232,232,224,.90)";
+        g.fillRect(10,0,6,1024);g.fillRect(240,0,6,1024);g.fillRect(124,0,8,480);
+      }),aniso);
+      textures.push(marked);m.roads.major.map=marked;
+    } catch { /* retain procedural atlas on unsupported image sources */ }
     m.roads.minor.map=color;
     for(const road of [m.roads.major,m.roads.minor]){
       road.bumpMap=null;road.normalMap=normal;road.normalScale.set(.65,.65);
