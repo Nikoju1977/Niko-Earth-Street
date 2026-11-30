@@ -37,12 +37,12 @@ import { createMaterials, type Materials } from "./materials";
 import { sweepWalk, stepJump, initialJump } from "./walkPhysics";
 import { TileManager, type TileStatus } from "./TileManager";
 import { lonLatToWorld, makeOrigin, tileKey, worldToLonLat } from "./geo";
-import { fallbackWeather, fetchLiveWeather, refreshSolar, weatherZoneKey, weatherRefreshDue, type LiveWeather } from "./weather";
+import { fallbackWeather, fetchLiveWeather, refreshSolar, weatherZoneKey, weatherRefreshDue, manualAtmosphere, normalizeManual, DEFAULT_MANUAL, type ManualAtmosphere, type LiveWeather } from "./weather";
 import { WeatherFx } from "./weatherFx";
 import { OverlayLayer, type GeoJSONInput, type PinHandle, type PinOptions, type TrackHandle, type TrackOptions } from "./overlays";
 
 export type Mode = "walk" | "car" | "fly";
-export type TimeOfDay = "live" | "morning" | "noon" | "golden" | "dusk" | "night";
+export type TimeOfDay = "manual" | "live" | "morning" | "noon" | "golden" | "dusk" | "night";
 export type TeleportPhase = "leaving" | "loading" | "arriving" | "done";
 
 export interface MoveEvent {
@@ -102,6 +102,10 @@ export interface HudState {
   locked: boolean;
   tile: string;
   weatherLabel: string | null;
+  weatherMode?:TimeOfDay;
+  weatherSource?:LiveWeather["source"];
+  weatherTemp?:number;
+  weatherWind?:number;
   photoSource?: string;
   surveySource?: string;
   streetSource?: string;
@@ -118,7 +122,7 @@ export interface EngineCallbacks {
 const EYE = 1.75;
 const CAR_EYE = 1.35;
 type SkyPreset = { elev: number; az: number; sun: string; sunI: number; sky: string; gnd: string; hemiI: number; top: string; horizon: string; exposure: number; lantern: number };
-const TIMES: Record<Exclude<TimeOfDay, "live">, SkyPreset> = {
+const TIMES: Record<Exclude<TimeOfDay, "live" | "manual">, SkyPreset> = {
   morning: { elev: 22, az: 110, sun: "#fff0d8", sunI: 2.7, sky: "#c4dcf2", gnd: "#8a8466", hemiI: 1.9, top: "#5a92d4", horizon: "#d6e4ee", exposure: 1.0, lantern: 0.25 },
   noon: { elev: 58, az: 175, sun: "#ffffff", sunI: 3.0, sky: "#cfe3f7", gnd: "#8f8a6e", hemiI: 2.0, top: "#3d7dd0", horizon: "#c3dbef", exposure: 0.95, lantern: 0.2 },
   golden: { elev: 9, az: 252, sun: "#ffc386", sunI: 2.5, sky: "#f0d2b0", gnd: "#6e5a48", hemiI: 1.5, top: "#5b7fb6", horizon: "#f5c99c", exposure: 1.05, lantern: 1.2 },
@@ -163,6 +167,9 @@ export class Engine {
   private sunSprite: THREE.Sprite;
   private weatherFx: WeatherFx;
   private timeMode: TimeOfDay = "live";
+  private manualWeather=DEFAULT_MANUAL;
+  private manualLabel:string|null=null;
+  private manualZone="";
   private worldLook: WorldLook = "cinema";
   private lastSky: { preset: SkyPreset; showSun: boolean } | null = null;
 
@@ -656,14 +663,25 @@ export class Engine {
     return this.mode;
   }
 
+  setManualWeather(value:ManualAtmosphere){
+    if(this.disposed)return;
+    this.manualWeather=normalizeManual(value);this.setTimeOfDay("manual");
+  }
+  private applyManualWeather(lat:number,lon:number){const w=manualAtmosphere(this.manualWeather,lat,lon);this.manualZone=weatherZoneKey(lat,lon);this.manualLabel=w.label;this.applyLiveAtmosphere(w);}
   setTimeOfDay(t: TimeOfDay) {
     this.timeMode = t;
+    if(t==="manual"){
+      this.weatherRequest?.abort();this.weatherRequest=null;
+      const p=this.camera.position,ll=this.tiles?worldToLonLat(this.tiles.origin,p.x,p.z):{lat:0,lon:0};
+      this.applyManualWeather(ll.lat,ll.lon);this.publish(true);return;
+    }
+    this.manualLabel=null;
     if (t === "live") {
       const p = this.camera.position;
       const ll = this.tiles ? worldToLonLat(this.tiles.origin, p.x, p.z) : null;
       if(ll){this.liveWeather=this.liveWeather&&this.weatherZone===weatherZoneKey(ll.lat,ll.lon)?refreshSolar(this.liveWeather,ll.lat,ll.lon):fallbackWeather(ll.lat,ll.lon);this.applyLiveAtmosphere(this.liveWeather);}
       if (ll) void this.syncLiveWeather(ll.lat, ll.lon);
-      return;
+      this.publish(true);return;
     }
     this.weatherRequest?.abort();this.weatherRequest=null;
     this.fogFactor = 1;
@@ -1130,6 +1148,7 @@ export class Engine {
         if(weatherRefreshDue(now,this.weatherLast,zKey!==this.weatherZone)&&(!this.weatherRequest||zKey!==this.weatherZone))void this.syncLiveWeather(ll.lat,ll.lon);
         if(this.liveWeather&&now-this.solarLast>=60000){this.solarLast=now;this.liveWeather=refreshSolar(this.liveWeather,ll.lat,ll.lon);this.applyLiveAtmosphere(this.liveWeather);}
       }
+      if(this.timeMode==="manual"){const ll=worldToLonLat(this.tiles.origin,p.x,p.z);if(weatherZoneKey(ll.lat,ll.lon)!==this.manualZone)this.applyManualWeather(ll.lat,ll.lon);}
       if (this.nightStrength > 0.04) {
         // 1ère lumière : suit notre position (éclairage local là où on se trouve)
         const pLight = this.streetLights[0];
@@ -1268,7 +1287,9 @@ export class Engine {
       photoSource: this.tiles.photoStatus(p.x,p.z),
       surveySource: this.survey.getStatus(),
       streetSource: this.streetMesh.getStatus(),
-      weatherLabel: this.timeMode === "live" ? (this.liveWeather?.label ?? null) : null,
+      weatherLabel: this.timeMode === "live" ? (this.liveWeather?.label ?? null) : this.timeMode==="manual"?this.manualLabel:"Éclairage simulé",
+      weatherMode:this.timeMode,weatherSource:this.timeMode==="live"?this.liveWeather?.source:undefined,
+      weatherTemp:this.timeMode==="live"?this.liveWeather?.temp:undefined,weatherWind:this.timeMode==="live"?this.liveWeather?.windSpeed:undefined,
       isNight: this.nightStrength > 0.35,
     });
     if (this.moveListeners.size) {
