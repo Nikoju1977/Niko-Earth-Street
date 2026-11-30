@@ -1,4 +1,4 @@
-import {cleanRoadPoints,interiorPortal,roadNormal,type RoadVertex} from "./roadGeometry";
+import {cleanRoadPoints,interiorPortal,roadNormal} from "./roadGeometry";
 import {wallUV} from "./landscapeDetail";
 // Builds 3D geometry for a map tile off the main thread so walking/flying never stutters.
 import { ShapeUtils, Vector2 } from "three";
@@ -354,7 +354,7 @@ function ribbon(acc: Acc, rawPts: Pt[], w: number, y: number, vScale: number, c:
       [L[i][0], yl[i], L[i][1], 0, V[i]],
     ];
     const verts=down?[...v6].reverse():v6;
-    for(let k=0;k<6;k+=3){const face=verts.slice(k,k+3);const n=roadNormal(...face.map(v=>[v[0],v[1],v[2]] as RoadVertex) as [RoadVertex,RoadVertex,RoadVertex]);if(!n)continue;for(const [x,yy,z,uu,vv] of face)acc.v(x,yy,z,n[0],n[1],n[2],uu,vv,c);}
+    for(let k=0;k<6;k+=3){const n=roadNormal(verts[k],verts[k+1],verts[k+2]);if(!n)continue;for(let j=k;j<k+3;j++){const [x,yy,z,uu,vv]=verts[j];acc.v(x,yy,z,n[0],n[1],n[2],uu,vv,c);}}
   }
 }
 
