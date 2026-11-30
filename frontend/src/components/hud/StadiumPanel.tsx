@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {screenMatrix} from "@/viewer/screenProjection";
 import type {Engine} from "@/viewer/Engine";
@@ -21,11 +21,11 @@ export default function StadiumPanel({engine,session,people,messages,stadium,onE
  // Looking up the game root during its first render can switch body -> root on
  // the next update, destroying the playing video and revoking its DOM identity.
  const host=document.body;
- useEffect(()=>{if(!player||!stadium||focused)return;let frame=0;let previous="";const draw=()=>{const el=surface.current;const points=engine.current?.stadiumScreenCorners();const matrix=points?screenMatrix(points,960,540):null;if(el){el.style.visibility=matrix?"visible":"hidden";el.dataset.projected=matrix?"true":"false";if(matrix&&matrix!==previous){el.style.transform=matrix;previous=matrix;}}frame=requestAnimationFrame(draw);};draw();return()=>cancelAnimationFrame(frame);},[player,stadium,focused,engine]);
+ useLayoutEffect(()=>{if(!player||!stadium||focused)return;let frame=0;let previous="";const draw=()=>{const el=surface.current;const points=engine.current?.stadiumScreenCorners();const matrix=points?screenMatrix(points,960,540):null;if(el){el.style.visibility=matrix?"visible":"hidden";el.dataset.projected=matrix?"true":"false";if(matrix&&matrix!==previous){el.style.transform=matrix;previous=matrix;}}frame=requestAnimationFrame(draw);};draw();return()=>cancelAnimationFrame(frame);},[player,stadium,focused,engine]);
  // A native top-layer modal isolates the provider from the 3D canvas and HUD.
- useEffect(()=>{const el=surface.current;if(!el||!player||!stadium)return;
+ useLayoutEffect(()=>{const el=surface.current;if(!el||!player||!stadium)return;
    if(el.open)el.close();
-   if(focused){if(document.pointerLockElement)document.exitPointerLock();el.showModal();}
+   if(focused){if(document.pointerLockElement)document.exitPointerLock();el.style.transform="none";el.style.visibility="visible";el.showModal();}
    else el.show();
    return()=>{if(el.open)el.close();};
  },[player,stadium,focused]);
