@@ -36,5 +36,5 @@ export function cloudPreview(points:Point[],camera:Point|null){
  const cx=(loX+hiX)/2,cz=(loZ+hiZ)/2;
  const local=([x,y,z]:Point):Point=>[Math.round((x-cx)*1000)/1000,y,Math.round((z-cz)*1000)/1000];
  const stride=Math.max(1,Math.ceil(p.length/1500)),model={width,depth,height,points:p.filter((_,i)=>i%stride===0).map(local)};
- return {model,spawn:pos?local(pos):[0,1.65,0] as Point};
+ return {model,densePoints:p.slice(0,60000).map(local),spawn:pos?local(pos):[0,1.65,0] as Point};
 }
