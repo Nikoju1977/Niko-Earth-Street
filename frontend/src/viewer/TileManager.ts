@@ -66,16 +66,17 @@ interface Entry {
 // Same two instanced canopy batches, with bounded geometry for distant forests.
 const coniferGeo = new THREE.LatheGeometry(CONIFER_PROFILE.map(([r,y])=>new THREE.Vector2(r,y)),8);
 const coniferCoarseGeo = new THREE.LatheGeometry(CONIFER_PROFILE_COARSE.map(([r,y])=>new THREE.Vector2(r,y)),8);
-const deciduousGeo = new THREE.IcosahedronGeometry(1,1);
-{
- const p=deciduousGeo.getAttribute("position");
+function makeCanopy(detail:number){
+ const geo=new THREE.IcosahedronGeometry(1,detail),p=geo.getAttribute("position");
  for(let i=0;i<p.count;i++){
    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),r=canopyRadius(x,y,z);
    p.setXYZ(i,x*r,y*r,z*r);
  }
- deciduousGeo.computeVertexNormals();
- deciduousGeo.scale(1,1.15,.88).translate(0,1.2,0);
+ // Preserve the original smooth spherical normals across non-indexed triangle seams.
+ geo.scale(1,1.15,.88).translate(0,1.2,0);
+ return geo;
 }
+const deciduousGeo=makeCanopy(1),deciduousDetailGeo=makeCanopy(3);
 const LEAFY = ["#57743c","#456333","#6b8144","#38572e"].map(c=>new THREE.Color(c));
 const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1, 5).translate(0, 0.5, 0);
 const poolGeo = new THREE.PlaneGeometry(13, 13);
@@ -307,7 +308,7 @@ export class TileManager {
   }
 
   dispose() {
-    for (const m of this.groundMats.values()) { m.map?.dispose(); m.dispose(); }
+    for (const m of this.groundMats.values()) { m.map?.dispose(); m.bumpMap?.dispose(); m.dispose(); }
     this.monumentPool.map?.dispose();
     this.monumentPool.dispose();
     this.worker.terminate();
@@ -556,7 +557,7 @@ export class TileManager {
       const withTrunk = !this.hideTrees;
       const trunks = withTrunk ? new THREE.InstancedMesh(trunkGeo, this.mats.trunk, n) : null;
       const conifer=new THREE.InstancedMesh(e.lod==='detail'&&!this.hideTrees?coniferGeo:coniferCoarseGeo,this.mats.leaves,n);
-      const leafy=new THREE.InstancedMesh(deciduousGeo,this.mats.leaves,n);
+      const leafy=new THREE.InstancedMesh(e.lod==='detail'&&!this.hideTrees?deciduousDetailGeo:deciduousGeo,this.mats.leaves,n);
       const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),s=new THREE.Vector3(),p=new THREE.Vector3();
       let nc=0,nl=0;
       for(let i=0;i<n;i++){
@@ -566,7 +567,7 @@ export class TileManager {
         if(kind===1){
           m4.compose(p.set(x,y+1.4*sc,z),q,s.set(sc*1.9,sc*2.7,sc*1.9));conifer.setMatrixAt(nc,m4);conifer.setColorAt(nc++,CONIFER[Math.min(CONIFER.length-1,Math.floor(sh*CONIFER.length))]);
         }else{
-          m4.compose(p.set(x,y+2.6*sc,z),q,s.set(sc*2.3,sc*2.1,sc*2.0));leafy.setMatrixAt(nl,m4);leafy.setColorAt(nl++,LEAFY[Math.min(LEAFY.length-1,Math.floor(sh*LEAFY.length))]);
+          m4.compose(p.set(x,y+2.6*sc,z),q,s.set(sc*(2.0+.6*sh),sc*(1.85+.5*(1-sh)),sc*(1.8+.4*sh)));leafy.setMatrixAt(nl,m4);leafy.setColorAt(nl++,LEAFY[Math.min(LEAFY.length-1,Math.floor(sh*LEAFY.length))]);
         }
       }
       conifer.count=nc;leafy.count=nl;
