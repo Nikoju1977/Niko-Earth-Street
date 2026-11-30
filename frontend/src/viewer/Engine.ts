@@ -18,7 +18,7 @@ import { ContactPatch } from "./ContactPatch";
 import { Traffic } from "./Traffic";
 import { RemoteAvatars } from "./RemoteAvatars";
 import { Interior } from "./Interior";
-import {validHome,type HomeModel} from "./homeModel";
+import {validHome,validDensePoints,type HomeModel} from "./homeModel";
 import {validLocalMesh,type LocalMesh} from "./localMesh";
 import {appendMeasuredPatch} from "./MeasuredPatch";
 import {archiveGroup,restoreGroup,disposeArchiveGroup} from "./SceneArchiveRender";
@@ -151,7 +151,7 @@ export class Engine {
   private privateHome=false;
   private photoRoom=false;
   private depthRoom=false;
-  private lastMeasured:{model:HomeModel;mesh:LocalMesh|undefined;spawn:[number,number,number];look:{yaw:number;pitch:number};appearance?:LocalAppearance;photoQuality?:{coverage:number;complete:boolean}}|null=null;
+  private lastMeasured:{model:HomeModel;mesh:LocalMesh|undefined;spawn:[number,number,number];look:{yaw:number;pitch:number};appearance?:LocalAppearance;photoQuality?:{coverage:number;complete:boolean};densePoints?:number[][]}|null=null;
   private stitchRevision=0;
   private worldScan:{lat:number;lon:number;yaw:number;offsetX:number;offsetZ:number;object:THREE.Group;key:string;floorOffset?:number;accuracy?:number}&VerticalAnchor|null=null;
   private photoFix:Fix|null=null;
@@ -427,7 +427,7 @@ export class Engine {
     if(!near){this.cb.onError("Approchez-vous à moins de 12 m d’un bâtiment chargé.");return false;}
     this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior();this.publish(true);return true;
   }
-  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance,photoQuality?:{coverage:number;complete:boolean}){if(this.disposed||this.garageStage||this.stadium)return false;if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance);this.stitchRevision++;this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance,photoQuality};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
+  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance,photoQuality?:{coverage:number;complete:boolean},densePoints?:number[][]){if(this.disposed||this.garageStage||this.stadium||this.scanPaused)return false;if(densePoints!==undefined&&(mesh||!validDensePoints(densePoints,model)))return false;if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance,densePoints);this.stitchRevision++;this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance,photoQuality,densePoints};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
   openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(this.disposed||this.garageStage||this.contextLost||this.renderFailed||this.stadium||!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
   openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(this.disposed||this.garageStage||this.contextLost||this.renderFailed||this.stadium||!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
   // Explicit private overlay at the current virtual player's position; no GPS claim and no upload.
@@ -447,7 +447,7 @@ export class Engine {
     else if(m.colors){const colors:number[]=[],c=new THREE.Color();for(const [red,green,blue] of m.colors){c.setRGB(red/255,green/255,blue/255,THREE.SRGBColorSpace);colors.push(c.r,c.g,c.b);}g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});}
     else material=new THREE.MeshStandardMaterial({color:0xc2d8d0,side:THREE.DoubleSide,roughness:.9});
     object.add(new THREE.Mesh(g,material));
-   }else{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(r.model.points.flat(),3));object.add(new THREE.Points(g,new THREE.PointsMaterial({color:0x70e2c7,size:.045}))); }
+   }else{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute((r.densePoints??r.model.points).flat(),3));object.add(new THREE.Points(g,new THREE.PointsMaterial({color:0x70e2c7,size:.045}))); }
    const phoneX=anchor?anchor.cal.phoneX:r.spawn[0],phoneZ=anchor?anchor.cal.phoneZ:r.spawn[2];
    const offsetX=-(cs*phoneX+sn*phoneZ),offsetZ=-(-sn*phoneX+cs*phoneZ);
    this.scene.add(object);this.worldScan={lat:ll.lat,lon:ll.lon,yaw,offsetX,offsetZ,object,key:"",floorOffset:anchor?.cal.floorOffset,accuracy:anchor?.fix.accuracy,...anchor?.vertical};this.leaveInterior();this.updateWorldScan();this.publish(true);return true;}
