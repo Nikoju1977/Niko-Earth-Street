@@ -1,3 +1,4 @@
+import {streamingPriority} from "./immersionPolicy";
 // Streams map tiles around the explorer and ANTICIPATES where they are heading:
 // the 3x3 block around the player is always kept warm, and the tiles along the
 // velocity vector (a few seconds ahead) are fetched and built before arrival.
@@ -358,7 +359,7 @@ export class TileManager {
         if (ring > maxRing) return;
       }
       // Always build the tile beneath the player before speculative forward tiles.
-      const pr = ring===0 ? -1e12 : dist - along * mpt * 2.0 + bias;
+      const pr = streamingPriority(ring,dist,along,mpt,bias);
       // Au-delà de 3 km à la ronde : tuile allégée, plus 1 km de détail supplémentaire droit
       // devant (le regard porte loin). Les bâtiments restent dans les deux cas ; on retire le
       // travail fin (murs < 40 m², églises, sol 2048, arbres, cimetières, panneaux), invisible
