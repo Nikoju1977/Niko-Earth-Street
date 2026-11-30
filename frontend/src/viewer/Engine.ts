@@ -12,7 +12,7 @@ import {RaveStadium} from "./RaveStadium";
 import {normalizeSpectrum,quietSpectrum,type Spectrum} from "./psyAudio";
 import {loadGarage,normalizeGarage,type GarageProfile} from "./garageProfile";
 import { Walker } from "./Walker";
-import { loadAvatar, normalizeAvatar, type AvatarProfile } from "./avatarProfile";
+import { loadAvatar, normalizeAvatar, prefersReferenceAvatar, type AvatarProfile } from "./avatarProfile";
 import { Atmosphere } from "./Atmosphere";
 import { ContactPatch } from "./ContactPatch";
 import { Traffic } from "./Traffic";
@@ -278,6 +278,7 @@ export class Engine {
     this.chaseCamera.aspect=this.camera.aspect;this.chaseCamera.updateProjectionMatrix();
     this.walkCamera.aspect=this.camera.aspect;this.walkCamera.updateProjectionMatrix();
     const avatar=loadAvatar();this.walker.setProfile(avatar);this.avatarHeight=avatar.height;
+    if(!prefersReferenceAvatar(avatar))this.referenceAvatarChoice="procedural";
     this.scene.add(this.muscleCar.group,this.walker.group);
     this.muscleCar.group.add(this.headlights.group);
     this.muscleCar.setGarage(loadGarage());
@@ -351,6 +352,7 @@ export class Engine {
     const restored=()=>{this.contextLost=false;this.renderFailed=false;this.quality=Math.max(this.quality,3);this.applyRenderBudget();this.clock.getDelta();};
     canvas.addEventListener("webglcontextlost",lost);canvas.addEventListener("webglcontextrestored",restored);this.cleanup.push(()=>{canvas.removeEventListener("webglcontextlost",lost);canvas.removeEventListener("webglcontextrestored",restored);});
     this.loop();
+    if(this.walkThirdPerson)void this.ensureReferenceAvatar();
   }
 
   // ---------- public API ----------
@@ -540,7 +542,7 @@ export class Engine {
   avatarDisplayMode(){return this.walker.hasRig?"rigged":"procedural";}
   async importAvatar(bytes:ArrayBuffer){const id=++this.referenceAvatarRequest;this.referenceAvatarChoice="manual";this.walker.cancelPendingRig();const ok=await this.walker.importRig(bytes,this.coarse,this.renderer);if(id!==this.referenceAvatarRequest||this.disposed)return false;if(ok)this.avatarHeight=this.walker.measuredHeight??loadAvatar().height;return ok;}
   clearImportedAvatar(){this.referenceAvatarRequest++;this.referenceAvatarChoice="procedural";this.referenceAvatarReady=false;this.walker.clearRig();this.walker.setProfile(loadAvatar());this.avatarHeight=loadAvatar().height;}
-  private async ensureReferenceAvatar(){if(this.disposed||this.referenceAvatarChoice!=="auto"||this.referenceAvatarReady||this.referenceAvatarLoading)return;const id=++this.referenceAvatarRequest;this.referenceAvatarLoading=true;try{const res=await fetch(import.meta.env.BASE_URL+"avatars/casual-walker.glb",{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("reference avatar");const bytes=await res.arrayBuffer();if(this.disposed||id!==this.referenceAvatarRequest||this.referenceAvatarChoice!=="auto")return;this.referenceAvatarReady=await this.walker.importRig(bytes,this.coarse,this.renderer);}catch{/* original procedural avatar remains available */}finally{this.referenceAvatarLoading=false;}}
+  private async ensureReferenceAvatar(){if(this.disposed||this.referenceAvatarChoice!=="auto"||this.referenceAvatarReady||this.referenceAvatarLoading)return;const id=++this.referenceAvatarRequest;this.referenceAvatarLoading=true;try{const res=await fetch(import.meta.env.BASE_URL+"avatars/casual-walker.glb",{signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("reference avatar");const bytes=await res.arrayBuffer();if(this.disposed||id!==this.referenceAvatarRequest||this.referenceAvatarChoice!=="auto")return;const ok=await this.walker.importRig(bytes,this.coarse,this.renderer);if(this.disposed||id!==this.referenceAvatarRequest||this.referenceAvatarChoice!=="auto")return;this.referenceAvatarReady=ok;if(ok)this.avatarHeight=this.walker.measuredHeight??loadAvatar().height;}catch{/* original procedural avatar remains available */}finally{this.referenceAvatarLoading=false;}}
 
   setWalkShoulder(side:number){this.walkShoulder=Number.isFinite(side)?THREE.MathUtils.clamp(side,-.45,.45):0;}
   applyFacadePhoto(canvas:HTMLCanvasElement,photo:{lat:number;lon:number;author:string;license:string}){
