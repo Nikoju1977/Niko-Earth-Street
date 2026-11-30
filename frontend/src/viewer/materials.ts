@@ -151,7 +151,9 @@ export function createMaterials(aniso: number): Materials {
   }), aniso, false);
   const facadeRoughness=tex(canvas(256,256,g=>{g.fillStyle="#dddddd";g.fillRect(0,0,256,256);g.fillStyle="#454545";g.fillRect(74,60,108,134);g.fillStyle="#aaaaaa";g.fillRect(125,60,6,134);g.fillRect(74,112,108,5);}),aniso,false);
   const roadHeight=tex(canvas(128,512,g=>{g.fillStyle="#808080";g.fillRect(0,0,128,512);let seed=12345;for(let i=0;i<12000;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const x=seed%128;seed=(Math.imul(seed,1664525)+1013904223)>>>0;const y=seed%512;const n=85+(seed>>>24)%85;g.fillStyle="rgb("+n+","+n+","+n+")";g.fillRect(x,y,1,1);}}),aniso,false);
-  textures.push(facadeHeight,facadeRoughness,roadHeight);
+  // Neutral mineral microrelief for unknown roofs; does not invent a roof type.
+  const roofHeight=tex(canvas(128,128,g=>{g.fillStyle="#808080";g.fillRect(0,0,128,128);noise(g,128,128,.25,4800);}),aniso,false);
+  textures.push(facadeHeight,facadeRoughness,roadHeight,roofHeight);
   const groundTex = tGrass.clone();
   groundTex.repeat.set(9000, 9000);
   textures.push(groundTex);
@@ -163,7 +165,7 @@ export function createMaterials(aniso: number): Materials {
   const m: Materials = {
     walls: new THREE.MeshStandardMaterial({ map: tFacade, bumpMap: facadeHeight, bumpScale: 0.035, roughnessMap:facadeRoughness,vertexColors: true, roughness: 0.84, metalness: 0,envMapIntensity:.35 }),
     stone: new THREE.MeshStandardMaterial({ map: tPlaster, vertexColors: true, roughness: 0.9 }),
-    roofs: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }),
+    roofs: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, bumpMap:roofHeight,bumpScale:.018 }),
     ground: new THREE.MeshStandardMaterial({ map: groundTex, color: "#97a771", roughness: 1 }),
     roads: { major: road(tMajor), minor: road(tMinor), gravel: road(tGravel), paving: road(tPaving), rail: road(tRail) },
     trunk: new THREE.MeshStandardMaterial({ color: "#5a4334", roughness: 1 }),
