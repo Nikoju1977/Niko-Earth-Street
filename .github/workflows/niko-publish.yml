@@ -20,7 +20,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: '7b41176f9513bb45e902f816328d29a1ab973c35'
+          ref: '37676face47bd6c28ab1ed5f12989314639bbe33'
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -619,7 +619,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '7b41176f9513bb45e902f816328d29a1ab973c35'
+          ref: '37676face47bd6c28ab1ed5f12989314639bbe33'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -799,9 +799,9 @@ jobs:
                 const events=[];
                 page.on("console",m=>{if(m.text().startsWith("NIKO_TOUCH_"))events.push(m.text());});
                 await frameButton.evaluate(el=>{for(const t of ["pointerdown","pointerup","click"])el.addEventListener(t,e=>console.log("NIKO_TOUCH_"+t,e.isTrusted));});
-                await frameButton.click();
+                if(viewport.width===1280)await frameButton.click();else await frameButton.tap();
                 try{await official.frameLocator("iframe").getByRole("button",{name:"Touch OK"}).waitFor();}
-                catch(e){console.log("TOUCH_EVENTS",JSON.stringify(events));console.log("TOUCH_HOST",await official.evaluate(el=>{const f=el.querySelector("iframe"),r=f.getBoundingClientRect();return {open:el.open,modal:el.matches(":modal"),transform:getComputedStyle(el).transform,frameRect:r.toJSON(),hit:document.elementFromPoint(r.x+30,r.y+20)?.tagName,locked:!!document.pointerLockElement};}));throw e;}
+                catch(e){console.log("TOUCH_EVENTS",JSON.stringify(events));console.log("TOUCH_HOST",await official.evaluate(el=>{const f=el.querySelector("iframe"),r=f.getBoundingClientRect();return {modal:el.getAttribute("aria-modal"),gameInert:document.getElementById("root")?.inert,transform:getComputedStyle(el).transform,frameRect:r.toJSON(),hit:document.elementFromPoint(r.x+30,r.y+20)?.tagName,locked:!!document.pointerLockElement};}));throw e;}
                 await official.getByRole("button",{name:"Retour à la LED"}).click();
                 await controls.getByRole("button",{name:"Fermer lecteur"}).click();
                 await official.waitFor({state:"detached"});
@@ -883,7 +883,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '7b41176f9513bb45e902f816328d29a1ab973c35'
+          ref: '37676face47bd6c28ab1ed5f12989314639bbe33'
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -927,7 +927,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=7b41176f9513bb45e902f816328d29a1ab973c35")" = '7b41176f9513bb45e902f816328d29a1ab973c35'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=37676face47bd6c28ab1ed5f12989314639bbe33")" = '37676face47bd6c28ab1ed5f12989314639bbe33'; then exit 0; fi
             sleep 3
           done
           exit 1
