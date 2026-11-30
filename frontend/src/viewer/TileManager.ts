@@ -305,12 +305,14 @@ export class TileManager {
     this.monumentPool.map?.dispose();
     this.monumentPool.dispose();
     this.worker.terminate();
+    for(const key of [...this.waiters.keys()])this.release(key);
     for (const e of this.tiles.values()) this.unload(e);
     this.tiles.clear();
   }
 
   reset(origin: Origin) {
     this.hiddenSurveyKey = null;
+    for(const key of [...this.waiters.keys()])this.release(key);
     for (const e of this.tiles.values()) this.unload(e);
     this.tiles.clear();
     this.inflight = 0;
@@ -343,9 +345,9 @@ export class TileManager {
     const mpt = this.origin.mpt;
     const capSur = Number.isFinite(yaw) ? yaw : 0;
     const fx = -Math.sin(capSur), fz = -Math.cos(capSur);
+    const g = worldToGlobal(this.origin, pos.x, pos.z);
     const consider = (x: number, y: number, anticipated: boolean, bias: number) => {
       const k = tileKey(x, y);
-      const g = worldToGlobal(this.origin, pos.x, pos.z);
       const dx = (x + 0.5 - g.gx) * mpt;
       const dz = (y + 0.5 - g.gy) * mpt;
       const dist = Math.hypot(dx, dz);
@@ -355,7 +357,8 @@ export class TileManager {
         const maxRing = along > 0.25 ? radius : along > -0.25 ? 2 : 1;
         if (ring > maxRing) return;
       }
-      const pr = dist - along * mpt * 2.0 + bias;
+      // Always build the tile beneath the player before speculative forward tiles.
+      const pr = ring===0 ? -1e12 : dist - along * mpt * 2.0 + bias;
       // Au-delà de 3 km à la ronde : tuile allégée, plus 1 km de détail supplémentaire droit
       // devant (le regard porte loin). Les bâtiments restent dans les deux cas ; on retire le
       // travail fin (murs < 40 m², églises, sol 2048, arbres, cimetières, panneaux), invisible
@@ -440,15 +443,22 @@ export class TileManager {
     if (e && (e.status === "ready" || e.status === "error")) return Promise.resolve();
     return new Promise((resolve) => {
       const list = this.waiters.get(key) ?? [];
-      list.push(resolve);
+      const finish=()=>{
+        clearTimeout(timer);
+        const current=this.waiters.get(key);
+        if(current){const i=current.indexOf(finish);if(i>=0)current.splice(i,1);if(!current.length)this.waiters.delete(key);}
+        resolve();
+      };
+      list.push(finish);
       this.waiters.set(key, list);
-      setTimeout(resolve, timeoutMs);
+      const timer=setTimeout(finish, timeoutMs);
     });
   }
 
   private release(key: string) {
-    this.waiters.get(key)?.forEach((r) => r());
+    const list=this.waiters.get(key);
     this.waiters.delete(key);
+    list?.forEach(r=>r());
   }
 
   private onReply(msg: WorkerReply) {
