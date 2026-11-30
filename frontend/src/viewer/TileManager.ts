@@ -125,7 +125,7 @@ export class TileManager {
     const group=this.tiles.get(key)?.group;if(group)group.visible=!hide;
   }
   private photoJob: {entry:Entry; group:THREE.Group; ctrl:AbortController; size:number} | null = null;
-  private photoMaps = new Map<Entry,{material:THREE.MeshStandardMaterial; original:THREE.Texture|null; photo:THREE.Texture; color:THREE.Color; size:number; requested:number; source:string; roadMeshes:THREE.Object3D[]; roof:THREE.Mesh|undefined; roofOriginal:THREE.Material|undefined; roofPhoto:THREE.MeshStandardMaterial|undefined}>();
+  private photoMaps = new Map<Entry,{material:THREE.MeshStandardMaterial; original:THREE.Texture|null; photo:THREE.Texture; color:THREE.Color; size:number; requested:number; source:string; roadMeshes:THREE.Object3D[]; roof:THREE.Mesh|undefined; roofOriginal:THREE.Material|undefined; roofUV:THREE.BufferAttribute|THREE.InterleavedBufferAttribute|undefined; roofPhoto:THREE.MeshStandardMaterial|undefined}>();
   private photoRetry = new Map<Entry,number>();
   private photoMobile=window.matchMedia("(pointer:coarse)").matches;
   private photoBudget=visualBudget("auto",0,this.photoMobile);
@@ -148,7 +148,7 @@ export class TileManager {
     const p=this.photoMaps.get(e);if(!p)return;
     p.material.map=p.original;p.material.color.copy(p.color);p.material.needsUpdate=true;
     for(const road of p.roadMeshes)road.visible=true;
-    if(p.roof&&p.roofOriginal)p.roof.material=p.roofOriginal;
+    if(p.roof&&p.roofOriginal){p.roof.material=p.roofOriginal;if(p.roofUV)p.roof.geometry.setAttribute('uv',p.roofUV);}
     p.roofPhoto?.dispose();p.photo.dispose();this.photoMaps.delete(e);
   }
   private updatePhoto(tx:number,ty:number){
@@ -173,7 +173,7 @@ export class TileManager {
           previous.width=previous.height=0;
           p.size=size;p.requested=size;
           if(size<2048)for(const road of p.roadMeshes)road.visible=true;
-          if(size<1024&&p.roof&&p.roofOriginal){p.roof.material=p.roofOriginal;p.roofPhoto?.dispose();p.roofPhoto=undefined;}
+          if(size<1024&&p.roof&&p.roofOriginal){p.roof.material=p.roofOriginal;if(p.roofUV)p.roof.geometry.setAttribute('uv',p.roofUV);p.roofPhoto?.dispose();p.roofPhoto=undefined;}
         }
       }
       p.photo.anisotropy=Math.min(this.aniso,this.photoBudget.anisotropy);
@@ -208,6 +208,7 @@ export class TileManager {
       if(result.size>=2048)for(const road of roadMeshes)road.visible=false;
       const roof=job.group.getObjectByName("photo-roofs") as THREE.Mesh|undefined;
       const roofOriginal=roof&&!Array.isArray(roof.material)?roof.material:undefined;
+      const roofUV=roof?.geometry.getAttribute('uv');
       let roofPhoto:THREE.MeshStandardMaterial|undefined;
       if(roof&&roofOriginal&&result.size>=1024){
         const pos=roof.geometry.getAttribute("position"),uv=new Float32Array(pos.count*2),o=this.origin;
@@ -220,7 +221,7 @@ export class TileManager {
         // Never stretch the tile edge onto a roof crossing the imagery bounds.
         if(inside){roof.geometry.setAttribute("uv",new THREE.BufferAttribute(uv,2));roofPhoto=new THREE.MeshStandardMaterial({map:photo,roughness:.92});roof.material=roofPhoto;}
       }
-      this.photoMaps.set(e,{material,original:material.map,photo,color:material.color.clone(),size:result.size,requested:size,source:result.source,roadMeshes,roof,roofOriginal,roofPhoto});
+      this.photoMaps.set(e,{material,original:material.map,photo,color:material.color.clone(),size:result.size,requested:size,source:result.source,roadMeshes,roof,roofOriginal,roofUV,roofPhoto});
       material.map=photo;material.color.set(0xffffff);material.needsUpdate=true;this.photoRetry.delete(e);
     }).catch(()=>{if(!job.ctrl.signal.aborted&&e.group===job.group)this.photoRetry.set(e,performance.now()+60000);}).finally(()=>{if(this.photoJob===job)this.photoJob=null;});
   }
@@ -539,6 +540,8 @@ export class TileManager {
 
     add(b.plainWalls, this.mats.stone, true);
     add(b.roofs, this.mats.roofs, true, false,"photo-roofs");
+    const roofMesh=g.getObjectByName("photo-roofs") as THREE.Mesh|undefined;
+    if(roofMesh){const p=roofMesh.geometry.getAttribute("position"),uv=new Float32Array(p.count*2);for(let i=0;i<p.count;i++){uv[i*2]=p.getX(i);uv[i*2+1]=p.getZ(i);}roofMesh.geometry.setAttribute("uv",new THREE.BufferAttribute(uv,2));}
 
     const n = b.trees.length / 6;
     if (n > 0) {
