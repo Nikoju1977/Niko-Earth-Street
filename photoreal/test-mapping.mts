@@ -26,7 +26,8 @@ test("procedural texture noise is repeatable and stays in range",()=>{const a=se
 
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
-import ts from "typescript";
+import {createRequire} from "node:module";
+const ts = createRequire(new URL("../frontend/package.json",import.meta.url))("typescript");
 test("road ribbon normals follow slope and underside orientation",()=>{
  const source=readFileSync(new URL("../frontend/src/viewer/tile.worker.ts",import.meta.url),"utf8");
  const start=source.indexOf("function densify("),end=source.indexOf("// ---------- ponts et tunnels",start);
