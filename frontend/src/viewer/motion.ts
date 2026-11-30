@@ -52,3 +52,8 @@ export function photoTextureBytes(size:number){
  if(![512,1024,2048].includes(size))throw RangeError("Invalid photo size");
  let bytes=0;for(let n=size;n>=1;n=Math.floor(n/2))bytes+=n*n*4;return bytes;
 }
+
+/** Preserve sharp metric road meshes at street height; aerial views can use the actual orthophoto. */
+export function showSurfaceRoad(photoSize:number,altitude:number):boolean {
+ return !Number.isFinite(altitude)||altitude<45||photoSize<2048;
+}
