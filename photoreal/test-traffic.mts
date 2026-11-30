@@ -12,3 +12,5 @@ test("traffic rejects invalid clocks and honors zero-speed obstacle cap",()=>{
    const b=stepAgent(g,a,dt,limit,()=>true);assert.equal(b.speed,0);assert(Number.isFinite(b.x)&&Number.isFinite(b.z));
  }
 });
+
+test("agent traffic: stationary cap cannot cause lateral creep; malformed choice seeds remain safe",()=>{const graph=makeGraph([new Float32Array([0,0,0,-40,6,3,10,0,-40,30,-40,6,3,10,0,-40,-30,-40,6,3,10])]);const edge=[...graph.edges.values()][0],a:Agent={edge:edge.id,t:20,speed:5,kind:"car",...pose(edge,20,"car"),seed:0};const off={...a,x:a.x+.6};assert.deepEqual(stepAgent(graph,off,.05,0,()=>true),{...off,speed:0});assert.deepEqual(stepAgent(graph,a,0,10,()=>true),a);assert(nextEdge(graph,edge,"car",.5));assert(nextEdge(graph,edge,"car",NaN));assert(stepAgent(graph,a,.05,10,()=>true).t>a.t);});
