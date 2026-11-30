@@ -24,11 +24,12 @@ export default function StadiumPanel({engine,session,people,messages,stadium,onE
  useLayoutEffect(()=>{if(!player||!stadium||focused)return;let frame=0;let previous="";const draw=()=>{const el=surface.current;const points=engine.current?.stadiumScreenCorners();const matrix=points?screenMatrix(points,960,540):null;if(el){el.style.visibility=matrix?"visible":"hidden";el.dataset.projected=matrix?"true":"false";if(matrix&&matrix!==previous){el.style.transform=matrix;previous=matrix;}}frame=requestAnimationFrame(draw);};draw();return()=>cancelAnimationFrame(frame);},[player,stadium,focused,engine]);
  // A native top-layer modal isolates the provider from the 3D canvas and HUD.
  useLayoutEffect(()=>{const el=surface.current;if(!el||!player||!stadium)return;
+   const activeEngine=engine.current;
    if(el.open)el.close();
-   if(focused){if(document.pointerLockElement)document.exitPointerLock();el.style.transform="none";el.style.visibility="visible";el.showModal();}
+   if(focused){if(document.pointerLockElement)document.exitPointerLock();el.style.transform="none";el.style.visibility="visible";el.showModal();activeEngine?.setStadiumMediaFocused(true);}
    else el.show();
-   return()=>{if(el.open)el.close();};
- },[player,stadium,focused]);
+   return()=>{activeEngine?.setStadiumMediaFocused(false);if(el.open)el.close();};
+ },[player,stadium,focused,engine]);
  const kind=classifyLiveLink(url),embed=officialPlayer(url,window.location.hostname);
  useEffect(()=>{if(!stadium){setPlayer(null);setFocused(false);}},[stadium]);
  useEffect(()=>{if(!player)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape"){if(focused)setFocused(false);else setPlayer(null);}};window.addEventListener("keydown",close);return()=>{window.removeEventListener("keydown",close);};},[player,focused]);
