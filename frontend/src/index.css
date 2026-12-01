@@ -401,7 +401,6 @@
 @media(pointer:coarse){
  .raus-world:has(.niko-media-tray>aside){--touch-bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px)}
  .raus-world .world-walk-camera,.raus-world .niko-stadium-actions{bottom:calc(var(--touch-bottom) + max(var(--touch-stick),2 * var(--touch-key) + var(--touch-gap)) + 12px);right:max(10px,env(safe-area-inset-right))}
- .raus-world[data-stadium=true] [data-testid=world-minimap],.raus-world[data-stadium=true] [data-testid=gps-info-box]{visibility:hidden}
  .raus-world[data-panel]:not([data-panel=""]) .world-touch-dock{visibility:hidden}
  .raus-world .niko-dock button{min-height:44px}
  .raus-world .niko-connect-panel,.raus-world .niko-radar-panel,.raus-world .world-radio-panel,.raus-world .reality-body{overscroll-behavior:contain;touch-action:pan-y}
@@ -526,7 +525,6 @@
 .raus-world.niko-quick-ui[data-mode=car]{--niko-accent:#ffc47a;--niko-accent-rgb:255,196,122}
 .raus-world.niko-quick-ui[data-mode=fly]{--niko-accent:#86c9ff;--niko-accent-rgb:134,201,255}
 .raus-world.niko-quick-ui[data-mode=interior]{--niko-accent:#b9e8a7;--niko-accent-rgb:185,232,167}
-.raus-world.niko-quick-ui[data-stadium=true]{--niko-accent:#e8a4ff;--niko-accent-rgb:232,164,255}
 .raus-world.niko-quick-ui :is(.niko-dock,.niko-mode-strip,.world-speedometer,.world-car-options,.niko-stadium-actions,.world-radio,.world-options[open],.niko-connect,.niko-radar,.niko-home,.niko-reality-direct,.niko-rave-console,.niko-destination[open],.niko-interior-notice,.niko-world-scan-control){background:var(--niko-panel-bg);border-color:rgba(var(--niko-accent-rgb),.32);box-shadow:0 6px 24px #02061166,inset 0 1px 0 #ffffff12;color:#f1f5fa}
 .raus-world.niko-quick-ui .niko-dock button{box-sizing:border-box;border-radius:9px;color:#d4deeb;background:transparent}
 .raus-world.niko-quick-ui .niko-dock button svg{color:var(--niko-accent);stroke-width:1.75;flex-shrink:0}
