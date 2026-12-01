@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { languages, resolveLanguage, translate, rtl, type Language } from "./locales";
-const storageKey="niko-language-v1";
+const storageKey="niko-language-v2";
 function initial(): Language {
  try { const saved=localStorage.getItem(storageKey); if(saved)return resolveLanguage(saved); } catch {}
- return resolveLanguage(typeof navigator==="undefined"?"fr":navigator.language);
+ // French is the product default; another language is an explicit user choice.
+ return "fr";
 }
 let current=initial();
 const subscribers=new Set<()=>void>();

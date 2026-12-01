@@ -1,5 +1,6 @@
 import {HOUSE_STYLES,selectHouseStyle,inferredRoofHeight} from "./houseStyle";
 import {cleanRoadPoints,interiorPortal,roadNormal} from "./roadGeometry";
+import {roadClearance} from "./roadClearance";
 import {wallUV} from "./landscapeDetail";
 // Builds 3D geometry for a map tile off the main thread so walking/flying never stutters.
 import { ShapeUtils, Vector2 } from "three";
@@ -643,7 +644,14 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     }
   }
 
-  // Trees
+  // Trees must never be planted on known road surfaces or their verges.
+  const clearance = roadClearance();
+  for (const r of t.roads) {
+    const st = ROAD_STYLE[r.kind];
+    if (!st || r.tunnel) continue;
+    const points = cleanRoadPoints(toW(r.pts));
+    for (let i=1;i<points.length;i++) clearance.add(points[i-1],points[i],st.w,st.walk?4:3);
+  }
   const rand = rng(t.x * 92821 + t.y);
   // Au sol : toutes les zones (forêts, parcs, cimetières) et budget large, il faut du volume.
   // En survol : seulement les forêts, budget serré — une forêt sans un seul arbre fait une
@@ -674,7 +682,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     let guard = count * 2;
     while (count > 0 && guard-- > 0) {
       const x = minx + rand() * (maxx - minx), z = minz + rand() * (maxz - minz);
-      if (!pointInRing(x, z, poly)) continue;
+      if (!pointInRing(x, z, poly) || clearance.blocks(x,z)) continue;
       const scale=0.65+rand()*.95, species=a.kind==="wood"&&rand()<.28?1:0;
       trees.push(x, H(x, z), z, scale, species, rand());
       count--;
