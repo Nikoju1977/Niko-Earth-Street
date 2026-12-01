@@ -1,2 +1,0 @@
-# Bundled stadium asset
-The verified public Pasadena aerial LiDAR reconstruction is archived in frontend/public/stadium by a restricted branch workflow, using the existing successful artifact from run 46207814969 and a pinned SHA-256. It is not Berlin. The player chooses the built-in scan from the stadium import panel; the procedural fallback is preserved. Alignment is manual and the walkable floor is virtual. The asset is not a full interior photogrammetric scan.
