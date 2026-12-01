@@ -2,7 +2,6 @@ name: Publish NIKO Reality — Rave Stadium PWA
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/niko-publish.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +19,7 @@ jobs:
       - name: Checkout reviewed application version
         uses: actions/checkout@v4
         with:
-          ref: 'fc4fd702f9558dc50527f489dc4eb546fecf84ba'
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Read Pages configuration
         uses: actions/configure-pages@v5
@@ -159,33 +158,29 @@ jobs:
             await page.evaluate(()=>window.__france3d.clearImportedAvatar());
             console.log('Actual NIKO 3D Vibes modules -> textured animated GLB -> Earth Street metric avatar verified (synthetic human fixture)',JSON.stringify(human));
             await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
-            const radar=page.getByTestId('niko-radar');
-            await page.context().grantPermissions(['geolocation']);
-            await page.context().setGeolocation({latitude:47.55,longitude:-1.4,accuracy:8});
-            await page.getByRole('button',{name:'Radar',exact:true}).click({timeout:90000});
-            assert(await radar.getByRole('button',{name:'Activer la mesure GPS'}).isDisabled());
+            assert.equal(await page.getByRole('button',{name:'Radar',exact:true}).count(),0);
+            assert.equal(await page.getByTestId('niko-radar').count(),0);
             assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
-            // Exercise the real notification component while a consent panel is open.
+            const friends=page.getByRole('button',{name:'Amis',exact:true});
+            try {
+              await friends.waitFor({state:'visible'});
+              await friends.click({timeout:90000});
+            } catch(error) {
+              console.error('Quick dock interaction failed', await page.evaluate(()=>{
+                const el=document.querySelector('[aria-label="Amis"]'),dock=document.querySelector('[data-testid="niko-dock"]');
+                const inspect=node=>{if(!node)return null;const r=node.getBoundingClientRect(),s=getComputedStyle(node);return {rect:r.toJSON(),display:s.display,visibility:s.visibility,pointerEvents:s.pointerEvents,position:s.position,hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,400)};};
+                return {button:inspect(el),dock:inspect(dock),viewport:[innerWidth,innerHeight],visibility:document.visibilityState,panel:document.querySelector('[data-testid="france-3d-explorer-container"]')?.getAttribute('data-panel'),frame:window.__france3d?.renderer?.info?.render?.frame};
+              }).catch(e=>String(e)));
+              await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-world-smoke-failure.png',timeout:15000}).catch(()=>{});
+              throw error;
+            }
             await page.evaluate(()=>window.__france3d.cb.onError('Contrôle CI : notification cartographique temporaire'));
             const notice=page.locator('[data-sonner-toast]').filter({hasText:'Contrôle CI : notification cartographique temporaire'});
             await notice.waitFor({state:'visible',timeout:30000});
-            assert.equal(await notice.evaluate(el=>getComputedStyle(el).pointerEvents),'none','Passive notification must not intercept controls');
-            await radar.getByRole('checkbox').check({timeout:90000});
-            await radar.getByRole('button',{name:'Activer la mesure GPS'}).click();
-            await page.waitForFunction(()=>document.querySelector('[data-testid=radar-cells]')?.textContent==='1',null,{timeout:30000});
-            const data=await page.evaluate(()=>JSON.parse(localStorage.getItem('niko-radar-local-v1')));
-            assert.equal(data.cells.length,1);assert(!('last' in data));assert(!('lat' in data));
-            await radar.getByRole('button',{name:'Arrêter la mesure'}).click();
-            await radar.getByRole('button',{name:'Effacer mes mesures'}).click();
-            assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
-            await page.getByRole('button',{name:'Radar',exact:true}).click();
-            console.log('Local GPS consent, storage and deletion verified');
-            // Verify exclusive quick-access panels and preserve the game while navigating menus.
-            await page.getByRole('button',{name:'Radar',exact:true}).click();
-            await page.getByRole('button',{name:'Amis',exact:true}).click();
-            assert.equal(await page.getByTestId('niko-radar').evaluate(el=>el.open),false);
+            assert.equal(await notice.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
             assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),true);
-            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            await page.getByRole('button',{name:'Fermer le panneau'}).click({timeout:90000});
+            await page.waitForFunction(()=>!document.querySelector('[data-testid="niko-connect"]')?.open);
             assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),false);
             // Wait for the real terrain load to finish, rather than entering during teleport.
             await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
@@ -196,12 +191,20 @@ jobs:
             await page.waitForTimeout(500);
             const cloud=await page.evaluate(()=>window.__france3d.scanInterior());
             assert.equal(cloud.source,'synthetic-interior-raycast');assert(cloud.points.length>100);assert(cloud.points.every(p=>p.length===3&&p.every(Number.isFinite)));
+            await page.getByTestId('interior-notice').getByRole('button',{name:'Scanner',exact:true}).click();
+            const scanner=page.getByTestId('interior-scanner');
+            await scanner.waitFor({state:'visible'});
+            if(!await scanner.evaluate(el=>el.open)) await scanner.locator('summary').click();
+            const downloadPromise=page.waitForEvent('download');
+            await scanner.getByRole('button',{name:'Scanner l’intérieur (nuage de points JSON)'}).click();
+            assert.equal((await downloadPromise).suggestedFilename(),'niko-interieur-simule.json');
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
             await page.getByRole('button',{name:'Sortir du bâtiment',exact:true}).click();
             await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:15000});
             await page.setViewportSize({width:390,height:844});
             const dock=await page.getByTestId('niko-dock').boundingBox();assert(dock&&dock.x>=0&&dock.x+dock.width<=391);
-            await page.getByRole('button',{name:'Radar',exact:true}).click();
-            const rp=await page.getByTestId('niko-radar').boundingBox();assert(rp&&rp.x>=0&&rp.x+rp.width<=391);
+            await page.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+            const rp=await page.locator('.niko-reality-direct').boundingBox();assert(rp&&rp.x>=0&&rp.x+rp.width<=391);
             await page.getByRole('button',{name:'Fermer le panneau'}).click();
             await page.setViewportSize({width:640,height:480});
             console.log('Quick dock, mobile viewport, interior raycast and exit verified',cloud.points.length);
@@ -621,7 +624,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'fc4fd702f9558dc50527f489dc4eb546fecf84ba'
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -885,7 +888,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'fc4fd702f9558dc50527f489dc4eb546fecf84ba'
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -929,7 +932,7 @@ jobs:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           for i in $(seq 1 8); do
-            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=fc4fd702f9558dc50527f489dc4eb546fecf84ba")" = 'fc4fd702f9558dc50527f489dc4eb546fecf84ba'; then exit 0; fi
+            if test "$(curl -fsSL --max-time 15 "${SITE_URL%/}/version.txt?sha=${GITHUB_SHA}")" = "$GITHUB_SHA"; then exit 0; fi
             sleep 3
           done
           exit 1
