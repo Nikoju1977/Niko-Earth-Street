@@ -132,7 +132,7 @@ export class Engine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private realityAssets=new RealityAssetLayer(this.scene);
-  placeRealityAsset(file:File,size:number){if(this.disposed||this.busy||this.interior||this.mode!=="walk")throw Error("Passez à pied en extérieur et attendez la fin du déplacement.");return this.realityAssets.place(file,size,this.camera,this.tiles);}
+  placeRealityAsset(file:File,size:number,rotation=0){if(this.disposed||this.busy||this.interior||this.mode!=="walk")throw Error("Passez à pied en extérieur et attendez la fin du déplacement.");return this.realityAssets.place(file,size,this.camera,this.tiles,rotation);}
   clearRealityAsset(){this.realityAssets.clear();}
   private sectorStreamer=new SectorStreamer(this.scene);
   private camera: THREE.PerspectiveCamera;
