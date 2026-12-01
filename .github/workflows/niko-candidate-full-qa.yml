@@ -29,6 +29,8 @@ jobs:
       - name: Install
         working-directory: frontend
         run: npm ci
+      - name: Reality Asset GLB tests
+        run: node --test frontend/tests/reality-asset.test.mjs
       - name: Audio, map and atmosphere unit tests
         run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-cross-mode.mts photoreal/test-road-geometry.mts
       - name: Verify public API CORS
