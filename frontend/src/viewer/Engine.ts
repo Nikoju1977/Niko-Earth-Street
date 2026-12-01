@@ -8,7 +8,6 @@ import {newDamage,impact,tickDamage,health,driveFactor,repairDamage,type ImpactK
 import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
 import {GarageStage} from "./GarageStage";
-import type {RaveStadium} from "./RaveStadium";
 import type {Spectrum} from "./psyAudio";
 import {loadGarage,normalizeGarage,type GarageProfile} from "./garageProfile";
 import { Walker } from "./Walker";
@@ -205,8 +204,6 @@ export class Engine {
   private headlightMode:HeadlightMode="auto";
   private headlights=new CarHeadlights();
   private garageStage:GarageStage|null=null;
-  private stadium:RaveStadium|null=null;
-  private stadiumLook:{yaw:number;pitch:number}|null=null;
   private walker=new Walker();
   private referenceAvatarRequest=0;
   private referenceAvatarChoice:"auto"|"manual"|"procedural"="auto";
@@ -366,7 +363,6 @@ export class Engine {
     this.streetMesh.dispose();
     this.survey.dispose();
     this.tiles.dispose();
-    this.stadium?.dispose();this.stadium=null;
     this.garageStage?.dispose();this.garageStage=null;
     this.headlights.dispose();
     this.muscleCar.dispose();
@@ -565,8 +561,6 @@ export class Engine {
 
   setGraphicsMode(v:GraphicsMode){ this.graphicsMode=v;this.quality=0;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();if(this.walkThirdPerson)void this.ensureReferenceAvatar(); }
   private scanPaused=false;
-  private stadiumMediaFocused=false;
-  setStadiumMediaFocused(focused:boolean){this.stadiumMediaFocused=focused&&!!this.stadium;this.resetInput();this.clock.getDelta();}
   private contextLost=false;
   private renderFailed=false;
   setScanPaused(paused:boolean){if(this.disposed)return;this.walkJump={...initialJump};this.scanPaused=paused;this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.clock.getDelta();}
@@ -1080,18 +1074,8 @@ export class Engine {
       if(measured.fps!==null){this.fps=measured.fps;this.adaptQuality();}
     }catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
   };
-  /** Retired mode: kept temporarily for compatibility with legacy callers. */
-  enterStadium():boolean{return false;}
-  exitStadium(){this.stadiumMediaFocused=false;if(!this.stadium)return;this.stadium.dispose();this.stadium=null;if(this.stadiumLook){this.yaw=this.stadiumLook.yaw;this.pitch=this.stadiumLook.pitch;}this.stadiumLook=null;this.resetInput();this.publish(true);}
-  stadiumScreenCorners(){return this.stadium?.screenCorners(this.renderer.domElement.getBoundingClientRect())??null;}
-  setStadiumVideo(video:HTMLVideoElement|null){if(!this.stadium)return false;this.stadium.setVideo(video);return true;}
-  async importStadiumScan(bytes:ArrayBuffer){if(!this.stadium)return false;return this.stadium.importScan(bytes);}
-  alignStadiumScan(rotation:number,offset:number,scale:number){this.stadium?.alignScan(rotation,offset,scale);}
-  clearStadiumScan(){this.stadium?.clearScan();}
   setRaveLight(energy:number){this.setRaveSpectrum({bass:energy,mids:0,highs:0,energy});}
   setRaveSpectrum(_value:Spectrum){ /* Retired Rave compatibility. */ }
-  setPsyPreset(p:unknown){this.stadium?.setPsyPreset(p);}
-  setPsyIntensity(v:number){this.stadium?.setPsyIntensity(v);}
 
   private renderFrame(dt:number){
     if(this.garageStage){try{withSceneExposure(this.renderer,"garage",()=>this.garageStage!.render(this.renderer,this.camera.aspect,this.scene.environment));}catch(err){console.error("Garage render failed",err);this.closeGarage();this.cb.onError("Garage indisponible : fermez le panneau pour reprendre.");}return;}
@@ -1260,7 +1244,6 @@ export class Engine {
     const speedKmh = Math.hypot(this.vel.x, this.vel.z) * 3.6;
     const deg = ((-THREE.MathUtils.radToDeg(this.yaw) % 360) + 360) % 360;
     this.cb.onHud({
-      raveStadium:!!this.stadium,ravePosition:this.stadium?.position(),
       indoors:!!this.interior,privateHome:this.privateHome,photoRoom:this.photoRoom,depthRoom:this.depthRoom,scanPhotoIncomplete:this.depthRoom&&this.lastMeasured?.photoQuality?.complete===false,worldScan:!!this.worldScan,worldScanVisible:!!this.worldScan?.object.visible,worldScanGeoreferenced:this.worldScan?.accuracy!==undefined,worldScanAccuracy:this.worldScan?.accuracy,
       lat: ll.lat,
       lon: ll.lon,
