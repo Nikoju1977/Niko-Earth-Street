@@ -432,9 +432,9 @@ export class Engine {
     if(!near){this.cb.onError("Approchez-vous à moins de 12 m d’un bâtiment chargé.");return false;}
     this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior();this.publish(true);return true;
   }
-  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance,photoQuality?:{coverage:number;complete:boolean},densePoints?:number[][]){if(this.disposed||this.garageStage||this.stadium||this.scanPaused)return false;if(densePoints!==undefined&&(mesh||!validDensePoints(densePoints,model)))return false;if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance,densePoints);this.stitchRevision++;this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance,photoQuality,densePoints};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
-  openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(this.disposed||this.garageStage||this.contextLost||this.renderFailed||this.stadium||!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
-  openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(this.disposed||this.garageStage||this.contextLost||this.renderFailed||this.stadium||!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
+  openDepthRoom(model:HomeModel,mesh:LocalMesh|undefined,spawn:[number,number,number],look?:{yaw:number;pitch:number},appearance?:LocalAppearance,photoQuality?:{coverage:number;complete:boolean},densePoints?:number[][]){if(this.disposed||this.garageStage||this.scanPaused)return false;if(densePoints!==undefined&&(mesh||!validDensePoints(densePoints,model)))return false;if(appearance&&(!mesh||!validAppearance(mesh,appearance)))return false;if(!validHome(model)||(mesh?!validLocalMesh(mesh,model):model.points.length<50)||!spawn.every(Number.isFinite)||this.busy||this.mode!=="walk"||this.contextLost||this.renderFailed)return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=look&&Number.isFinite(look.yaw)?look.yaw:0;this.pitch=look&&Number.isFinite(look.pitch)?THREE.MathUtils.clamp(look.pitch,-1.45,1.45):0;this.interior=new Interior(model,mesh,undefined,spawn,appearance,densePoints);this.stitchRevision++;this.lastMeasured={model,mesh,spawn:[...spawn],look:{yaw:this.yaw,pitch:this.pitch},appearance,photoQuality,densePoints};this.privateHome=true;this.depthRoom=true;this.publish(true);return true;}
+  openPrivateHome(model:HomeModel,mesh?:LocalMesh){if(this.disposed||this.garageStage||this.contextLost||this.renderFailed||!validHome(model)||(mesh&&!validLocalMesh(mesh,model))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,mesh);this.privateHome=true;this.publish(true);return true;}
+  openPhotoRoom(model:HomeModel,photos:Photos,fix:Fix|null){if(this.disposed||this.garageStage||this.contextLost||this.renderFailed||!validHome(model)||!validPhotos(photos)||(fix&&!validFix(fix))||this.busy||this.mode!=="walk")return false;this.leaveInterior();this.outsideLook={yaw:this.yaw,pitch:this.pitch};this.resetInput();this.yaw=0;this.pitch=0;this.interior=new Interior(model,undefined,photos);this.privateHome=true;this.photoRoom=true;this.photoFix=fix?{...fix}:null;this.publish(true);return true;}
   // Explicit private overlay at the current virtual player's position; no GPS claim and no upload.
   placeMeasuredGeoreferenced(fix:Fix,cal:Calibration,datumOffset?:number){
    const r=this.lastMeasured;
@@ -508,7 +508,7 @@ export class Engine {
 
   setPhotoTerrain(enabled:boolean) { this.tiles.setPhotoTerrain(enabled); this.publish(true); }
 
-  setAnalog(x:number,y:number){ this.analog=this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy?{x:0,y:0}:stick(x,y); }
+  setAnalog(x:number,y:number){ this.analog=this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy?{x:0,y:0}:stick(x,y); }
   setLookSensitivity(v:number){ if(Number.isFinite(v))this.lookSensitivity=THREE.MathUtils.clamp(v,.45,2); }
   setWalkSpeed(v:number){ if(Number.isFinite(v))this.walkSpeed=THREE.MathUtils.clamp(v,1,3.2); }
   setViewFov(v:number){ if(Number.isFinite(v)){this.viewFov=THREE.MathUtils.clamp(v,50,90);this.camera.fov=this.viewFov;this.camera.updateProjectionMatrix();} }
@@ -542,7 +542,7 @@ export class Engine {
 
   setWalkShoulder(side:number){this.walkShoulder=Number.isFinite(side)?THREE.MathUtils.clamp(side,-.45,.45):0;}
   applyFacadePhoto(canvas:HTMLCanvasElement,photo:{lat:number;lon:number;author:string;license:string}){
-    if(this.disposed||this.busy||this.mode!=="walk"||this.walkThirdPerson||this.interior||this.stadium||this.garageStage)throw Error("Passez à pied en première personne et visez le mur avant d’ouvrir Rue réelle");
+    if(this.disposed||this.busy||this.mode!=="walk"||this.walkThirdPerson||this.interior||this.garageStage)throw Error("Passez à pied en première personne et visez le mur avant d’ouvrir Rue réelle");
     this.tiles.applyFacade(this.camera,canvas,photo);
   }
   setWalkView(third:boolean){this.walkThirdPerson=third;this.walkCameraReady=false;if(third)void this.ensureReferenceAvatar();}
@@ -555,7 +555,7 @@ export class Engine {
 
   setGarageProfile(profile:GarageProfile){const p=normalizeGarage(profile);this.muscleCar.setGarage(p);this.garageStage?.setProfile(p);}
   openGarage(profile:GarageProfile):boolean{
-    if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed||this.stadium||this.interior)return false;
+    if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed||this.interior)return false;
     if(this.garageStage)return true;
     try{this.garageStage=new GarageStage(normalizeGarage(profile));this.garageStage.setDamage(this.damage.front,this.damage.rear);this.resetInput();this.setMenuOpen(true);return true;}
     catch(err){console.error("Garage unavailable",err);return false;}
@@ -569,13 +569,13 @@ export class Engine {
   setStadiumMediaFocused(focused:boolean){this.stadiumMediaFocused=focused&&!!this.stadium;this.resetInput();this.clock.getDelta();}
   private contextLost=false;
   private renderFailed=false;
-  setScanPaused(paused:boolean){if(this.disposed)return;if(paused)this.exitStadium();this.walkJump={...initialJump};this.scanPaused=paused;this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.clock.getDelta();}
+  setScanPaused(paused:boolean){if(this.disposed)return;this.walkJump={...initialJump};this.scanPaused=paused;this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.clock.getDelta();}
   private menuOpen=false;
   setMenuOpen(open:boolean){if(open===this.menuOpen)return;this.menuOpen=open;this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;if(open&&document.pointerLockElement===this.renderer.domElement)document.exitPointerLock();}
   private resetInput(){this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
 
   setVirtualKey(code: string, down: boolean) {
-    if((this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy)&&down)return;
+    if((this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy)&&down)return;
     if(down&&!this.keys.has(code)&&code==="KeyF"){this.keys.add(code);this.toggleCarFlight();return;}
     if(down&&!this.keys.has(code)&&code==="KeyJ"){this.keys.add(code);this.jumpCar();return;}
     if (down) this.keys.add(code);
@@ -623,7 +623,6 @@ export class Engine {
     if(this.disposed||this.scanPaused||this.contextLost||this.renderFailed||this.busy)return;
     if(this.garageStage){this.cb.onError("Fermez le garage avant de changer de mode.");return;}
     if(this.flight&&mode!==this.mode){this.cb.onError("Atterrissez avant de changer de mode.");return;}
-    if(this.stadium&&mode!=="walk")this.exitStadium();
     if(this.interior&&mode!=="walk")this.leaveInterior();
     if (mode === this.mode) return;
     this.mode = mode;
@@ -653,7 +652,7 @@ export class Engine {
   }
 
   /** Render stats (debug/QA): triangles and draw calls of the last frame. */
-  scanDiagnostics(){const r=this.renderer.info.render,t=this.tiles.counts();return {garage:!!this.garageStage,menuOpen:this.menuOpen,busy:this.busy,frames:r.frame,drawCalls:r.calls,triangles:r.triangles,fps:Math.round(this.fps),contextLost:this.contextLost||this.renderer.getContext().isContextLost(),renderFailed:this.renderFailed,paused:this.scanPaused,scene:this.garageStage?"garage":this.stadium?"stadium":this.depthRoom?"measured":this.photoRoom?"photo":this.interior?"interior":"world",mapping:{ready:t.ready,loading:t.loading,queued:t.queued,buildings:t.buildings,footprintVisible:!!this.geoOutline?.visible,worldScanVisible:!!this.worldScan?.object.visible}};}
+  scanDiagnostics(){const r=this.renderer.info.render,t=this.tiles.counts();return {garage:!!this.garageStage,menuOpen:this.menuOpen,busy:this.busy,frames:r.frame,drawCalls:r.calls,triangles:r.triangles,fps:Math.round(this.fps),contextLost:this.contextLost||this.renderer.getContext().isContextLost(),renderFailed:this.renderFailed,paused:this.scanPaused,scene:this.garageStage?"garage":this.depthRoom?"measured":this.photoRoom?"photo":this.interior?"interior":"world",mapping:{ready:t.ready,loading:t.loading,queued:t.queued,buildings:t.buildings,footprintVisible:!!this.geoOutline?.visible,worldScanVisible:!!this.worldScan?.object.visible}};}
   stats() {
     const r = this.renderer.info.render;
     return { triangles: r.triangles, calls: r.calls, quality: this.quality, fps: this.fps, busy: this.busy, anim: !!this.anim, y: this.agl };
@@ -776,7 +775,6 @@ export class Engine {
   /** Fly to any French location. The view lifts off, the new area streams in, then you land on the nearest street. */
   async teleport(lat: number, lon: number, label: string, instant = false) {
     if (this.busy) return;
-    this.exitStadium();
     this.leaveInterior();
     this.busy = true;
     // Stream destinations at a conservative budget; recover detail from measured FPS.
@@ -862,7 +860,7 @@ export class Engine {
       return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.tagName === "BUTTON" || t.isContentEditable);
     };
     const kd = (e: KeyboardEvent) => {
-      if (this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy||isTyping(e)) return;
+      if (this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy||isTyping(e)) return;
       if(e.code==="KeyF"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.toggleCarFlight();return;}
       if(e.code==="KeyJ"&&!e.repeat&&this.mode==="car"){e.preventDefault();this.jumpCar();return;}
       if (e.code === "KeyV" && !e.repeat) {
@@ -884,7 +882,7 @@ export class Engine {
       if (!this.menuOpen&&document.pointerLockElement === el) look(e.movementX, e.movementY);
     };
     const pd = (e: PointerEvent) => {
-      if(this.menuOpen||this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||this.busy||this.drag || (e.pointerType==="mouse" && e.button!==0) || document.pointerLockElement===el)return;
+      if(this.menuOpen||this.scanPaused||this.contextLost||this.renderFailed||this.busy||this.drag || (e.pointerType==="mouse" && e.button!==0) || document.pointerLockElement===el)return;
       this.drag = { id:e.pointerId,x: e.clientX, y: e.clientY, moved: 0,type:e.pointerType };
       try {
         el.setPointerCapture(e.pointerId);
@@ -1070,7 +1068,7 @@ export class Engine {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, this.clock.getDelta());
-    if(this.scanPaused||this.stadiumMediaFocused||this.contextLost||this.renderFailed||document.hidden){this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;return;}
+    if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden){this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;return;}
     try{
       const started=performance.now();
       this.renderFrame(dt);
