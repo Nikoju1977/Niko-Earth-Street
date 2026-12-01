@@ -97,6 +97,7 @@ export function createMaterials(aniso: number): Materials {
     g.fillStyle = "#ffffff";
     g.fillRect(0, 0, 256, 256);
     noise(g, 256, 256, 0.12, 9000);
+    const r=seededNoise(17021);for(let i=0;i<110;i++){const x=r()*256,y=r()*256,rad=4+r()*13;const patch=g.createRadialGradient(x,y,0,x,y,rad);patch.addColorStop(0,"rgba(93,92,70,.12)");patch.addColorStop(1,"rgba(93,92,70,0)");g.fillStyle=patch;g.fillRect(x-rad,y-rad,rad*2,rad*2);}
   });
   const asphalt = (lines: boolean) =>
     canvas(128, 512, (g) => {
@@ -201,8 +202,10 @@ export function createMaterials(aniso: number): Materials {
     try {
       const marked=tex(canvas(256,1024,g=>{
         for(let y=0;y<1024;y+=256)g.drawImage(color.image as CanvasImageSource,0,y,256,256);
+        for(const x of [58,198]){const wear=g.createLinearGradient(x-25,0,x+25,0);wear.addColorStop(0,"rgba(18,20,22,0)");wear.addColorStop(.5,"rgba(18,20,22,.13)");wear.addColorStop(1,"rgba(18,20,22,0)");g.fillStyle=wear;g.fillRect(x-25,0,50,1024);}
         g.fillStyle="rgba(232,232,224,.90)";
         g.fillRect(10,0,6,1024);g.fillRect(240,0,6,1024);g.fillRect(124,0,8,480);
+        const r=seededNoise(9501);for(let i=0;i<230;i++){const x=[10,240,124][i%3],y=r()*(x===124?480:1024);g.fillStyle="rgba(70,70,67,.18)";g.fillRect(x+r()*5,y,1+r()*2,1+r()*3);}
       }),aniso);
       textures.push(marked);m.roads.major.map=marked;
     } catch { /* retain procedural atlas on unsupported image sources */ }
@@ -283,11 +286,43 @@ export function createGroundFacade(
   return new THREE.MeshStandardMaterial({ map: tex(c, aniso), vertexColors: true, roughness: 0.85 });
 }
 
+// Stable irregular masonry, with matching color and relief passes. Shared atlases,
+// no extra geometry or draw calls. This is inferred detail, not surveyed stonework.
+function masonry(g:CanvasRenderingContext2D,w:number,h:number,seed:number,relief:boolean){
+ const random=seededNoise(seed),row=23;
+ for(let y=-row;y<h;y+=row){
+  const shift=Math.floor(random()*32);
+  for(let x=-70-shift;x<w;){
+   const width=34+Math.floor(random()*39),tone=random(),height=row-2-random()*2;
+   const v=Math.floor(119+tone*34);
+   g.fillStyle=relief?`rgb(${v},${v},${v})`:`rgba(${tone>.5?255:37},${tone>.5?248:33},${tone>.5?235:28},${.035+Math.abs(tone-.5)*.23})`;
+   g.fillRect(x+1.5,y+1,width-3,height);
+   g.fillStyle=relief?"#666666":"rgba(46,39,33,.19)";
+   g.fillRect(x,y+height,width,1.8);g.fillRect(x,y,1.5,height);
+   if(!relief){g.fillStyle="rgba(255,250,235,.10)";g.fillRect(x+3,y+2,width-5,1);}
+   x+=width;
+  }
+ }
+}
+function facadeWeathering(g:CanvasRenderingContext2D,w:number,h:number,seed:number){
+ const r=seededNoise(seed);
+ for(let i=0;i<34;i++){
+  const x=r()*w,y=r()*h,ww=1+r()*4,hh=5+r()*40;
+  const stain=g.createLinearGradient(x,y,x,y+hh);
+  stain.addColorStop(0,"rgba(58,48,37,.075)");stain.addColorStop(1,"rgba(58,48,37,0)");
+  g.fillStyle=stain;g.fillRect(x,y,ww,hh);
+ }
+ const base=g.createLinearGradient(0,h-40,0,h);
+ base.addColorStop(0,"rgba(59,54,39,0)");base.addColorStop(1,"rgba(59,54,39,.13)");
+ g.fillStyle=base;g.fillRect(0,h-40,w,40);
+}
+
 export function createResidentialFacade(index:number,ground:boolean,aniso:number){
  const s=HOUSE_STYLES[index]??HOUSE_STYLES[0],W=512,H=256;
  const c=canvas(W,H,g=>{
   g.fillStyle=s.wall;g.fillRect(0,0,W,H);noise(g,W,H,.12,4500);
-  if(s.stone){for(let y=0;y<H;y+=22){g.fillStyle="rgba(45,40,34,.22)";g.fillRect(0,y,W,1.5);for(let x=(y%44?0:24);x<W;x+=48)g.fillRect(x,y,1.4,22);}}
+  if(s.stone)masonry(g,W,H,41+index*7919,false);
+  facadeWeathering(g,W,H,127+index*13);
   const shade=g.createLinearGradient(0,0,0,H);shade.addColorStop(0,"rgba(25,20,16,.12)");shade.addColorStop(.4,"rgba(25,20,16,0)");shade.addColorStop(1,"rgba(25,20,16,.13)");g.fillStyle=shade;g.fillRect(0,0,W,H);
   if(ground){g.fillStyle=s.plinth;g.fillRect(0,H-30,W,30);}
   for(let i=0;i<s.bays;i++){
@@ -306,7 +341,7 @@ export function createResidentialFacade(index:number,ground:boolean,aniso:number
  });
  const relief=tex(canvas(W,H,g=>{
   g.fillStyle="#888888";g.fillRect(0,0,W,H);
-  if(s.stone){g.fillStyle="#626262";for(let y=0;y<H;y+=22){g.fillRect(0,y,W,1.5);for(let x=(y%44?0:24);x<W;x+=48)g.fillRect(x,y,1.4,22);}}
+  if(s.stone)masonry(g,W,H,41+index*7919,true);
   if(ground){g.fillStyle="#9b9b9b";g.fillRect(0,H-30,W,30);}
   for(let i=0;i<s.bays;i++){
    const cx=(i+.5)*W/s.bays,ww=Math.min(s.windowWidth,W/s.bays-45),hh=s.windowHeight,x=cx-ww/2,y=52;
@@ -317,5 +352,5 @@ export function createResidentialFacade(index:number,ground:boolean,aniso:number
    g.fillStyle="#c0c0c0";g.fillRect(x-10,y+hh+7,ww+20,5);
   }
  }),aniso,false);
- return new THREE.MeshStandardMaterial({map:tex(c,aniso),bumpMap:relief,bumpScale:.035,vertexColors:true,roughness:.88,envMapIntensity:.35});
+ return new THREE.MeshStandardMaterial({map:tex(c,aniso),bumpMap:relief,bumpScale:s.stone?.055:.025,vertexColors:true,roughness:s.stone?.93:.85,envMapIntensity:.35});
 }
