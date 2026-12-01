@@ -121,8 +121,18 @@ jobs:
             assert.equal(await page.getByTestId('niko-radar').count(),0);
             assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
             const friends=page.getByRole('button',{name:'Amis',exact:true});
-            await friends.waitFor({state:'visible'});
-            await friends.click({timeout:90000});
+            try {
+              await friends.waitFor({state:'visible'});
+              await friends.click({timeout:90000});
+            } catch(error) {
+              console.error('Quick dock interaction failed', await page.evaluate(()=>{
+                const el=document.querySelector('[aria-label="Amis"]'),dock=document.querySelector('[data-testid="niko-dock"]');
+                const inspect=node=>{if(!node)return null;const r=node.getBoundingClientRect(),s=getComputedStyle(node);return {rect:r.toJSON(),display:s.display,visibility:s.visibility,pointerEvents:s.pointerEvents,position:s.position,hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,400)};};
+                return {button:inspect(el),dock:inspect(dock),viewport:[innerWidth,innerHeight],visibility:document.visibilityState,panel:document.querySelector('[data-testid="france-3d-explorer-container"]')?.getAttribute('data-panel'),frame:window.__france3d?.renderer?.info?.render?.frame};
+              }).catch(e=>String(e)));
+              await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-world-smoke-failure.png',timeout:15000}).catch(()=>{});
+              throw error;
+            }
             await page.evaluate(()=>window.__france3d.cb.onError('Contrôle CI : notification cartographique temporaire'));
             const notice=page.locator('[data-sonner-toast]').filter({hasText:'Contrôle CI : notification cartographique temporaire'});
             await notice.waitFor({state:'visible',timeout:30000});
