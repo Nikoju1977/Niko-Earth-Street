@@ -1,4 +1,4 @@
-name: Publish NIKO Reality — Rave Stadium PWA
+name: Publish NIKO Earth Street PWA
 on:
   push:
     branches: [main]
@@ -786,6 +786,7 @@ jobs:
           path: ${{ runner.temp }}/niko-specialist
           if-no-files-found: warn
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: [build, integrated, specialist-qa]
     runs-on: ubuntu-24.04
     permissions:
