@@ -21,3 +21,11 @@ export function sampleFrame(state:FrameWindow,now:number,active:boolean):{window
  if(elapsed<1000)return {window:{start:state.start,frames},fps:null};
  return {window:{start:now,frames:0},fps:Math.round(frames*1000/elapsed)};
 }
+
+/** Yield at least one display interval after a costly render, so input/layout
+ * can make progress instead of submitting another frame immediately. */
+export function renderRestMs(costMs:number, menuOpen=false):number {
+ if (!Number.isFinite(costMs)||costMs<0)return 0;
+ const base=menuOpen?32:0;
+ return Math.max(base,costMs>=40?Math.min(96,Math.ceil(costMs/3)):0);
+}

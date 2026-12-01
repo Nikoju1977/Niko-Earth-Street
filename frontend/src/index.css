@@ -578,3 +578,12 @@
  .raus-world.niko-quick-ui[data-touch=true] .niko-dock{grid-template-columns:repeat(8,minmax(0,1fr));}
  .raus-world.niko-quick-ui[data-touch=true] .niko-dock button{font-size:9px;min-height:44px;}
 }
+
+/* Deterministic dock geometry across interior/world transitions. */
+.raus-world.niko-quick-ui .niko-dock{contain:layout;transition:none;animation:none}
+.raus-world.niko-quick-ui .niko-dock button{box-sizing:border-box;min-height:44px;touch-action:manipulation;}
+@media(max-width:1050px){
+ .raus-world.niko-quick-ui .niko-dock{grid-auto-rows:48px;align-items:stretch}
+ .raus-world.niko-quick-ui .niko-dock button{height:48px;min-height:48px;min-width:0;grid-template-rows:19px minmax(0,1fr);align-content:center;justify-items:center;gap:2px;overflow:hidden;padding:3px 1px}
+ .raus-world.niko-quick-ui .niko-dock button span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.05;text-align:center}
+}

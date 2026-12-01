@@ -28,7 +28,7 @@ import {validAppearance,type LocalAppearance} from "./photoMesh";
 import {validFix,validPhotos,type Fix,type Photos} from "./realityFix";
 import {footprint,validCalibration,horizontalDistance,verticalAnchor,verticalPlacement,type VerticalAnchor,type Calibration} from "./realityGeoref";
 import type { RemotePlayer } from "./connect";
-import { nextQuality, sampleFrame, type FrameWindow } from "./adaptiveQuality";
+import {renderRestMs, nextQuality, sampleFrame, type FrameWindow } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
 import { WORLD_LOOKS, withSceneExposure, type WorldLook } from "./worldLook";
@@ -184,6 +184,7 @@ export class Engine {
   private container: HTMLElement;
   private cb: EngineCallbacks;
   private raf = 0;
+  private nextRenderAt = 0;
   private clock = new THREE.Clock();
   private keys = new Set<string>();
   private analog = {x:0,y:0};
@@ -492,7 +493,7 @@ export class Engine {
   clearPrivateFootprint(){if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();this.geoOutline=null;}this.geoFootprint=null;this.geoOutlineKey="";}
   private updatePrivateFootprint(){const a=this.geoFootprint;if(!a)return;const p=this.camera.position,o=this.tiles.origin;if(horizontalDistance(a.fix,worldToLonLat(o,p.x,p.z))>200){if(this.geoOutline)this.geoOutline.visible=false;return;}const center=lonLatToWorld(o,a.fix.lat,a.fix.lon);const ground=this.tiles.heightAt(center.x,center.z);if(ground===null){if(this.geoOutline)this.geoOutline.visible=false;return;}const key=[o.gx0,o.gy0,ground.toFixed(2)].join(":");if(this.geoOutline&&this.geoOutlineKey===key){this.geoOutline.visible=true;return;}if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();}const positions=footprint(a.fix,a.calibration,a.width,a.depth).flatMap(q=>{const v=lonLatToWorld(o,q.lat,q.lon);return[v.x,ground+a.calibration.floorOffset+.1,v.z]});const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));this.geoOutline=new THREE.LineLoop(geo,new THREE.LineBasicMaterial({color:0x70ffcb,transparent:true,opacity:.9,depthTest:false}));this.geoOutline.renderOrder=90;this.scene.add(this.geoOutline);this.geoOutlineKey=key;}
 
-  leaveInterior(){if(!this.interior)return;this.privateHome=false;this.photoRoom=false;this.depthRoom=false;this.photoFix=null;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.publish(true);}
+  leaveInterior(){if(!this.interior)return;this.privateHome=false;this.photoRoom=false;this.depthRoom=false;this.photoFix=null;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.nextRenderAt=Math.max(this.nextRenderAt,performance.now()+120);this.publish(true);}
   scanInterior(){return this.privateHome?null:this.interior?.scan()??null;}
   setRemotePlayers(players:RemotePlayer[]){this.remotes.set(players);}
   setTraffic(enabled:boolean){this.traffic.setEnabled(enabled);this.publish(true);}
@@ -1059,12 +1060,14 @@ export class Engine {
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
+    if(performance.now()<this.nextRenderAt)return;
     const dt = Math.min(0.05, this.clock.getDelta());
     if(this.scanPaused||this.contextLost||this.renderFailed||document.hidden){this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;return;}
     try{
       const started=performance.now();
       this.renderFrame(dt);
       const ended=performance.now();
+      this.nextRenderAt=Math.max(this.nextRenderAt,ended+renderRestMs(ended-started,this.menuOpen));
       // A single exceptionally expensive frame must not hide a persistent overload.
       if(ended-started>500&&this.quality<4){this.quality++;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();}
       const measured=sampleFrame(this.frameWindow,ended,true);
