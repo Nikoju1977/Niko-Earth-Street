@@ -2,6 +2,7 @@ import {cameraClearance} from "./immersionPolicy";
 import {CarHeadlights,nextHeadlightMode,type HeadlightMode} from "./carHeadlights";
 // Three.js engine: daylight scene, first-person walk + fly controls, streaming world.
 import * as THREE from "three";
+import { RealityAssetLayer } from "./RealityAssetLayer";
 import { stick, damping, renderBudget, visualBudget, type GraphicsMode } from "./motion";
 import { driveCar, initialDrive } from "./car";
 import {newDamage,impact,tickDamage,health,driveFactor,repairDamage,type ImpactKind} from "./carDamage";
@@ -130,6 +131,9 @@ const TIMES: Record<Exclude<TimeOfDay, "live" | "manual">, SkyPreset> = {
 export class Engine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
+  private realityAssets=new RealityAssetLayer(this.scene);
+  placeRealityAsset(file:File,size:number){if(this.disposed||this.busy||this.interior||this.mode!=="walk")throw Error("Passez à pied en extérieur et attendez la fin du déplacement.");return this.realityAssets.place(file,size,this.camera,this.tiles);}
+  clearRealityAsset(){this.realityAssets.clear();}
   private sectorStreamer=new SectorStreamer(this.scene);
   private camera: THREE.PerspectiveCamera;
   private mats: Materials;
@@ -354,6 +358,7 @@ export class Engine {
     cancelAnimationFrame(this.raf);
     this.cleanup.forEach((f) => f());
     this.moveListeners.clear();
+    this.realityAssets.clear();
     this.sectorStreamer.disable();
     this.overlays.dispose();
     this.weatherFx.dispose();
@@ -487,7 +492,7 @@ export class Engine {
   }
   clearWorldScan(){const s=this.worldScan;if(!s)return;this.stitchRevision++;this.scene.remove(s.object);s.object.traverse(child=>{if(child instanceof THREE.Mesh||child instanceof THREE.Points){child.geometry.dispose();for(const m of (Array.isArray(child.material)?child.material:[child.material])){const t=(m as THREE.MeshBasicMaterial).map;t?.dispose();m.dispose();}}});this.worldScan=null;this.publish(true);}
   eraseMeasuredScan(){this.clearWorldScan();this.lastMeasured=null;if(this.depthRoom)this.leaveInterior();}
-  private updateWorldScan(){const origin=this.tiles.origin,player=worldToLonLat(origin,this.camera.position.x,this.camera.position.z);this.sectorStreamer.update({lat:player.lat,lon:player.lon,mobile:this.coarse,fps:this.fps,active:!!this.worldScan||!!this.interior||this.busy||this.mode==='fly',position:a=>{const p=lonLatToWorld(origin,a.lat,a.lon),y=verticalPlacement(a,this.tiles.heightAt(p.x,p.z));return y===null?null:new THREE.Vector3(p.x+a.offsetX,y,p.z+a.offsetZ);}});const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=verticalPlacement(s,this.tiles.heightAt(anchor.x,anchor.z));if(y===null){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y,anchor.z+s.offsetZ);s.object.visible=true;}
+  private updateWorldScan(){this.realityAssets.update(this.camera,this.tiles);const origin=this.tiles.origin,player=worldToLonLat(origin,this.camera.position.x,this.camera.position.z);this.sectorStreamer.update({lat:player.lat,lon:player.lon,mobile:this.coarse,fps:this.fps,active:!!this.worldScan||!!this.interior||this.busy||this.mode==='fly',position:a=>{const p=lonLatToWorld(origin,a.lat,a.lon),y=verticalPlacement(a,this.tiles.heightAt(p.x,p.z));return y===null?null:new THREE.Vector3(p.x+a.offsetX,y,p.z+a.offsetZ);}});const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=verticalPlacement(s,this.tiles.heightAt(anchor.x,anchor.z));if(y===null){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y,anchor.z+s.offsetZ);s.object.visible=true;}
   getPhotoFix(){return this.photoFix?{...this.photoFix}:null;}
   setPrivateFootprint(fix:Fix,calibration:Calibration,model:HomeModel){if(!validFix(fix)||Math.abs(fix.lat)>85||fix.accuracy>5||!validHome(model)||!validCalibration(calibration,model.width,model.depth,model.height))return false;this.clearPrivateFootprint();this.geoFootprint={fix:{...fix},calibration:{...calibration},width:model.width,depth:model.depth,height:model.height};this.updatePrivateFootprint();return true;}
   clearPrivateFootprint(){if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();this.geoOutline=null;}this.geoFootprint=null;this.geoOutlineKey="";}
