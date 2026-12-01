@@ -21,7 +21,7 @@ export default function ConnectPanel({engine,hud,onPlayers,onSession,onWorldMap}
   async function poll(){if(!live||!session)return;
    if(document.hidden||!latest.current){timer=setTimeout(poll,3000);return;}
    const h=latest.current;ctrl=new AbortController();const timeout=setTimeout(()=>ctrl?.abort(),10000);
-   try{const data=await connectRequest<{players:RemotePlayer[];messages:RoomMessage[]}>("/sync",{lat:h.ravePosition?.lat??h.lat,lon:h.ravePosition?.lon??h.lon,heading:h.heading,mode:h.mode},session.token,ctrl.signal);if(!live||current.current!==session)return;const players=remotePlayers(data.players,session.id,blocked.current);setPeople(players);setMessages(remoteMessages(data.messages,blocked.current));engine.current?.setRemotePlayers(players);setStatus("Connecté · synchronisation serveur 2,5 s · interpolation locale");}
+   try{const data=await connectRequest<{players:RemotePlayer[];messages:RoomMessage[]}>("/sync",{lat:h.lat,lon:h.lon,heading:h.heading,mode:h.mode},session.token,ctrl.signal);if(!live||current.current!==session)return;const players=remotePlayers(data.players,session.id,blocked.current);setPeople(players);setMessages(remoteMessages(data.messages,blocked.current));engine.current?.setRemotePlayers(players);setStatus("Connecté · synchronisation serveur 2,5 s · interpolation locale");}
    catch(e){if(!live)return;if((e as {status?:number}).status===401){stop();setStatus("Salon ou session expiré");return;}setStatus("Réseau temporairement indisponible");setPeople([]);engine.current?.setRemotePlayers([]);}
    finally{clearTimeout(timeout);if(live)timer=setTimeout(poll,2500);}
   }
