@@ -19,7 +19,8 @@ export function readObj(text:string):Raw{
 const scalar:Record<string,[number,string]>={char:[1,"i8"],int8:[1,"i8"],uchar:[1,"u8"],uint8:[1,"u8"],short:[2,"i16"],int16:[2,"i16"],ushort:[2,"u16"],uint16:[2,"u16"],int:[4,"i32"],int32:[4,"i32"],uint:[4,"u32"],uint32:[4,"u32"],float:[4,"f32"],float32:[4,"f32"],double:[8,"f64"],float64:[8,"f64"]};
 type PlyScalar={type:string;name:string};
 type PlyFaceProp=PlyScalar|{count:string;index:string;name:string};
-const integerScalar=(type:string)=>!!scalar[type]&&!scalar[type][1].startsWith("f");
+const hasScalar=(type:string)=>Object.prototype.hasOwnProperty.call(scalar,type);
+const integerScalar=(type:string)=>hasScalar(type)&&!scalar[type][1].startsWith("f");
 export function readPly(buffer:ArrayBuffer):Raw{
  if(buffer.byteLength>8*1024*1024)throw Error("PLY limité à 8 Mio");
  const bytes=new Uint8Array(buffer),prefix=new TextDecoder().decode(bytes.subarray(0,Math.min(65536,bytes.length)));
@@ -38,10 +39,10 @@ export function readPly(buffer:ArrayBuffer):Raw{
    else if(element==="face"&&vertexSeen&&!faceSeen){faceSeen=true;nf=n;}
    else throw Error("Élément PLY non pris en charge");
   }else if(a[0]==="property"){
-   if(element==="vertex"&&a.length===3&&scalar[a[1]]&&props.length<64&&!props.some(p=>p.name===a[2]))props.push({type:a[1],name:a[2]});
+   if(element==="vertex"&&a.length===3&&hasScalar(a[1])&&props.length<64&&!props.some(p=>p.name===a[2]))props.push({type:a[1],name:a[2]});
    else if(element==="face"&&faceProps.length<16){
     const name=a[a.length-1];if(faceProps.some(p=>p.name===name))throw Error("Propriété PLY dupliquée");
-    if(a.length===3&&scalar[a[1]])faceProps.push({type:a[1],name});
+    if(a.length===3&&hasScalar(a[1]))faceProps.push({type:a[1],name});
     else if(a.length===5&&a[1]==="list"&&integerScalar(a[2])&&integerScalar(a[3])&&["vertex_indices","vertex_index"].includes(name)&&!faceProps.some(p=>"count" in p))faceProps.push({count:a[2],index:a[3],name});
     else throw Error("Propriété PLY non prise en charge");
    }else throw Error("Propriété PLY non prise en charge");
