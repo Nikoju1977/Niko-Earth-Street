@@ -587,3 +587,21 @@
  .raus-world.niko-quick-ui .niko-dock button{height:48px;min-height:48px;min-width:0;grid-template-rows:19px minmax(0,1fr);align-content:center;justify-items:center;gap:2px;overflow:hidden;padding:3px 1px}
  .raus-world.niko-quick-ui .niko-dock button span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.05;text-align:center}
 }
+
+
+/* Playability refresh: improve control contrast without expanding HUD footprints. */
+.raus-world.niko-quick-ui .world-stick{touch-action:none;user-select:none;-webkit-user-select:none;border:1px solid rgba(var(--niko-accent-rgb),.55);background:radial-gradient(circle,#142334a8 0%,#101a29d9 70%,#09101bd9 100%);box-shadow:inset 0 0 0 2px #ffffff10,0 3px 14px #0006}
+.raus-world.niko-quick-ui .world-stick-knob{background:radial-gradient(circle at 35% 25%,#e8ffff,var(--niko-accent) 48%,#315665);box-shadow:0 2px 8px #0008,inset 0 0 0 1px #fff5;pointer-events:none}
+.raus-world.niko-quick-ui .niko-stick-label{position:absolute;bottom:6px;left:0;right:0;text-align:center;font-size:8px;font-weight:700;letter-spacing:.045em;color:#e3edf6;pointer-events:none}
+.raus-world.niko-quick-ui .world-move-key{touch-action:none;user-select:none;-webkit-user-select:none;font-weight:700;letter-spacing:.02em}
+.raus-world.niko-quick-ui .world-move-key[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--niko-accent),0 0 9px rgba(var(--niko-accent-rgb),.35)}
+.raus-world.niko-quick-ui .niko-dock button:disabled{opacity:.42;cursor:not-allowed}
+.raus-world.niko-quick-ui .niko-dock button span{font-weight:600;letter-spacing:0}
+.raus-world.niko-quick-ui .niko-control-reset{width:100%;margin-top:8px;min-height:44px;border-radius:8px;border:1px solid rgba(var(--niko-accent-rgb),.36);background:#152231;color:#e1edf7;padding:8px 12px;text-align:center}
+.raus-world.niko-quick-ui .niko-mode-strip{font-variant-numeric:tabular-nums}
+@media (max-width:380px){
+ .raus-world.niko-quick-ui .niko-dock button span{font-size:9px}
+}
+@media(prefers-reduced-motion:reduce){
+ .raus-world.niko-quick-ui :is(.world-stick-knob,.world-move-key){transition:none!important}
+}
