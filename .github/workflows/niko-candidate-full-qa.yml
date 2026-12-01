@@ -139,7 +139,7 @@ jobs:
             await page.getByTestId('interior-notice').getByRole('button',{name:'Scanner',exact:true}).click();
             const scanner=page.getByTestId('interior-scanner');
             await scanner.waitFor({state:'visible'});
-            await scanner.locator('summary').click();
+            if(!await scanner.evaluate(el=>el.open)) await scanner.locator('summary').click();
             const downloadPromise=page.waitForEvent('download');
             await scanner.getByRole('button',{name:'Scanner l’intérieur (nuage de points JSON)'}).click();
             assert.equal((await downloadPromise).suggestedFilename(),'niko-interieur-simule.json');
