@@ -1,7 +1,9 @@
 name: NIKO candidate full integration QA
 on:
   push:
-    branches: ['upgrade/agentic-character-quality', 'upgrade/road-engine-source']
+    branches: ['upgrade/agentic-character-quality', 'upgrade/road-engine-source', 'integration/consolidated-earth-street']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
