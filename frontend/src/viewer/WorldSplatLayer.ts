@@ -7,7 +7,8 @@ export class WorldSplatLayer{
  private active:Active|null=null;
  private revision=0;
  private loading=false;
- constructor(private scene:THREE.Scene){}
+ private scene:THREE.Scene;
+ constructor(scene:THREE.Scene){this.scene=scene;}
  clear(){this.revision++;const a=this.active;this.active=null;if(a){this.scene.remove(a.viewer);void a.viewer.dispose().catch(()=>{});}}
  async load(file:File,anchor:Anchor,mobile:boolean,size:number,axis:"y"|"z"){
   if(this.loading)throw Error("Un import est déjà en cours");
