@@ -306,9 +306,10 @@ jobs:
             await capture.getByLabel('Importer une photo du mur',{exact:true}).setInputFiles({name:'wall-fixture.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
             await capture.getByAltText('Vue capturée').waitFor({timeout:20000});
             await capture.getByText('Autoriser la mesure GPS et altitude sur cet appareil.',{exact:false}).click();
+            await page.context().grantPermissions(['geolocation']);
             await page.context().setGeolocation({latitude:0.12345,longitude:0.54321,accuracy:3});
             await capture.getByRole('button',{name:'Mesurer GPS · 30 secondes'}).click();
-            await capture.getByTestId('reality-fix').waitFor({timeout:25000});
+            await capture.getByTestId('reality-fix').waitFor({timeout:45000});
             await capture.getByRole('button',{name:'Afficher mon décor directement'}).click();
             await page.waitForFunction(()=>window.__france3d.interior?.photoPlanes?.length===1,null,{timeout:20000});
             const fix=await page.evaluate(()=>window.__france3d.getPhotoFix());
