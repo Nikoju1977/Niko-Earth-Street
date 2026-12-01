@@ -294,7 +294,7 @@ export default function Explorer() {
         </header>
 
         <div className="world-touch-dock pointer-events-none absolute bottom-4 left-4 right-4">
-          {!quickPanel&&!help&&!satellite&&!streetPhotos&&!garageEngine&&!travel&&<TouchPad mode={mode} flight={hud?.carFlight} stadium={false} interior={!!hud?.indoors} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} onAnalog={(x,y)=>engine.current?.setAnalog(x,y)} />}
+          {!quickPanel&&!help&&!satellite&&!streetPhotos&&!garageEngine&&!travel&&<TouchPad mode={mode} flight={hud?.carFlight} interior={!!hud?.indoors} onKey={(c, d) => engine.current?.setVirtualKey(c, d)} onAnalog={(x,y)=>engine.current?.setAnalog(x,y)} />}
         </div>
         <div className="world-position-telemetry absolute bottom-4 left-4">
           {panneaux.position && (
