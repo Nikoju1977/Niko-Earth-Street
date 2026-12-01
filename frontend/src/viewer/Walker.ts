@@ -28,16 +28,25 @@ export class Walker {
  private disposed=false;
  private detailMaps:THREE.DataTexture[]=[];
  constructor(){
-  const leather=new THREE.MeshPhysicalMaterial({color:0x151518,roughness:.43,metalness:.06,clearcoat:.32,clearcoatRoughness:.44});
+  const leather=new THREE.MeshPhysicalMaterial({color:0x151518,roughness:.48,metalness:0,clearcoat:.25,clearcoatRoughness:.38});
   const seams=new THREE.MeshStandardMaterial({color:0x29292c,roughness:.65});
   const fabric=new THREE.MeshStandardMaterial({color:0x111114,roughness:.96});
   const boots=new THREE.MeshStandardMaterial({color:0x0b0b0d,roughness:.52});
   const sole=new THREE.MeshStandardMaterial({color:0x252528,roughness:.97});
-  const skin=new THREE.MeshStandardMaterial({color:0xc79576,roughness:.68});
+  const skin=new THREE.MeshStandardMaterial({color:0xc79576,roughness:.63,metalness:0,envMapIntensity:.35});
   const hair=new THREE.MeshStandardMaterial({color:0x30231f,roughness:.92});
   // Small deterministic material microstructure, not photographic evidence.
-  const detail=(woven:boolean)=>{const n=64,data=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=(y*n+x)*4,noise=((x*73+y*151+x*y*19)%37)/37,pattern=woven?((x%4===0||y%4===0)?22:0):0,v=Math.round(110+noise*32+pattern);data[i]=data[i+1]=data[i+2]=v;data[i+3]=255;}const t=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(4,4);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;this.detailMaps.push(t);return t;};
-  leather.bumpMap=detail(false);leather.bumpScale=.0018;fabric.bumpMap=detail(true);fabric.bumpScale=.0012;boots.bumpMap=leather.bumpMap;boots.bumpScale=.001;skin.bumpMap=detail(false);skin.bumpScale=.00025;
+  const detail=(kind:"leather"|"fabric"|"skin")=>{
+   const n=64,data=new Uint8Array(n*n*4);
+   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const i=(y*n+x)*4,noise=((x*73+y*151+x*y*19)%37)/37;
+    const grain=kind==="fabric"?Math.sin(x*Math.PI/2)*Math.cos(y*Math.PI/2)*15+Math.cos((x+y)*Math.PI/4)*9:kind==="leather"?Math.sin(x*.49+Math.sin(y*.57)*2)*Math.cos(y*.49)*18:Math.sin(x*1.7+y*.8)*4;
+    const v=Math.max(0,Math.min(255,Math.round(128+noise*24+grain)));
+    data[i]=data[i+1]=data[i+2]=v;data[i+3]=255;
+   }
+   const t=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(4,4);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;this.detailMaps.push(t);return t;
+  };
+  leather.bumpMap=detail("leather");leather.bumpScale=.0024;fabric.bumpMap=detail("fabric");fabric.bumpScale=.0018;boots.bumpMap=leather.bumpMap;boots.bumpScale=.0014;skin.bumpMap=detail("skin");skin.bumpScale=.0003;
   this.palette={skin,jacket:leather,trousers:fabric,boots,hair};
   const steel=new THREE.MeshStandardMaterial({color:0x85878a,metalness:.73,roughness:.35});
   const eyes=new THREE.MeshStandardMaterial({color:0x42362f,roughness:.38});

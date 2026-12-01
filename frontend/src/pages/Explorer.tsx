@@ -34,7 +34,20 @@ import { WORLD_LOOKS, type WorldLook } from "@/viewer/worldLook";
 import {DEFAULT_MANUAL,MANUAL_WEATHER,normalizeManual,type ManualAtmosphere,type ManualWeatherKind} from "@/viewer/weather";
 import { fetchWorldRoute } from "@/viewer/worldRoute";
 
+const PLAY_PREFS="niko-earth-street.play-controls.v1";
+function readPlayPrefs(){
+ const fallback={graphics:"auto" as GraphicsMode,sensitivity:1,walkSpeed:1.8,fov:70,headBob:!window.matchMedia("(prefers-reduced-motion: reduce)").matches,chase:true,walkThird:true,plan:true};
+ try{
+  const p=JSON.parse(localStorage.getItem(PLAY_PREFS)??"null");
+  if(!p||typeof p!=="object")return fallback;
+  const number=(v:unknown,min:number,max:number,def:number)=>typeof v==="number"&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):def;
+  const bool=(v:unknown,def:boolean)=>typeof v==="boolean"?v:def;
+  return {graphics:(["auto","smooth","detail"].includes(p.graphics)?p.graphics:fallback.graphics) as GraphicsMode,sensitivity:number(p.sensitivity,.45,2,1),walkSpeed:number(p.walkSpeed,1,3.2,1.8),fov:number(p.fov,50,90,70),headBob:bool(p.headBob,fallback.headBob),chase:bool(p.chase,true),walkThird:bool(p.walkThird,true),plan:bool(p.plan,true)};
+ }catch{return fallback;}
+}
+
 export default function Explorer() {
+  const [prefs]=useState(readPlayPrefs);
   const {t}=useLanguage();
   const [bridgeTarget,setBridgeTarget]=useState(()=>readBridge(window.location.hash));
   const mount = useRef<HTMLDivElement>(null);
@@ -57,13 +70,13 @@ export default function Explorer() {
   const [socialToken,setSocialToken]=useState<string|null>(null);
   const [quickPanel,setQuickPanel]=useState("");
   const root=useRef<HTMLDivElement>(null);
-  const [graphics,setGraphics]=useState<GraphicsMode>("auto");
-  const [sensitivity,setSensitivity]=useState(1);
-  const [walkSpeed,setWalkSpeed]=useState(1.8);
-  const [fov,setFov]=useState(70);
-  const [headBob,setHeadBob]=useState(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [chase,setChase]=useState(true);
-  const [walkThird,setWalkThird]=useState(true);
+  const [graphics,setGraphics]=useState<GraphicsMode>(prefs.graphics);
+  const [sensitivity,setSensitivity]=useState(prefs.sensitivity);
+  const [walkSpeed,setWalkSpeed]=useState(prefs.walkSpeed);
+  const [fov,setFov]=useState(prefs.fov);
+  const [headBob,setHeadBob]=useState(prefs.headBob);
+  const [chase,setChase]=useState(prefs.chase);
+  const [walkThird,setWalkThird]=useState(prefs.walkThird);
   const [garageProfile,setGarageProfile]=useState(loadGarage);
   const [garageEngine,setGarageEngine]=useState<Engine|null>(null);
   const garageCommitted=useRef<GarageProfile>(garageProfile);
@@ -80,7 +93,8 @@ export default function Explorer() {
   }, []);
   useEffect(() => () => { routeRequest.current?.abort(); routeHandle.current?.remove(); }, []);
   const [panneaux, setPanneaux] = useState({ position: false, anticipation: false });
-  const [plan, setPlan] = useState(true);
+  const [plan, setPlan] = useState(prefs.plan);
+  useEffect(()=>{try{localStorage.setItem(PLAY_PREFS,JSON.stringify({graphics,sensitivity,walkSpeed,fov,headBob,chase,walkThird,plan}));}catch{/* storage unavailable: controls remain usable */}},[graphics,sensitivity,walkSpeed,fov,headBob,chase,walkThird,plan]);
   const [locked, setLocked] = useState(false);
   const [travel, setTravel] = useState<{ phase: TeleportPhase; label: string } | null>(null);
   const [place, setPlace] = useState("");
@@ -135,6 +149,7 @@ export default function Explorer() {
       return;
     }
     engine.current = e;
+    e.setGraphicsMode(graphics);e.setLookSensitivity(sensitivity);e.setWalkSpeed(walkSpeed);e.setViewFov(fov);e.setHeadBob(headBob);e.setCarView(chase);e.setWalkView(walkThird);
     e.setPhotoTerrain(true);
     const w = window as unknown as { __france3d?: Engine; __rausmap?: Engine; __eraus?: Engine };
     w.__france3d = e;
@@ -175,9 +190,11 @@ export default function Explorer() {
     });
   };
   const onMode = (m: Mode) => {
+    if(travel||garageEngine){toast.error("Terminez le déplacement ou fermez le garage avant de changer de mode.");return;}
+    if(hud?.carFlight&&m!==mode){toast.error("Atterrissez avant de changer de mode.");return;}
     setSatellite(null);setStreetPhotos(false);
-    engine.current?.setMode(m);
-    setModeState(engine.current?.getMode()??m);
+    const e=engine.current;if(!e)return;e.setMode(m);
+    setModeState(e.getMode());
   };
   const panelSelectors:Record<string,string>={social:".niko-connect",interiorScan:".niko-interior-scan",radio:".world-radio",settings:".world-options",destination:".niko-destination",home:".niko-home",capture:".niko-reality-direct"};
   const togglePanel=(name:string)=>{setSatellite(null);setStreetPhotos(false);const all=Object.values(panelSelectors);const target=root.current?.querySelector<HTMLDetailsElement>(panelSelectors[name]);const next=!!target&&quickPanel!==name;for(const selector of all){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}if(target&&next){target.open=true;setQuickPanel(name);if(document.pointerLockElement)document.exitPointerLock();}else setQuickPanel("");};
@@ -185,7 +202,7 @@ export default function Explorer() {
   useEffect(()=>{const el=root.current;if(!el)return;const changed=(event:Event)=>{const node=event.target;if(!(node instanceof HTMLDetailsElement))return;const entry=Object.entries(panelSelectors).find(([,selector])=>node.matches(selector));if(!entry)return;if(node.open){for(const [name,selector] of Object.entries(panelSelectors)){if(name===entry[0])continue;const other=el.querySelector<HTMLDetailsElement>(selector);if(other)other.open=false;}setQuickPanel(entry[0]);}else setQuickPanel(v=>{const active=v?el.querySelector<HTMLDetailsElement>(panelSelectors[v]):null;return active?.open?v:"";});};el.addEventListener("toggle",changed,true);const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){closePanels();setSatellite(null);setStreetPhotos(false);}};window.addEventListener("keydown",escape);return()=>{el.removeEventListener("toggle",changed,true);window.removeEventListener("keydown",escape);};},[]);
   useEffect(()=>{engine.current?.setMenuOpen(!!quickPanel||help||!!satellite||streetPhotos||!!garageEngine);},[quickPanel,help,satellite,streetPhotos,garageEngine]);
   const openGarage=()=>{const e=engine.current;if(hud?.carFlight){toast.error("Atterrissez avant d’ouvrir le garage.");return;}if(!e||!e.openGarage(garageProfile)){toast.error("Garage indisponible : attendez la fin du déplacement ou atterrissez.");return;}closePanels();setSatellite(null);setStreetPhotos(false);setGarageEngine(e);};
-  const finishGarage=(profile:GarageProfile,drive=false)=>{const e=garageEngine;if(!e)return;e.setGarageProfile(profile);e.closeGarage();setGarageEngine(null);if(drive)onMode("car");};
+  const finishGarage=(profile:GarageProfile,drive=false)=>{const e=garageEngine;if(!e)return;e.setGarageProfile(profile);e.closeGarage();setGarageEngine(null);if(drive){e.setMode("car");setModeState(e.getMode());}};
   const onTime = (t: TimeOfDay) => {
     engine.current?.setTimeOfDay(t);
     setTime(t);
@@ -264,6 +281,7 @@ export default function Explorer() {
           <label>Vitesse à pied <input type="range" min="1" max="3.2" step=".1" value={walkSpeed} onChange={ev=>{const v=Number(ev.target.value);setWalkSpeed(v);engine.current?.setWalkSpeed(v);}}/><output>{walkSpeed.toFixed(1)} m/s</output></label>
           <label>Champ de vision <input type="range" min="50" max="90" step="5" value={fov} onChange={ev=>{const v=Number(ev.target.value);setFov(v);engine.current?.setViewFov(v);}}/><output>{fov}°</output></label>
           <label><input type="checkbox" checked={headBob} onChange={ev=>{setHeadBob(ev.target.checked);engine.current?.setHeadBob(ev.target.checked);}}/> Balancement de marche</label></div>
+          <button type="button" className="niko-control-reset" onClick={()=>{setGraphics("auto");setSensitivity(1);setWalkSpeed(1.8);setFov(70);setHeadBob(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);setChase(true);setWalkThird(true);const e=engine.current;e?.setGraphicsMode("auto");e?.setLookSensitivity(1);e?.setWalkSpeed(1.8);e?.setViewFov(70);e?.setHeadBob(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);e?.setCarView(true);e?.setWalkView(true);toast.success("Commandes réinitialisées");}}>Réinitialiser les commandes</button>
           <h3 className="niko-settings-heading">Cartographie et rendu</h3><div className="aaa-actions" aria-label="Rendu et navigation">
             <button type="button" aria-pressed={streetMesh} onClick={()=>{const v=!streetMesh;setStreetMesh(v);engine.current?.setStreetMesh(v);}} data-testid="street-preview-toggle">{streetMesh?"Quitter aperçu":"Aperçu façades 3D"}</button>
             {streetMesh && <span role="status" className="text-xs text-white">{hud?.streetSource ?? "Recherche"} · Superposition de contrôle</span>}
@@ -323,10 +341,10 @@ export default function Explorer() {
 
       {!splash && <>
         <nav className="niko-dock" aria-label={t("Commandes rapides")} data-testid="niko-dock">
-          <button type="button" aria-label={t("À pied")} aria-pressed={mode==="walk"&&!hud?.indoors} onClick={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");}}><Footprints/><span>{t("À pied")}</span></button>
-          <button type="button" aria-label={t("Voiture")} aria-pressed={mode==="car"} onClick={()=>{closePanels();onMode("car");}}><Car/><span>{t("Voiture")}</span></button>
+          <button type="button" aria-label={t("À pied")} aria-pressed={mode==="walk"&&!hud?.indoors} disabled={!!travel||!!garageEngine||!!hud?.carFlight} onClick={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");}}><Footprints/><span>{t("À pied")}</span></button>
+          <button type="button" aria-label={t("Voiture")} aria-pressed={mode==="car"} disabled={!!travel||!!garageEngine} onClick={()=>{closePanels();onMode("car");}}><Car/><span>{t("Voiture")}</span></button>
           <button type="button" data-testid="mode-garage" aria-label="Mode Garage" aria-pressed={!!garageEngine} onClick={openGarage}><Car/><span>Garage</span></button>
-          <button type="button" aria-label={t("Survol")} aria-pressed={mode==="fly"} disabled={!!hud?.carFlight} onClick={()=>{closePanels();onMode("fly");}}><Plane/><span>{t("Survol")}</span></button>
+          <button type="button" aria-label={t("Survol")} aria-pressed={mode==="fly"} disabled={!!hud?.carFlight||!!travel||!!garageEngine} onClick={()=>{closePanels();onMode("fly");}}><Plane/><span>{t("Survol")}</span></button>
           <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?t("Sortir"):t("Intérieur")}</span></button>
           <button type="button" aria-label="Mode satellite" aria-pressed={!!satellite} onClick={()=>{closePanels();setStreetPhotos(false);if(document.pointerLockElement)document.exitPointerLock();setSatellite(v=>v?null:"local");}}><Satellite/><span>Satellite</span></button>
           <button type="button" aria-label="Photos de rue Panoramax" aria-pressed={streetPhotos} onClick={()=>{closePanels();setSatellite(null);if(document.pointerLockElement)document.exitPointerLock();setStreetPhotos(v=>!v);}}><Camera/><span>Rue réelle</span></button>

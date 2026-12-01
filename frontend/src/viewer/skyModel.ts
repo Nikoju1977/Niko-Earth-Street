@@ -19,20 +19,22 @@ export function skySample(x:number,y:number,z:number,s:SkySettings):RGB{
  const dot=Number.isFinite(sunDot)?clamp(sunDot):0;
  const scatter=smooth(0,.02,y);
  const horizonGlow=s.day?dot**12*(1-above)*.17*scatter:0;
- const halo=s.day?dot**95*.22*scatter:0;
- let mask=0,shade=0;
+ const halo=s.day?(dot**95*.16+dot**650*.12)*scatter:0;
+ let mask=0,shade=0,cloudRim=0;
  if(y>.025){
   const p=1/Math.max(.15,y+.18),u=x*p*2.9+7,v=z*p*2.9-3;
-  const n=fbm(u,v),coverage=clamp(s.clouds);
+  const n=fbm(u,v),coverage=clamp(finiteOr(s.clouds,0));
   const threshold=lerp(.75,.27,coverage);
   mask=smooth(threshold,threshold+.18,n)*smooth(.025,.16,y)*Math.min(1,coverage*1.6);
   shade=fbm(u+.12*s.sunDirection[0],v+.12*s.sunDirection[2]);
+  // Soft silver lining only around cloud edges toward the sun.
+  cloudRim=(1-smooth(threshold+.04,threshold+.22,n))*dot**8*mask;
  }
  const color:RGB=[0,0,0];
  for(let i=0;i<3;i++){
   const base=y>=0?lerp(s.horizon[i],s.top[i],f):lerp(s.horizon[i],s.ground[i],smooth(0,.35,-y));
   const lit=base+s.sun[i]*(horizonGlow+halo);
-  const cloud=s.day?lerp(.35,.91,smooth(.25,.68,shade))*(.86+.14*s.sun[i]):lerp(.015,.07,shade);
+  const cloud=s.day?lerp(.30,.93,smooth(.26,.70,shade))*(.82+.18*s.sun[i])+cloudRim*.16*s.sun[i]:lerp(.015,.07,shade);
   color[i]=clamp(lerp(lit,cloud,mask));
  }
  return color;
