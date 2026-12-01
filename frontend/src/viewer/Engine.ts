@@ -28,7 +28,7 @@ import {validAppearance,type LocalAppearance} from "./photoMesh";
 import {validFix,validPhotos,type Fix,type Photos} from "./realityFix";
 import {footprint,validCalibration,horizontalDistance,verticalAnchor,verticalPlacement,type VerticalAnchor,type Calibration} from "./realityGeoref";
 import type { RemotePlayer } from "./connect";
-import {renderRestMs, nextQuality, sampleFrame, type FrameWindow } from "./adaptiveQuality";
+import { renderRestMs, nextQuality, sampleFrame, type FrameWindow } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
 import { WORLD_LOOKS, withSceneExposure, type WorldLook } from "./worldLook";
@@ -564,7 +564,7 @@ export class Engine {
   private renderFailed=false;
   setScanPaused(paused:boolean){if(this.disposed)return;this.walkJump={...initialJump};this.scanPaused=paused;this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.clock.getDelta();}
   private menuOpen=false;
-  setMenuOpen(open:boolean){if(open===this.menuOpen)return;this.menuOpen=open;this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;if(open&&document.pointerLockElement===this.renderer.domElement)document.exitPointerLock();}
+  setMenuOpen(open:boolean){if(open===this.menuOpen)return;this.menuOpen=open;this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;if(!open)this.nextRenderAt=0;this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;if(open&&document.pointerLockElement===this.renderer.domElement)document.exitPointerLock();}
   private resetInput(){this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
 
   setVirtualKey(code: string, down: boolean) {
@@ -1070,7 +1070,8 @@ export class Engine {
       this.nextRenderAt=Math.max(this.nextRenderAt,ended+renderRestMs(ended-started,this.menuOpen));
       // A single exceptionally expensive frame must not hide a persistent overload.
       if(ended-started>500&&this.quality<4){this.quality++;this.goodSeconds=0;this.slowSeconds=0;this.applyRenderBudget();}
-      const measured=sampleFrame(this.frameWindow,ended,true);
+      // Intentional menu throttling is not evidence that the scene needs lower quality.
+      const measured=sampleFrame(this.frameWindow,ended,!this.menuOpen);
       this.frameWindow=measured.window;
       if(measured.fps!==null){this.fps=measured.fps;this.adaptQuality();}
     }catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
