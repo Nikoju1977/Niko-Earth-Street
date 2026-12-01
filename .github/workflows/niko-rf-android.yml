@@ -1,0 +1,42 @@
+name: NIKO RF Android build
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/niko-rf-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '62413f8e3a9ba4e0d094dfb135771cc8cadf566a'
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build development APK
+        working-directory: rf-android
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify manifest and APK
+        run: |
+          APK=rf-android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK" > /tmp/permissions.txt
+          cat /tmp/permissions.txt
+          ! grep -F 'android.permission.INTERNET' /tmp/permissions.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: niko-rf-collector-debug
+          path: rf-android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7

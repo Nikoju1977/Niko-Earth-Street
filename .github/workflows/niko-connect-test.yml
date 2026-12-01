@@ -1,0 +1,95 @@
+name: NIKO Connect integration
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/niko-connect-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: niko
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: niko_connect
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U niko -d niko_connect"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '0b9797e1d8e97fc69dfb371da80f21d4fbd5c98a'
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test real PostgreSQL and API sessions
+        working-directory: connect
+        env:
+          DATABASE_URL: postgresql://niko:local_ci_only@127.0.0.1:5432/niko_connect
+        run: |
+          pip install -r requirements.txt httpx
+          python tests.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Numeric regression tests
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts
+      - name: Compile
+        working-directory: frontend
+        env:
+          VITE_PUBLIC_BASE: /Niko-Earth-Street/
+          VITE_API_BASE: https://raus-photoreal-v6.vercel.app/api
+        run: npm run build
+      - name: Verify public Connect API with two temporary test sessions
+        run: |
+          python - <<'PY'
+          import json, time, urllib.request, urllib.error
+          base="https://niko-connect.vercel.app/api"
+          def call(path, body=None, session=None):
+              headers={"Origin":"https://nikoju1977.github.io","Content-Type":"application/json"}
+              if session: headers["Authorization"]="Bearer "+session["token"]
+              req=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),headers=headers)
+              with urllib.request.urlopen(req,timeout=20) as r:
+                  assert r.headers.get("access-control-allow-origin")=="https://nikoju1977.github.io", "CORS mismatch"
+                  return json.load(r)
+          for attempt in range(12):
+              try:
+                  ping=call("/ping")
+                  health=call("/health")
+                  if ping["version"]=="connect-1.1" and health["ok"] and health["version"]=="connect-1.1": break
+              except (OSError,ValueError,KeyError) as e:
+                  print("Public API not ready:",type(e).__name__)
+              time.sleep(8)
+          else: raise SystemExit("Public health check failed")
+          a=b=None
+          try:
+              a=call("/join",{"nick":"CI_A","room":None})
+              b=call("/join",{"nick":"CI_B","room":a["room"]})
+              time.sleep(1.2)
+              p={"lat":0.001,"lon":0.001,"heading":0,"mode":"walk"}
+              call("/sync",p,a)
+              result=call("/sync",{**p,"mode":"car"},b)
+              assert result["players"][0]["id"]==a["id"]
+              call("/chat",{"body":"NIKO automated synthetic check"},a)
+              time.sleep(1.2)
+              assert call("/sync",p,b)["messages"][0]["body"]=="NIKO automated synthetic check"
+              print("Public API, two sessions, chat and CORS verified")
+          finally:
+              if a:
+                  try: call("/close",{},a)
+                  except Exception: print("Test room cleanup failed; expiration applies")
+          PY
