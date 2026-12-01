@@ -55,8 +55,6 @@ export interface MoveEvent {
 }
 
 export interface HudState {
-  raveStadium?:boolean;
-  ravePosition?:{lat:number;lon:number};
   indoors?:boolean;
   privateHome?:boolean;
   photoRoom?:boolean;
