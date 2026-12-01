@@ -8,7 +8,7 @@ import {newDamage,impact,tickDamage,health,driveFactor,repairDamage,type ImpactK
 import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightPhase } from "./carFlight";
 import { MuscleCar } from "./MuscleCar";
 import {GarageStage} from "./GarageStage";
-import {RaveStadium} from "./RaveStadium";
+import type {RaveStadium} from "./RaveStadium";
 import {normalizeSpectrum,quietSpectrum,type Spectrum} from "./psyAudio";
 import {loadGarage,normalizeGarage,type GarageProfile} from "./garageProfile";
 import { Walker } from "./Walker";
@@ -1086,7 +1086,8 @@ export class Engine {
       if(measured.fps!==null){this.fps=measured.fps;this.adaptQuality();}
     }catch(err){this.renderFailed=true;this.resetInput();console.error("NIKO render suspended",err);this.cb.onError("Rendu suspendu après une erreur graphique. Rechargez la page pour reprendre.");}
   };
-  enterStadium():boolean{if(this.disposed||this.busy||this.flight||this.scanPaused||this.contextLost||this.renderFailed||this.garageStage||this.interior||this.mode!=="walk")return false;if(this.stadium)return true;try{const stadium=new RaveStadium();this.stadiumLook={yaw:this.yaw,pitch:this.pitch};this.stadium=stadium;this.yaw=0;this.pitch=0;this.resetInput();stadium.setPlayers(this.stadiumPlayers);stadium.setSpectrum(this.raveSpectrum);this.publish(true);return true;}catch(err){console.error("Stadium unavailable",err);return false;}}
+  /** Retired mode: kept temporarily for compatibility with legacy callers. */
+  enterStadium():boolean{return false;}
   exitStadium(){this.stadiumMediaFocused=false;if(!this.stadium)return;this.stadium.dispose();this.stadium=null;if(this.stadiumLook){this.yaw=this.stadiumLook.yaw;this.pitch=this.stadiumLook.pitch;}this.stadiumLook=null;this.resetInput();this.publish(true);}
   stadiumScreenCorners(){return this.stadium?.screenCorners(this.renderer.domElement.getBoundingClientRect())??null;}
   setStadiumVideo(video:HTMLVideoElement|null){if(!this.stadium)return false;this.stadium.setVideo(video);return true;}
