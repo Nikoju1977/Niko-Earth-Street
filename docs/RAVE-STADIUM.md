@@ -1,5 +1,0 @@
-# NIKO Rave Stadium — photogrammetry asset
-
-Source: [Olympiastadion Berlin](https://sketchfab.com/3d-models/olympiastadion-berlin-1a4bba80003142debe0ddc19cde5992a), Azad Balabanian, CC Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Aerial photogrammetry, published June 10, 2021. Download requires a Sketchfab account. The original model is not bundled. The fallback architecture is procedural and is not the measured stadium.
-
-Download the GLB and optimize to <64 MiB / 1.2M triangles, with all images and buffers embedded. In a private room, open Amis > Rave > Stadium, enter, then import the file. Align orientation, height and scale manually. The walkable floor is a separate virtual rectangle, not a survey-accurate collision mesh. The video wall accepts authorized browser-decodable direct HTTPS sources with CORS, or local MP4/WebM. Imported scans are local per device. The existing room sync uses a Berlin-centred virtual coordinate area; it does not share device GPS. World players physically in the same virtual geographic area may also be visible. No real scan is included until the licensed file is supplied.
