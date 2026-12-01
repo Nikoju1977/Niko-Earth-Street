@@ -122,6 +122,27 @@ jobs:
             assert.equal(await page.getByRole('button',{name:'Radar',exact:true}).count(),0);
             assert.equal(await page.getByTestId('niko-radar').count(),0);
             assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
+            // Exercise the new local GLB authoring mode, on a loaded geographic terrain.
+            await page.getByTestId('mode-reality-assets').click();
+            const assets=page.getByTestId('reality-asset-panel');
+            await assets.waitFor({state:'visible'});
+            await page.waitForFunction(()=>{
+              const e=window.__france3d;if(!e||e.stats().busy)return false;
+              const p=e.camera.position,d=e.camera.getWorldDirection(p.clone());d.y=0;
+              if(d.lengthSq()<.001)d.set(0,0,-1);d.normalize();
+              return Number.isFinite(e.tiles.heightAt(p.x+d.x*8,p.z+d.z*8));
+            },null,{timeout:45000});
+            await assets.getByTestId('demo-reality-asset').click();
+            await assets.getByRole('status').filter({hasText:'16 triangles'}).waitFor({timeout:15000});
+            const placed=await page.evaluate(()=>{
+              const a=window.__france3d.realityAssets.asset;
+              return a?{visible:a.group.visible,attached:!!a.group.parent,lat:a.lat,lon:a.lon}:null;
+            });
+            assert(placed&&placed.visible&&placed.attached&&Number.isFinite(placed.lat)&&Number.isFinite(placed.lon),JSON.stringify(placed));
+            await assets.getByRole('button',{name:'Retirer / annuler'}).click();
+            assert.equal(await page.evaluate(()=>window.__france3d.realityAssets.asset===null),true);
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            console.log('Real GLB demo placement, georeference and disposal verified',JSON.stringify(placed));
             const friends=page.getByRole('button',{name:'Amis',exact:true});
             try {
               await friends.waitFor({state:'visible'});
