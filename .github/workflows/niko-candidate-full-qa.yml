@@ -29,6 +29,8 @@ jobs:
       - name: Install
         working-directory: frontend
         run: npm ci
+      - name: Local photo-to-GLB bridge tests
+        run: python3 -m unittest discover -s reality -p test_photo_to_glb.py
       - name: Reality Asset GLB tests
         run: node --test frontend/tests/reality-asset.test.mjs
       - name: Audio, map and atmosphere unit tests
