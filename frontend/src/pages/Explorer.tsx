@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GraphicsMode } from "@/viewer/motion";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Settings2, Search, Eye, X, House, Camera, Plane, Satellite, BookOpen } from "lucide-react";
+import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Music2, Settings2, Search, Eye, X, House, Camera, Plane, Satellite, BookOpen } from "lucide-react";
 import { Toaster, notifyEngineError } from "@/components/ui/sonner";
 import SearchBar from "@/components/hud/SearchBar";
 import Telemetry from "@/components/hud/Telemetry";
