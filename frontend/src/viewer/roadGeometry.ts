@@ -2,9 +2,9 @@
 export type RoadPoint=[number,number];
 export type RoadVertex=[number,number,number];
 export function cleanRoadPoints(points:readonly RoadPoint[]):RoadPoint[]{
- if(points.some(p=>!p.every(Number.isFinite)))return [];
+ if(points.some(p=>p.length!==2||!p.every(Number.isFinite)))return [];
  const out:RoadPoint[]=[];
- for(const p of points){const last=out.at(-1);if(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>=.001)out.push(p);}
+ for(const p of points){const last=out.at(-1);if(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>=.001)out.push([p[0],p[1]]);}
  return out;
 }
 export function interiorPortal(p:RoadPoint,ox:number,oz:number,size:number,margin:number){
