@@ -155,7 +155,23 @@ export function createMaterials(aniso: number): Materials {
   const roadHeight=tex(canvas(128,512,g=>{g.fillStyle="#808080";g.fillRect(0,0,128,512);const random=seededNoise(12345);for(let i=0;i<12000;i++){const x=Math.floor(random()*128),y=Math.floor(random()*512),n=85+Math.floor(random()*85);g.fillStyle="rgb("+n+","+n+","+n+")";g.fillRect(x,y,1,1);}}),aniso,false);
   // Neutral mineral microrelief for unknown roofs; does not invent a roof type.
   const roofHeight=tex(canvas(128,128,g=>{g.fillStyle="#808080";g.fillRect(0,0,128,128);noise(g,128,128,.25,4800);}),aniso,false);
-  textures.push(facadeHeight,facadeRoughness,roadHeight,roofHeight);
+  // Shared foliage detail: small overlapping leaf clusters, tinted by the tree instance.
+  // One 256px atlas, no extra vegetation geometry or per-tree texture allocations.
+  const leafDetail=tex(canvas(256,256,g=>{
+    g.fillStyle="#b9b9b9";g.fillRect(0,0,256,256);
+    const r=seededNoise(41193);
+    for(let i=0;i<1100;i++){
+      const x=r()*256,y=r()*256,a=r()*Math.PI,rx=2+r()*5,ry=1+r()*2,v=Math.floor(110+r()*125);
+      g.fillStyle=`rgb(${v},${v},${v})`;
+      for(const dx of [-256,0,256])for(const dy of [-256,0,256]){
+        if(x+dx+rx<0||x+dx-rx>256||y+dy+rx<0||y+dy-rx>256)continue;
+        g.beginPath();g.ellipse(x+dx,y+dy,rx,ry,a,0,Math.PI*2);g.fill();
+      }
+    }
+  }),aniso);
+  leafDetail.repeat.set(3,2);
+  const leafHeight=leafDetail.clone();leafHeight.colorSpace=THREE.NoColorSpace;leafHeight.needsUpdate=true;
+  textures.push(facadeHeight,facadeRoughness,roadHeight,roofHeight,leafDetail,leafHeight);
   const groundTex = tGrass.clone();
   groundTex.repeat.set(9000, 9000);
   textures.push(groundTex);
@@ -171,7 +187,7 @@ export function createMaterials(aniso: number): Materials {
     ground: new THREE.MeshStandardMaterial({ map: groundTex, color: "#97a771", roughness: 1 }),
     roads: { major: road(tMajor), minor: road(tMinor), gravel: road(tGravel), paving: road(tPaving), rail: road(tRail) },
     trunk: new THREE.MeshStandardMaterial({ color: "#5a4334", roughness: 1 }),
-    leaves: new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.94, flatShading: false,envMapIntensity:.22 }),
+    leaves: new THREE.MeshStandardMaterial({ color: "#ffffff", map:leafDetail,bumpMap:leafHeight,bumpScale:.035,roughness: 0.92, flatShading: false,envMapIntensity:.25 }),
     dispose: () => {
       disposed=true;
       textures.forEach((t) => t.dispose());
