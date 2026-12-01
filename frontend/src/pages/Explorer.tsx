@@ -375,14 +375,9 @@ export default function Explorer() {
       </aside>}
       {garageEngine&&<GaragePanel engine={garageEngine} profile={garageProfile} onApply={p=>{garageCommitted.current=p;setGarageProfile(p);}} onClose={()=>finishGarage(garageCommitted.current)} onDrive={()=>finishGarage(garageCommitted.current,true)}/>}
       {/* Travel overlay */}
-      <AnimatePresence>
         {travel && travel.phase !== "arriving" && !splash && (
-          <motion.div
-            key="travel"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.45 }}
+          <div
+            role="status"
             className="pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-b from-sky-200/70 via-sky-100/60 to-slate-100/70 backdrop-blur-sm"
             data-testid="travel-overlay"
           >
@@ -395,9 +390,8 @@ export default function Explorer() {
                 {travel.label}
               </p>
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
 
       {/* Splash — RAUS LIVE MODEL */}
       <AnimatePresence>
