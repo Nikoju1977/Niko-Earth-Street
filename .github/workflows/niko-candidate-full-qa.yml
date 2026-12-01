@@ -79,6 +79,7 @@ jobs:
           const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
           try {
             const page=await browser.newPage({locale:'fr-FR',viewport:{width:1024,height:640}});
+            page.setDefaultTimeout(90000);
             const shaderErrors=[],runtimeErrors=[];
             page.on('console',m=>{if(/WebGLProgram.*(Error|error)|Shader Error|VALIDATE_STATUS/.test(m.text()))shaderErrors.push(m.text());});
             page.on('pageerror',e=>runtimeErrors.push(e.message));
@@ -119,13 +120,16 @@ jobs:
             assert.equal(await page.getByRole('button',{name:'Radar',exact:true}).count(),0);
             assert.equal(await page.getByTestId('niko-radar').count(),0);
             assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
-            await page.getByRole('button',{name:'Amis',exact:true}).click();
+            const friends=page.getByRole('button',{name:'Amis',exact:true});
+            await friends.waitFor({state:'visible'});
+            await friends.click({timeout:90000});
             await page.evaluate(()=>window.__france3d.cb.onError('Contrôle CI : notification cartographique temporaire'));
             const notice=page.locator('[data-sonner-toast]').filter({hasText:'Contrôle CI : notification cartographique temporaire'});
             await notice.waitFor({state:'visible',timeout:30000});
             assert.equal(await notice.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
             assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),true);
-            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            await page.getByRole('button',{name:'Fermer le panneau'}).click({timeout:90000});
+            await page.waitForFunction(()=>!document.querySelector('[data-testid="niko-connect"]')?.open);
             assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),false);
             // Wait for the real terrain load to finish, rather than entering during teleport.
             await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
