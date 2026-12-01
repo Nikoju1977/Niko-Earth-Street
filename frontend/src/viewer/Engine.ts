@@ -127,9 +127,12 @@ const TIMES: Record<Exclude<TimeOfDay, "live" | "manual">, SkyPreset> = {
   night: { elev: -18, az: 330, sun: "#8fb0e8", sunI: 0.35, sky: "#1a2847", gnd: "#10141c", hemiI: 0.55, top: "#050914", horizon: "#141f38", exposure: 1.05, lantern: 5.0 },
 };
 
+import {WorldSplatLayer} from "./WorldSplatLayer";
+
 export class Engine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
+  private worldSplats=new WorldSplatLayer(this.scene);
   private sectorStreamer=new SectorStreamer(this.scene);
   private camera: THREE.PerspectiveCamera;
   private mats: Materials;
@@ -349,6 +352,7 @@ export class Engine {
 
   // ---------- public API ----------
   dispose() {
+    this.worldSplats.clear();
     this.disposed = true;
     this.weatherRequest?.abort();this.weatherRequest=null;
     cancelAnimationFrame(this.raf);
@@ -487,7 +491,15 @@ export class Engine {
   }
   clearWorldScan(){const s=this.worldScan;if(!s)return;this.stitchRevision++;this.scene.remove(s.object);s.object.traverse(child=>{if(child instanceof THREE.Mesh||child instanceof THREE.Points){child.geometry.dispose();for(const m of (Array.isArray(child.material)?child.material:[child.material])){const t=(m as THREE.MeshBasicMaterial).map;t?.dispose();m.dispose();}}});this.worldScan=null;this.publish(true);}
   eraseMeasuredScan(){this.clearWorldScan();this.lastMeasured=null;if(this.depthRoom)this.leaveInterior();}
-  private updateWorldScan(){const origin=this.tiles.origin,player=worldToLonLat(origin,this.camera.position.x,this.camera.position.z);this.sectorStreamer.update({lat:player.lat,lon:player.lon,mobile:this.coarse,fps:this.fps,active:!!this.worldScan||!!this.interior||this.busy||this.mode==='fly',position:a=>{const p=lonLatToWorld(origin,a.lat,a.lon),y=verticalPlacement(a,this.tiles.heightAt(p.x,p.z));return y===null?null:new THREE.Vector3(p.x+a.offsetX,y,p.z+a.offsetZ);}});const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=verticalPlacement(s,this.tiles.heightAt(anchor.x,anchor.z));if(y===null){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y,anchor.z+s.offsetZ);s.object.visible=true;}
+  async importLocalSplat(file:File,size:number,axis:"y"|"z"){
+   if(this.disposed||this.busy||this.mode!=="walk"||this.interior||this.contextLost||this.renderFailed)throw Error("Passez à pied en extérieur et attendez la fin du chargement");
+   const dir=this.camera.getWorldDirection(new THREE.Vector3());dir.y=0;if(dir.lengthSq()<.001)dir.set(0,0,-1);dir.normalize();
+   const x=this.camera.position.x+dir.x*5,z=this.camera.position.z+dir.z*5;
+   const anchor=worldToLonLat(this.tiles.origin,x,z);if(this.tiles.heightAt(x,z)===null)throw Error("Terrain en cours de chargement");
+   const count=await this.worldSplats.load(file,anchor,this.coarse,size,axis);this.updateWorldScan();return count;
+  }
+  clearLocalSplat(){this.worldSplats.clear();}
+  private updateWorldScan(){this.worldSplats.update(a=>{const origin=this.tiles.origin,p=lonLatToWorld(origin,a.lat,a.lon);if(Math.hypot(p.x-this.camera.position.x,p.z-this.camera.position.z)>120||this.interior||this.mode==="fly")return null;const y=this.tiles.heightAt(p.x,p.z);return y===null?null:new THREE.Vector3(p.x,y,p.z);});const origin=this.tiles.origin,player=worldToLonLat(origin,this.camera.position.x,this.camera.position.z);this.sectorStreamer.update({lat:player.lat,lon:player.lon,mobile:this.coarse,fps:this.fps,active:!!this.worldScan||!!this.interior||this.busy||this.mode==='fly',position:a=>{const p=lonLatToWorld(origin,a.lat,a.lon),y=verticalPlacement(a,this.tiles.heightAt(p.x,p.z));return y===null?null:new THREE.Vector3(p.x+a.offsetX,y,p.z+a.offsetZ);}});const s=this.worldScan;if(!s)return;const p=this.camera.position,o=this.tiles.origin,anchor=lonLatToWorld(o,s.lat,s.lon);if(horizontalDistance(s,worldToLonLat(o,p.x,p.z))>200){s.object.visible=false;return;}const y=verticalPlacement(s,this.tiles.heightAt(anchor.x,anchor.z));if(y===null){s.object.visible=false;return;}s.object.position.set(anchor.x+s.offsetX,y,anchor.z+s.offsetZ);s.object.visible=true;}
   getPhotoFix(){return this.photoFix?{...this.photoFix}:null;}
   setPrivateFootprint(fix:Fix,calibration:Calibration,model:HomeModel){if(!validFix(fix)||Math.abs(fix.lat)>85||fix.accuracy>5||!validHome(model)||!validCalibration(calibration,model.width,model.depth,model.height))return false;this.clearPrivateFootprint();this.geoFootprint={fix:{...fix},calibration:{...calibration},width:model.width,depth:model.depth,height:model.height};this.updatePrivateFootprint();return true;}
   clearPrivateFootprint(){if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();this.geoOutline=null;}this.geoFootprint=null;this.geoOutlineKey="";}
