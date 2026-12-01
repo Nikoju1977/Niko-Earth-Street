@@ -9,7 +9,7 @@ import { verticalFlight, approach, FLIGHT_MAX_MS, type FlightState, type FlightP
 import { MuscleCar } from "./MuscleCar";
 import {GarageStage} from "./GarageStage";
 import type {RaveStadium} from "./RaveStadium";
-import {normalizeSpectrum,quietSpectrum,type Spectrum} from "./psyAudio";
+import type {Spectrum} from "./psyAudio";
 import {loadGarage,normalizeGarage,type GarageProfile} from "./garageProfile";
 import { Walker } from "./Walker";
 import { loadAvatar, normalizeAvatar, prefersReferenceAvatar, type AvatarProfile } from "./avatarProfile";
@@ -139,9 +139,6 @@ export class Engine {
   private tiles: TileManager;
   private survey: SurveyLayer;
   private streetMesh: StreetLayer;
-  private raveLight=new THREE.DirectionalLight(0xe063d7,0);
-  private raveTarget=0;
-  private raveSpectrum=quietSpectrum();
   private sun = new THREE.DirectionalLight();
   private hemi = new THREE.HemisphereLight();
   private atmosphere: Atmosphere;
@@ -210,7 +207,6 @@ export class Engine {
   private garageStage:GarageStage|null=null;
   private stadium:RaveStadium|null=null;
   private stadiumLook:{yaw:number;pitch:number}|null=null;
-  private stadiumPlayers:RemotePlayer[]=[];
   private walker=new Walker();
   private referenceAvatarRequest=0;
   private referenceAvatarChoice:"auto"|"manual"|"procedural"="auto";
@@ -293,7 +289,7 @@ export class Engine {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.075;
     this.sun.shadow.radius=2;
-    this.scene.add(this.sun, this.sun.target, this.hemi,this.raveLight,this.raveLight.target);
+    this.scene.add(this.sun, this.sun.target, this.hemi);
 
     // Sky dome + sun disc
     this.atmosphere=new Atmosphere(this.renderer,this.scene,this.coarse);
@@ -504,7 +500,7 @@ export class Engine {
 
   leaveInterior(){if(!this.interior)return;this.privateHome=false;this.photoRoom=false;this.depthRoom=false;this.photoFix=null;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.publish(true);}
   scanInterior(){return this.privateHome?null:this.interior?.scan()??null;}
-  setRemotePlayers(players:RemotePlayer[]){this.stadiumPlayers=players;this.remotes.set(players);this.stadium?.setPlayers(players);}
+  setRemotePlayers(players:RemotePlayer[]){this.remotes.set(players);}
   setTraffic(enabled:boolean){this.traffic.setEnabled(enabled);this.publish(true);}
   setStreetMesh(enabled:boolean) { this.streetMesh.setEnabled(enabled); this.publish(true); }
 
@@ -1095,17 +1091,15 @@ export class Engine {
   alignStadiumScan(rotation:number,offset:number,scale:number){this.stadium?.alignScan(rotation,offset,scale);}
   clearStadiumScan(){this.stadium?.clearScan();}
   setRaveLight(energy:number){this.setRaveSpectrum({bass:energy,mids:0,highs:0,energy});}
-  setRaveSpectrum(value:Spectrum){this.raveSpectrum=normalizeSpectrum(value);this.raveTarget=this.raveSpectrum.energy*.65;this.stadium?.setSpectrum(this.raveSpectrum);}
+  setRaveSpectrum(_value:Spectrum){ /* Retired Rave compatibility. */ }
   setPsyPreset(p:unknown){this.stadium?.setPsyPreset(p);}
   setPsyIntensity(v:number){this.stadium?.setPsyIntensity(v);}
 
   private renderFrame(dt:number){
-    if(this.stadium){try{const k=this.keys,forward=THREE.MathUtils.clamp((k.has("KeyW")||k.has("ArrowUp")?1:0)-(k.has("KeyS")||k.has("ArrowDown")?1:0)+this.analog.y,-1,1),side=THREE.MathUtils.clamp((k.has("KeyD")||k.has("ArrowRight")?1:0)-(k.has("KeyA")||k.has("ArrowLeft")?1:0)+this.analog.x,-1,1);withSceneExposure(this.renderer,"stadium",()=>this.stadium!.update(this.renderer,this.camera.aspect,this.yaw,this.pitch,forward,side,k.has("ShiftLeft")||k.has("ShiftRight"),dt,this.raveTarget));this.publish(false);}catch(err){console.error("Stadium render failed",err);this.exitStadium();this.cb.onError("Rendu du stade interrompu.");}return;}
     if(this.garageStage){try{withSceneExposure(this.renderer,"garage",()=>this.garageStage!.render(this.renderer,this.camera.aspect,this.scene.environment));}catch(err){console.error("Garage render failed",err);this.closeGarage();this.cb.onError("Garage indisponible : fermez le panneau pour reprendre.");}return;}
     if(this.interior){const k=this.keys,forward=THREE.MathUtils.clamp((k.has("KeyW")||k.has("ArrowUp")?1:0)-(k.has("KeyS")||k.has("ArrowDown")?1:0)+this.analog.y,-1,1),side=THREE.MathUtils.clamp((k.has("KeyD")||k.has("ArrowRight")?1:0)-(k.has("KeyA")||k.has("ArrowLeft")?1:0)+this.analog.x,-1,1);this.interior.update(dt,this.yaw,this.pitch,forward,side,k.has("ShiftLeft")||k.has("ShiftRight"),this.camera.aspect);withSceneExposure(this.renderer,"interior",()=>this.renderer.render(this.interior!.scene,this.interior!.camera));this.publish(false);return;}
     this.step(dt);
     const p = this.camera.position;
-    this.raveLight.intensity=THREE.MathUtils.lerp(this.raveLight.intensity,this.mode==="walk"?this.raveTarget:0,1-Math.exp(-dt*2));this.raveLight.position.set(p.x+8,p.y+12,p.z+5);this.raveLight.target.position.copy(p);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
 
     // Sky, sun and shadow frustum follow the camera
