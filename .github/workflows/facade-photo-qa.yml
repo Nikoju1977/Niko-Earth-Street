@@ -1,0 +1,88 @@
+name: Real facade calibration and local photo availability
+on:
+  push:
+    branches: ['upgrade/all-mode-resilience']
+    paths: ['.github/workflows/facade-photo-qa.yml','frontend/src/viewer/facadePhoto.ts','frontend/src/components/StreetPhotos.tsx','frontend/src/viewer/TileManager.ts']
+permissions:
+  contents: read
+jobs:
+  public-catalogue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Query public village centre only, never a user's physical GPS
+        run: |
+          node --experimental-strip-types --input-type=module <<'JS'
+          import {nearbyStreetPhotos} from './frontend/src/viewer/streetPhotos.ts';
+          const p=await nearbyStreetPhotos(47.559508,-1.401836,AbortSignal.timeout(20000));
+          console.log('LICENSED_LOCAL_PHOTOS',p.length);
+          for(const a of p.slice(0,3)) console.log(JSON.stringify({id:a.id,license:a.license,date:a.date,heading:a.heading,accuracy:a.accuracy,distance:a.distance}));
+          if(!p.length)console.log('NO_COMPATIBLE_PHOTO_IN_QUERY_RADIUS');
+          else{
+            const r=await fetch(p[0].image,{signal:AbortSignal.timeout(15000),headers:{Origin:'https://nikoju1977.github.io'}});
+            console.log('PHOTO_HTTP',r.status,'CORS',r.headers.get('access-control-allow-origin'),'TYPE',r.headers.get('content-type'));
+            if(!r.ok)throw Error('Photo inaccessible');
+            await r.body?.cancel();
+          }
+          JS
+  projection:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+        working-directory: frontend
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/qa/node_modules/.bin/playwright" install --with-deps chromium
+          cat > frontend/facade-qa.html <<'HTML'
+          <!doctype html><meta charset="utf-8"><body><script type="module">
+          import * as T from 'three';
+          import {rectifyFacade} from './src/viewer/facadePhoto.ts';
+          import {TileManager} from './src/viewer/TileManager.ts';
+          import {makeOrigin} from './src/viewer/geo.ts';
+          const src=document.createElement('canvas');src.width=src.height=256;
+          const c=src.getContext('2d');c.fillStyle='#be7950';c.fillRect(0,0,256,256);c.fillStyle='#234d80';c.fillRect(40,40,65,90);c.fillRect(150,40,65,90);c.fillStyle='#43352d';c.fillRect(110,145,44,111);
+          const image=new Image();image.src=src.toDataURL();await image.decode();
+          const canvas=rectifyFacade(image,[[0,0],[1,0],[1,1],[0,1]]);
+          const scene=new T.Scene(),group=new T.Group();scene.add(group);
+          const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([3,0,-8,-3,4,-8,-3,0,-8,3,0,-8,3,4,-8,-3,4,-8],3));g.computeVertexNormals();
+          // Front-facing wall relative to the camera, same six-vertex wallLoop ordering.
+          const wall=new T.Mesh(g,new T.MeshStandardMaterial({color:'#aaa',side:T.DoubleSide}));wall.name='facade-wall';group.add(wall);
+          const cam=new T.PerspectiveCamera(60,800/450,.1,100);cam.position.set(0,2,0);cam.lookAt(0,2,-8);
+          const manager=Object.create(TileManager.prototype);manager.tiles=new Map([['fixture',{group}]]);manager.origin=makeOrigin(47.559508,-1.401836);manager.aniso=4;
+          manager.applyFacade(cam,canvas,{lat:47.559508,lon:-1.401836,author:'synthetic QA',license:'CC0-1.0'});
+          const overlay=group.children.find(o=>o.userData.facadeKey);
+          if(!overlay||!overlay.material.map)throw Error('No facade overlay');if(overlay.geometry.attributes.uv.getX(0)!==1||overlay.geometry.attributes.uv.getX(2)!==0)throw Error('Mirrored photograph');
+          let rejected=false;try{manager.applyFacade(cam,canvas,{lat:48,lon:-1,author:'fixture',license:'CC0-1.0'});}catch{rejected=true;}
+          if(!rejected)throw Error('Distant photo accepted');
+          const renderer=new T.WebGLRenderer();renderer.setSize(800,450);document.body.appendChild(renderer.domElement);
+          scene.add(new T.HemisphereLight(0xffffff,0x444444,3));renderer.render(scene,cam);
+          window.facadeQA={overlay:!!overlay,map:!!overlay.material.map,rejected,gl:renderer.getContext().getError(),width:canvas.width};
+          </script>
+          HTML
+          (cd frontend && npm run dev -- --host 127.0.0.1) > "$RUNNER_TEMP/vite.log" 2>&1 &
+          for n in {1..30}; do curl -fsS http://127.0.0.1:5173/facade-qa.html >/dev/null && break; sleep 1; done
+          cat > "$RUNNER_TEMP/qa/test.mjs" <<'JS'
+          import {chromium} from 'playwright';import assert from 'node:assert/strict';
+          const b=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+          try{const p=await b.newPage();p.on('pageerror',e=>console.log('PAGE_ERROR',e.message));await p.goto('http://127.0.0.1:5173/facade-qa.html');await p.waitForFunction(()=>window.facadeQA);const d=await p.evaluate(()=>window.facadeQA);assert.deepEqual(d,{overlay:true,map:true,rejected:true,gl:0,width:512});console.log('FACADE_RENDER_VERIFIED',JSON.stringify(d));await p.screenshot({path:process.env.RUNNER_TEMP+'/facade-fixture.png'});}finally{await b.close();}
+          JS
+          node "$RUNNER_TEMP/qa/test.mjs"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: facade-render-fixture-not-a-real-house
+          path: ${{ runner.temp }}/facade-fixture.png
+          retention-days: 7

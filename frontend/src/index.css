@@ -1,0 +1,562 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/space-grotesk";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: 'Space Grotesk Variable', sans-serif;
+    --font-sans: 'Geist Variable', sans-serif;
+    --font-mono: 'JetBrains Mono Variable', monospace;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --color-signal: #00F5D4;
+    --color-sky: #38BDF8;
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+    --animate-pulse-tile: pulse-tile 1.1s ease-in-out infinite;
+    --animate-rise-in: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pulse-tile {
+    0%, 100% { opacity: 0.45; transform: scale(0.86); }
+    50% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes rise-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+:root {
+    --background: #090D14;
+    --foreground: #F8FAFC;
+    --card: #0D1522;
+    --card-foreground: #F1F5F9;
+    --popover: #0D1522;
+    --popover-foreground: #F1F5F9;
+    --primary: #00F5D4;
+    --primary-foreground: #042F2E;
+    --secondary: #1E293B;
+    --secondary-foreground: #E2E8F0;
+    --muted: #1E293B;
+    --muted-foreground: #94A3B8;
+    --accent: #13263A;
+    --accent-foreground: #E2E8F0;
+    --destructive: #F87171;
+    --border: rgba(148, 163, 184, 0.18);
+    --input: rgba(148, 163, 184, 0.22);
+    --ring: #00F5D4;
+    --chart-1: #00F5D4;
+    --chart-2: #38BDF8;
+    --chart-3: #34D399;
+    --chart-4: #FBBF24;
+    --chart-5: #F87171;
+    --radius: 0.75rem;
+    --sidebar: #0D1522;
+    --sidebar-foreground: #F1F5F9;
+    --sidebar-primary: #00F5D4;
+    --sidebar-primary-foreground: #042F2E;
+    --sidebar-accent: #13263A;
+    --sidebar-accent-foreground: #E2E8F0;
+    --sidebar-border: rgba(148, 163, 184, 0.18);
+    --sidebar-ring: #00F5D4;
+}
+
+.dark {
+    --background: #090D14;
+    --foreground: #F8FAFC;
+    --card: #0D1522;
+    --card-foreground: #F1F5F9;
+    --popover: #0D1522;
+    --popover-foreground: #F1F5F9;
+    --primary: #00F5D4;
+    --primary-foreground: #042F2E;
+    --secondary: #1E293B;
+    --secondary-foreground: #E2E8F0;
+    --muted: #1E293B;
+    --muted-foreground: #94A3B8;
+    --accent: #13263A;
+    --accent-foreground: #E2E8F0;
+    --destructive: #F87171;
+    --border: rgba(148, 163, 184, 0.18);
+    --input: rgba(148, 163, 184, 0.22);
+    --ring: #00F5D4;
+    --chart-1: #00F5D4;
+    --chart-2: #38BDF8;
+    --chart-3: #34D399;
+    --chart-4: #FBBF24;
+    --chart-5: #F87171;
+    --sidebar: #0D1522;
+    --sidebar-foreground: #F1F5F9;
+    --sidebar-primary: #00F5D4;
+    --sidebar-primary-foreground: #042F2E;
+    --sidebar-accent: #13263A;
+    --sidebar-accent-foreground: #E2E8F0;
+    --sidebar-border: rgba(148, 163, 184, 0.18);
+    --sidebar-ring: #00F5D4;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    overflow: hidden;
+    }
+  html {
+    @apply font-sans;
+    }
+}
+
+/* RAUS World Edition: CSS only, no extra runtime dependencies. */
+.raus-world { --raus-panel: rgba(10,19,24,.92); --raus-edge: rgba(202,224,220,.25); --raus-mint: #8af0ca; }
+.raus-world [data-testid="world-header"] { top: max(12px,env(safe-area-inset-top)); left: max(12px,env(safe-area-inset-left)); right: max(12px,env(safe-area-inset-right)); z-index: 25; }
+.raus-world [data-testid="world-header"] > div:first-child { max-width: 390px; }
+.raus-world [data-testid="address-search"] form, .raus-world [data-testid="slider-time-of-day"], .raus-world [role="group"][aria-label="Mode de déplacement"], .raus-world [data-testid="btn-controls-help"], .raus-world [data-testid="hud-telemetry"] { background:var(--raus-panel); border-color:var(--raus-edge); box-shadow:0 6px 24px #0005; backdrop-filter:none; }
+.raus-world [data-testid="address-search"] form { min-height:48px; }
+.raus-world [data-testid="address-search"] input { font-size:16px; }
+.raus-world [data-testid="search-results"] { max-height:min(45dvh,320px); }
+.raus-world [data-testid="world-header"] button[aria-pressed="true"] { background:var(--raus-mint); color:#102820; }
+.raus-world [data-testid="world-header"] button { min-height:36px; }
+.raus-world [data-testid="hud-attribution"] { background:rgba(5,12,16,.82); color:#d5e0e0; padding:5px 8px; border-radius:6px; font-size:10px; }
+.raus-world [data-testid="gps-info-box"] { background:var(--raus-panel); color:#f0f8f6; border-color:var(--raus-edge); backdrop-filter:none; }
+.raus-world [data-testid="gps-info-box"] p { color:#e4eeea; }
+.raus-world [data-testid="world-minimap"] { border:2px solid #e4eee6; box-shadow:0 4px 20px #0006; }
+.raus-world .world-focus { position:absolute; z-index:26; right:max(14px,env(safe-area-inset-right)); bottom:max(14px,env(safe-area-inset-bottom)); background:var(--raus-panel); color:#f1faf6; border:1px solid var(--raus-edge); border-radius:12px; min-height:44px; padding:10px 15px; font-weight:600; font-size:12px; }
+.raus-world .world-status { position:absolute; z-index:21; right:max(14px,env(safe-area-inset-right)); bottom:70px; color:#f1faf6; background:var(--raus-panel); border:1px solid var(--raus-edge); border-radius:12px; padding:10px 14px; display:flex; gap:16px; pointer-events:none; font-variant-numeric:tabular-nums; }
+.raus-world .world-status span { display:block; font-size:10px; color:#aabfbb; }
+.raus-world .world-status strong { font-size:19px; font-weight:600; }
+.raus-world [data-testid="touch-pad"] { touch-action:none; }
+.raus-world [data-testid^="touch-"]:not([data-testid="touch-pad"]) { touch-action:none; min-width:48px; min-height:48px; background:#0a131de0; border-color:#c5d9d65c; backdrop-filter:none; }
+.raus-world [data-testid^="touch-"][aria-pressed="true"] { background:#7ce6bd; color:#102820; }
+.raus-world button:focus-visible, .raus-world a:focus-visible { outline:2px solid #8af0ca; outline-offset:3px; }
+.raus-world[data-immersive="true"] [data-testid="world-header"] > div:first-child,
+.raus-world[data-immersive="true"] [data-testid="world-header"] > div:last-child > div,
+.raus-world[data-immersive="true"] [data-testid="gps-info-box"],
+.raus-world[data-immersive="true"] [data-testid="world-minimap"],
+.raus-world[data-immersive="true"] [data-testid="hud-crosshair"],
+.raus-world[data-immersive="true"] [data-testid="hud-telemetry"],
+.raus-world[data-immersive="true"] [data-testid="world-radar"],
+.raus-world[data-immersive="true"] [data-testid="hud-lock-hint"],
+.raus-world[data-immersive="true"] .world-status { display:none !important; }
+/* Attribution and escape from cinema mode remain available. */
+.raus-world[data-immersive="true"] [data-testid="world-header"] { pointer-events:none; align-items:flex-end; }
+.raus-world[data-immersive="true"] [data-testid="hud-attribution"] { pointer-events:auto; }
+@media (max-width: 1023px), (pointer:coarse) {
+ .raus-world [data-testid="world-header"] { gap:8px; }
+ .raus-world [data-testid="world-header"] > div:last-child { align-items:flex-start; gap:5px; }
+ .raus-world [data-testid="world-header"] > div:last-child > div { justify-content:flex-start; }
+ .raus-world [data-testid="world-header"] button { min-height:44px; }
+ .raus-world [data-testid="world-minimap"] { width:104px; height:104px; left:auto; right:max(12px,env(safe-area-inset-right)); bottom:68px; }
+ .raus-world [data-testid="world-minimap"] canvas { max-width:100%; max-height:100%; }
+ .raus-world [data-testid="gps-info-box"] { left:auto; right:12px; bottom:180px; max-width: min(45vw,220px); }
+ .raus-world .world-status { bottom: max(14px,env(safe-area-inset-bottom)); left:50%; right:auto; transform:translateX(-50%); padding:6px 10px; gap:8px; display:none; }
+ .raus-world [data-testid="hud-telemetry"] { position:absolute; bottom:125px; left:0; max-height:35dvh; overflow:auto; }
+ .raus-world [data-testid="world-radar"] { display:none; }
+ .raus-world [data-testid="world-header"] [data-testid="slider-time-of-day"] button { padding:7px; }
+}
+@media (max-height: 480px) {
+ .raus-world [data-testid="gps-info-box"] { display:none; }
+ .raus-world [data-testid="world-header"] { flex-direction:row; align-items:flex-start; }
+ .raus-world [data-testid="world-header"] > div:first-child { max-width: min(43vw,360px); }
+ .raus-world [data-testid="world-header"] > div:last-child { align-items:flex-end; }
+ .raus-world [data-testid="world-header"] > div:last-child > div { justify-content:flex-end; }
+ .raus-world [data-testid="world-header"] button { min-height:36px; }
+ .raus-world [data-testid="splash-screen"] > div:last-child { overflow:auto; align-items:flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .raus-world *, .raus-world *::before, .raus-world *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+@media (min-width:1024px) and (pointer:fine) { .raus-world [data-testid="world-radar"] { bottom:140px; } }
+
+/* RAUS / original open-world design language. No GTA brand or assets. */
+.raus-world { --raus-panel:rgba(12,18,24,.94); --raus-edge:rgba(226,223,214,.23); --raus-mint:#f3ad8b; --raus-ink:#f7f3eb; --raus-gold:#ffc49c; --raus-sea:#94d9d1; }
+.raus-world[data-testid="france-3d-explorer-container"] { color:var(--raus-ink); }
+.raus-world [data-testid="world-header"] > div:first-child > div:first-child { padding:9px 12px; border:1px solid var(--raus-edge); background:var(--raus-panel); border-radius:9px; }
+.raus-world [data-testid="world-header"] [data-testid="hud-current-place"] { color:#eee0cf; font-size:12px; }
+.raus-world [data-testid="address-search"] button[type="submit"] { background:var(--raus-gold);color:#251711; }
+.raus-world [data-testid="world-header"] button[aria-pressed="true"] { background:var(--raus-gold);color:#251711; }
+.raus-world .world-focus { border-radius:8px; letter-spacing:.04em; }
+.raus-world .world-status { border-radius:8px; border-left:3px solid var(--raus-gold); }
+.raus-world .world-status strong { font-family:var(--font-heading),sans-serif; font-size:24px; }
+.raus-world [data-testid="world-minimap"] { border:2px solid #e6e3d8; box-shadow:0 6px 24px #0009; }
+.raus-world .aaa-actions { display:flex; flex-wrap:wrap; align-items:center; gap:5px; background:var(--raus-panel); border:1px solid var(--raus-edge); padding:4px; border-radius:8px; max-width:100%; }
+.raus-world .aaa-actions button, .raus-world .aaa-actions select { min-height:40px; background:#141e25; color:var(--raus-ink); border:1px solid #ffffff20; border-radius:5px; padding:6px 9px; font-size:12px; }
+.raus-world .aaa-actions select { max-width:140px; }
+.raus-world .aaa-route { position:absolute; z-index:23; left:max(14px,env(safe-area-inset-left)); top:154px; width:min(340px,calc(100vw - 28px)); pointer-events:auto; background:var(--raus-panel); border:1px solid var(--raus-edge); border-left:3px solid var(--raus-sea); border-radius:8px; padding:12px; color:var(--raus-ink); box-shadow:0 6px 20px #0006; }
+.raus-world .aaa-route strong { display:block; font-size:15px; overflow-wrap:anywhere; }
+.raus-world .aaa-route p { font-size:12px; margin:4px 0; color:#d5dfdf; }
+.raus-world .aaa-route button { min-height:44px; margin-top:4px; padding:6px 12px; border:1px solid var(--raus-edge); border-radius:6px; }
+.raus-world[data-immersive="true"] .aaa-route { display:none; }
+.raus-world [data-testid="splash-screen"] [data-testid="address-search"] { max-width:460px;margin:auto; }
+.raus-world [data-testid="splash-screen"] .world-tagline { font-family:var(--font-heading),sans-serif;font-weight:650;font-size:clamp(24px,5vw,46px);letter-spacing:-.045em;line-height:1.05;color:#fff4e8;margin:14px 0 0; }
+@media (max-width:1023px),(pointer:coarse) { .raus-world .aaa-actions button,.raus-world .aaa-actions select { min-height:44px; } .raus-world .aaa-route { top:auto;bottom:calc(132px + env(safe-area-inset-bottom)); width:min(230px,calc(100vw - 130px));padding:8px; } }
+@media (max-height:480px) { .raus-world .aaa-route { top:auto;bottom:118px;left:auto;right:12px;max-width:230px; } .raus-world .aaa-route p { margin:2px 0; } .raus-world .aaa-actions button,.raus-world .aaa-actions select { min-height:36px; } }
+
+.raus-world[data-immersive="true"] .aaa-actions { display:none !important; }
+
+/* Photoreal V6.1 – responsive motion controls */
+.raus-world .world-options{max-width:min(420px,calc(100vw - 24px));background:var(--raus-panel);border:1px solid var(--raus-edge);border-radius:10px;color:var(--raus-ink);pointer-events:auto}
+.raus-world .world-options summary{padding:10px 12px;min-height:44px;cursor:pointer;font-size:12px;font-weight:650}
+.raus-world .world-options[open]{max-height:min(50dvh,410px);overflow:auto;overscroll-behavior:contain}
+.raus-world .world-settings{display:grid;gap:8px;padding:8px 12px;font-size:12px}
+.raus-world .world-settings label{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.raus-world .world-settings input[type=range]{width:40%;accent-color:var(--raus-gold)}
+.raus-world .world-settings select{background:#17242d;color:#fff;padding:6px;border-radius:4px}
+.raus-world .world-touch{align-items:flex-end;gap:12px;touch-action:none;user-select:none;bottom:max(14px,env(safe-area-inset-bottom))}
+.raus-world .world-stick{position:relative;width:clamp(104px,27vw,144px);aspect-ratio:1;border:1px solid #fff6;border-radius:50%;background:#10232f7d;touch-action:none;box-shadow:0 4px 16px #0005}
+.raus-world .world-stick-ring{position:absolute;inset:16%;border-radius:50%;border:1px dashed #fff5;pointer-events:none}
+.raus-world .world-stick-knob{position:absolute;width:37%;aspect-ratio:1;border:1px solid #f7f3eb;background:#f3ad8b99;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+.raus-world .world-touch-keys{display:flex;flex-direction:column;gap:6px}
+.raus-world .world-move-key{display:flex;align-items:center;justify-content:center;min-width:50px;min-height:48px;color:#fff;font-size:10px;border:1px solid #fff5;border-radius:12px;background:#10232faa;touch-action:none}
+.raus-world .world-move-key[aria-pressed=true]{background:#f3ad8b;color:#18110e}
+.raus-world[data-immersive=true] .world-options{display:none!important}
+@media (pointer:coarse){.raus-world [data-testid=world-header]{pointer-events:none}.raus-world [data-testid=world-header]>div{pointer-events:auto}.raus-world .world-options{max-width:min(360px,calc(100vw - 24px))}.raus-world [data-testid=world-minimap]{bottom:74px}.raus-world [data-testid=gps-info-box]{display:none}}
+@media (max-height:480px){.raus-world .world-stick{width:104px}.raus-world .world-options[open]{max-height:44dvh}}
+
+.raus-world .world-speedometer{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);pointer-events:none;z-index:23;padding:8px 18px;min-width:112px;text-align:center;border-radius:12px;border:1px solid #ffffff3d;background:#0c1218da;color:#f7f3eb;font-variant-numeric:tabular-nums}.world-speedometer strong{display:block;font-size:30px;font-weight:650;line-height:1}.world-speedometer span{font-size:10px;letter-spacing:.08em;color:#f3ad8b}@media(max-width:480px){.raus-world .world-speedometer{bottom:14px;padding:5px 8px;min-width:80px}.world-speedometer strong{font-size:23px}.world-speedometer span{font-size:8px}}
+
+.raus-world .world-car-options{position:absolute;z-index:24;right:14px;bottom:190px;display:flex;align-items:center;gap:6px;padding:5px;border:1px solid #fff4;background:#0c1218e8;border-radius:8px;color:#fff;font-size:11px;pointer-events:auto}.world-car-options button,.world-car-options label{min-height:44px;display:flex;align-items:center;gap:5px;padding:4px 8px}.world-car-options input{width:32px;height:28px;cursor:pointer}@media(max-height:480px){.raus-world .world-car-options{bottom:70px;right:12px;flex-direction:column}}
+
+.world-rpm{height:5px;border-radius:4px;background:#ffffff25;overflow:hidden;margin:5px 0}.world-rpm i{display:block;height:100%;background:linear-gradient(90deg,#94d9d1 0%,#ffc49c 70%,#ff5757 100%);transition:width .12s linear}
+
+.world-flight-readout{display:block;color:#94d9d1!important;font-weight:650}.raus-world .world-car-options{max-width:calc(100vw - 24px);flex-wrap:wrap}.raus-world .world-car-options button[data-testid=car-flight-toggle]{background:#22505c;color:#fff;border-radius:6px}.raus-world .world-touch-keys{max-height:44dvh;flex-wrap:wrap;align-content:flex-start}@media(max-height:480px){.raus-world .world-touch-keys{max-height:132px}.raus-world .world-car-options{bottom:68px;max-width:170px}}
+
+/* Local radio and engine sound. Controls stay compact, independent volumes. */
+.raus-world .world-radio{position:absolute;z-index:28;top:calc(180px + env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));width:min(310px,calc(100vw - 24px));color:#f7f3eb;background:#0c1218e8;border:1px solid #ffffff36;border-radius:10px;pointer-events:auto;font-size:12px}
+.raus-world .world-radio:not([open]){width:max-content}.world-radio summary{padding:10px 12px;min-height:44px;cursor:pointer;font-weight:650}
+.world-radio-panel{display:grid;gap:8px;padding:8px 12px 12px;max-height:42dvh;overflow:auto;overscroll-behavior:contain}
+.world-radio-panel label{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:5px}
+.world-radio-panel input[type=range]{width:45%;accent-color:#f3ad8b}
+.world-radio-panel select,.world-radio-panel button,.world-radio-panel a{min-height:40px;padding:7px;border-radius:6px;border:1px solid #ffffff30;color:#f7f3eb;background:#17242d}
+.world-radio-panel select{width:100%}.world-radio-panel button[aria-pressed=true]{background:#94d9d1;color:#15232c}
+.world-radio-panel button:disabled{opacity:.45}.world-radio-panel a{display:inline-flex;align-items:center;text-decoration:none}
+.world-radio-file input{max-width:100%;font-size:11px}.world-radio-actions{display:flex;flex-wrap:wrap;gap:5px}.world-radio-title{overflow-wrap:anywhere;font-weight:600}.world-radio-panel small{color:#b4c5c6;font-size:10px}
+.raus-world .world-radio[data-immersive=true]{top:max(12px,env(safe-area-inset-top))}
+@media(max-height:480px){.raus-world .world-radio{top:calc(118px + env(safe-area-inset-top));width:min(285px,42vw)}.world-radio-panel{max-height:42dvh}}
+@media(pointer:coarse){.world-radio-panel button,.world-radio-panel a{min-height:44px}}
+
+.raus-world .world-walk-camera{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:126px;z-index:24;min-height:44px;padding:8px 13px;border:1px solid #fff4;border-radius:8px;color:#f7f3eb;background:#0c1218e8;pointer-events:auto;font-size:12px}@media(max-height:480px){.raus-world .world-walk-camera{bottom:68px}}
+
+.raus-world .world-radio summary{color:#fff;background:#22505c;border-radius:9px;min-height:44px}.raus-world .world-radio[open] summary{border-radius:9px 9px 0 0}.world-radio-panel [role=status]{color:#94d9d1}
+
+.niko-destination,.niko-mode-extra,.niko-car-extra{pointer-events:auto;background:#101b25e8;color:#f5eee7;border:1px solid #ffffff34;border-radius:8px;font-size:12px}.niko-destination summary,.niko-mode-extra summary,.niko-car-extra summary{padding:10px 12px;min-height:40px;cursor:pointer;font-weight:650}.niko-destination[open]{padding-bottom:5px}.niko-mode-extra{position:relative}.niko-extra-inner{position:absolute;right:0;top:100%;width:min(270px,90vw);display:grid;gap:6px;background:#101b25f7;border:1px solid #ffffff34;border-radius:8px;padding:8px;z-index:45}.niko-traffic-status{position:absolute;z-index:21;top:calc(132px + env(safe-area-inset-top));left:14px;color:#e3e7e5;background:#0c1218bb;border-radius:6px;padding:5px 8px;font:11px var(--font-mono),monospace;pointer-events:none}.niko-car-extra[open]{position:relative}.raus-world [data-testid=hud-attribution]{max-width:320px;font-size:8px;line-height:1.25}.raus-world [data-testid=world-header] button[data-testid=btn-toggle-walk-mode],.raus-world [data-testid=world-header] button[data-testid=btn-toggle-car-mode]{min-height:42px;padding:8px 14px;font-size:13px}.raus-world .world-car-options{bottom:165px}.raus-world .world-radio{top:calc(164px + env(safe-area-inset-top))}@media(pointer:coarse){.raus-world .world-car-options{bottom:92px;max-width:180px}.raus-world .world-car-options button[data-testid=car-flight-toggle]{display:none}.raus-world .world-car-options button{min-height:38px}.raus-world .world-car-options label{min-height:38px}.niko-traffic-status{top:calc(118px + env(safe-area-inset-top))}.raus-world .world-radio{top:calc(145px + env(safe-area-inset-top))}}@media(max-height:480px){.niko-traffic-status{top:78px}.raus-world .world-radio{top:104px}.raus-world .world-car-options{bottom:65px;max-width:130px}.raus-world .world-car-options button:not([data-testid=car-flight-toggle]){min-height:32px}.niko-mode-extra summary{min-height:32px}.niko-destination summary{min-height:32px}}
+
+.niko-connect{position:absolute;z-index:32;right:12px;top:calc(165px + env(safe-area-inset-top));max-width:min(360px,calc(100vw - 24px));background:#0d1924f5;border:1px solid #ffffff38;border-radius:10px;color:#fff;pointer-events:auto;font-size:12px}.niko-connect summary{cursor:pointer;padding:12px 14px;min-height:44px;background:#22505c;border-radius:9px;font-weight:650}.niko-connect-panel{display:grid;gap:8px;padding:10px;max-height:50dvh;overflow:auto;overscroll-behavior:contain}.niko-connect-panel label{display:grid;gap:4px}.niko-connect-panel input:not([type=checkbox]){width:100%;min-width:0;background:#17242d;border:1px solid #ffffff38;color:#fff;border-radius:6px;padding:8px}.niko-connect-panel button{background:#203e49;border:1px solid #ffffff38;color:#fff;padding:8px;border-radius:6px;min-height:36px}.niko-connect-panel button:disabled{opacity:.45}.niko-chat{max-height:130px;overflow:auto;overflow-wrap:anywhere;display:grid;gap:3px}.niko-chat p{margin:0}.niko-players>div{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.niko-connect-panel form{display:flex;gap:5px}.niko-connect-panel small{color:#b4d7d4}.niko-connect-panel p{margin:0}.niko-room-code{display:grid;gap:4px}@media(pointer:coarse){.niko-connect{top:calc(145px + env(safe-area-inset-top))}.niko-connect-panel button{min-height:44px}}@media(max-height:480px){.niko-connect{top:105px;max-width:min(340px,50vw)}.niko-connect-panel{max-height:52dvh}}
+
+.niko-radar{position:absolute;z-index:31;left:max(12px,env(safe-area-inset-left));top:calc(215px + env(safe-area-inset-top));max-width:min(310px,calc(100vw - 24px));background:#0b211af5;border:1px solid #47755f;border-radius:10px;color:#dcf7eb;pointer-events:auto;font-size:12px}.niko-radar summary{padding:10px 14px;min-height:44px;background:#204f3d;border-radius:9px;font-weight:650;cursor:pointer}.niko-radar-panel{display:grid;gap:8px;padding:10px;max-height:46dvh;overflow:auto;overscroll-behavior:contain}.niko-radar-panel svg{width:min(190px,100%);margin:auto}.niko-radar-panel label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.niko-radar-panel button,.niko-radar-panel select{background:#173c2e;border:1px solid #527d65;color:#e4faeb;padding:8px;border-radius:6px;min-height:40px}.niko-radar-panel button:disabled{opacity:.45}.niko-radar-panel small{color:#b4cfbf}.niko-radar-panel p{margin:0}.niko-radar-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.niko-radar-stats span{display:grid;gap:2px}.niko-radar-stats b{font-size:15px}.niko-radar-panel hr{border-color:#47755f}@media(pointer:coarse){.niko-radar{top:calc(195px + env(safe-area-inset-top))}.niko-radar-panel button{min-height:44px}}@media(max-height:480px){.niko-radar{top:154px;max-width:min(310px,47vw)}.niko-radar-panel{max-height:38dvh}}.raus-world[data-immersive=true] .niko-radar{top:64px}
+
+/* Unified quick-access dock. Keep native details accessible as fallback; open one panel at a time. */
+.niko-quick-ui .niko-dock{position:absolute;z-index:40;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:5px;border:1px solid #ffffff30;border-radius:14px;background:#0b141eea;box-shadow:0 6px 24px #0007;max-width:calc(100vw - 20px);overflow-x:auto;scrollbar-width:none;pointer-events:auto}
+.niko-dock button{min-width:54px;min-height:44px;display:grid;place-items:center;gap:3px;padding:5px 8px;flex-shrink:0;color:#d9e5e9;font-size:10px;font-weight:600;border-radius:9px;white-space:nowrap;touch-action:manipulation}
+.niko-dock button svg{width:19px;height:19px;stroke-width:1.75}.niko-dock button[aria-pressed=true],.niko-dock button[aria-expanded=true]{background:#244f49;color:#beffe7}.niko-dock button:focus-visible{outline:2px solid #afffdb;outline-offset:-2px}.niko-dock i{height:28px;width:1px;background:#ffffff30;flex:none}
+.niko-quick-ui [data-testid=world-header]{top:calc(70px + env(safe-area-inset-top));pointer-events:none;z-index:25}.niko-quick-ui [data-testid=world-header]>div{pointer-events:auto}
+.niko-quick-ui [data-testid=world-header] button[data-testid=btn-toggle-walk-mode],.niko-quick-ui [data-testid=world-header] button[data-testid=btn-toggle-car-mode]{display:none}
+.niko-quick-ui [data-testid=world-header] [role=group][aria-label="Mode de déplacement"]{display:none}
+.niko-quick-ui .world-focus{display:none}.niko-quick-ui .niko-traffic-status{top:calc(155px + env(safe-area-inset-top))}
+.niko-quick-ui .niko-connect,.niko-quick-ui .niko-radar,.niko-quick-ui .world-radio{top:calc(70px + env(safe-area-inset-top));left:auto;right:max(12px,env(safe-area-inset-right));z-index:35;width:min(360px,calc(100vw - 24px));max-width:calc(100vw - 24px)}
+.niko-quick-ui .niko-connect:not([open]),.niko-quick-ui .niko-radar:not([open]),.niko-quick-ui .world-radio:not([open]),.niko-quick-ui .world-options:not([open]),.niko-quick-ui .niko-destination:not([open]){display:none}
+.niko-quick-ui .niko-connect[open]>summary,.niko-quick-ui .niko-radar[open]>summary,.niko-quick-ui .world-radio[open]>summary{padding-right:60px}
+.niko-quick-ui .niko-connect-panel,.niko-quick-ui .niko-radar-panel,.niko-quick-ui .world-radio-panel{max-height:min(67dvh,520px)}
+.niko-quick-ui .world-options[open],.niko-quick-ui .niko-destination[open]{position:fixed;top:calc(70px + env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));left:auto;z-index:35;width:min(360px,calc(100vw - 24px));max-height:68dvh;overflow:auto;pointer-events:auto}
+.niko-quick-ui .world-options[open]>summary,.niko-quick-ui .niko-destination[open]>summary{padding-right:60px}
+.niko-quick-ui .niko-close-panel{position:absolute;z-index:45;top:calc(75px + env(safe-area-inset-top));right:max(18px,calc(env(safe-area-inset-right) + 6px));width:40px;height:40px;display:grid;place-items:center;color:#fff;background:#263743;border:1px solid #ffffff30;border-radius:8px;pointer-events:auto}
+.niko-close-panel svg{width:20px;height:20px}
+.niko-quick-ui[data-panel]:not([data-panel=""]) [data-testid=world-header]>div>div:first-child{visibility:hidden}.niko-quick-ui[data-panel]:not([data-panel=""]) [data-testid=world-header] .world-options[open],.niko-quick-ui[data-panel]:not([data-panel=""]) [data-testid=world-header] .niko-destination[open]{visibility:visible}
+.niko-quick-ui[data-immersive=true] .niko-dock{opacity:.88}.niko-quick-ui[data-immersive=true] [data-testid=world-header]>div:first-child{display:flex!important}.niko-quick-ui[data-immersive=true] [data-testid=world-header]>div:first-child>div:first-child{display:none}.niko-quick-ui[data-immersive=true] .world-options[open]{display:block!important}
+@media(max-width:600px){.niko-quick-ui .niko-dock{width:calc(100vw - 16px);max-width:unset;justify-content:space-between;gap:1px;padding:4px}.niko-dock button{flex:1;min-width:39px;padding:4px 2px;font-size:9px;min-height:45px}.niko-dock button svg{width:18px;height:18px}.niko-dock i{display:none}.niko-quick-ui [data-testid=world-header]{top:calc(66px + env(safe-area-inset-top))}.niko-quick-ui [data-testid=world-header]>div:first-child{max-width:min(48vw,220px)}.niko-quick-ui .niko-connect,.niko-quick-ui .niko-radar,.niko-quick-ui .world-radio,.niko-quick-ui .world-options[open],.niko-quick-ui .niko-destination[open]{top:calc(66px + env(safe-area-inset-top))}.niko-quick-ui .niko-close-panel{top:calc(71px + env(safe-area-inset-top))}}
+@media(max-height:480px){.niko-quick-ui .niko-dock{top:4px}.niko-dock button{min-height:42px;font-size:9px;padding:3px 8px}.niko-quick-ui .niko-connect,.niko-quick-ui .niko-radar,.niko-quick-ui .world-radio,.niko-quick-ui .world-options[open],.niko-quick-ui .niko-destination[open]{top:60px;width:min(360px,55vw);max-height:calc(100dvh - 72px)}.niko-quick-ui .niko-connect-panel,.niko-quick-ui .niko-radar-panel,.niko-quick-ui .world-radio-panel{max-height:calc(100dvh - 120px)}.niko-quick-ui .niko-close-panel{top:65px}.niko-quick-ui [data-testid=world-header]{top:60px}.niko-quick-ui .niko-traffic-status{top:108px}}
+
+.niko-quick-ui[data-panel]:not([data-panel=""]) .niko-traffic-status{display:none}.niko-quick-ui .niko-chat{user-select:text}.niko-quick-ui input,.niko-quick-ui textarea{user-select:text}.niko-quick-ui[data-panel]:not([data-panel=""]) .world-touch{opacity:.55}.niko-quick-ui[data-immersive=true] [data-testid=world-header]>div:last-child{display:flex!important}.niko-quick-ui[data-immersive=true] .world-options[open]{display:block!important;visibility:visible!important}
+
+.niko-interior-notice{position:absolute;z-index:29;top:calc(124px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 10px;background:#1f2724e8;border:1px solid #93bc9e;color:#eff8ed;border-radius:10px;font-size:12px;max-width:95vw;pointer-events:auto}.niko-interior-notice button{min-height:40px;padding:6px 9px;border-radius:6px;background:#335a48;color:#fff}.niko-camera-scan{display:grid;gap:8px;border-top:1px solid #47755f;padding-top:10px}.niko-camera-scan video{width:100%;border-radius:8px;max-height:160px;object-fit:contain;background:#071510}.niko-scan-gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.niko-scan-gallery a{font-size:10px;color:#dcf7eb;text-align:center}.niko-scan-gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:5px}.niko-quick-ui[data-panel="interiorScan"] .niko-interior-notice{visibility:hidden}@media(max-width:600px){.niko-quick-ui .niko-dock{justify-content:flex-start}.niko-dock button{min-width:40px;flex:0 0 40px}}@media(max-height:480px){.niko-interior-notice{top:105px}}
+
+.niko-quick-ui .niko-home{position:absolute;z-index:35;top:calc(70px + env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:min(360px,calc(100vw - 24px));border:1px solid #ffffff38;border-radius:10px;background:#0d1924f5;color:#fff;pointer-events:auto;font-size:12px}.niko-home:not([open]){display:none}.niko-home summary{padding:12px 60px 12px 14px;min-height:44px;background:#22505c;border-radius:9px;cursor:pointer;font-weight:650}@media(max-height:480px){.niko-quick-ui .niko-home{top:60px;width:min(360px,55vw)}}
+
+.niko-quick-ui .niko-reality-direct{position:absolute;z-index:35;top:calc(70px + env(safe-area-inset-top));right:12px;width:min(460px,calc(100vw - 24px));background:#0d1924fb;color:#f1f7f5;border:1px solid #ffffff38;border-radius:14px;pointer-events:auto;font-size:13px}.niko-reality-direct:not([open]){display:none}.niko-reality-direct summary{min-height:44px;padding:12px 60px 12px 14px;background:#22505c;border-radius:12px;cursor:pointer;font-weight:650}.reality-body{display:grid;gap:12px;padding:14px;max-height:calc(100dvh - 135px);overflow:auto;overscroll-behavior:contain}.reality-body h2{font-size:20px;font-weight:700}.reality-body h3{font-weight:700}.reality-body p,.reality-body small{color:#b9d1cf;font-size:12px}.reality-body input:not([type=checkbox]){background:#17242d;color:white;border:1px solid #ffffff38;border-radius:6px;padding:8px;min-width:0;width:100%;user-select:text}.reality-dims,.reality-walls,.reality-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.reality-walls{grid-template-columns:repeat(4,minmax(0,1fr))}.reality-actions{grid-template-columns:1fr 1fr}.reality-body button{background:#203e49;border:1px solid #ffffff38;color:#fff;padding:9px;border-radius:8px;min-height:44px}.reality-body button:disabled{opacity:.45}.reality-body button[aria-pressed=true]{border:2px solid #73e5b7}.reality-walls button{display:grid;gap:5px;font-size:10px;padding:5px}.reality-walls img{width:100%;aspect-ratio:4/3;object-fit:cover}.reality-body video{width:100%;max-height:200px;object-fit:contain}.reality-body button.reality-primary{background:#97ebbf;color:#103324;font-weight:750}.niko-quick-ui[data-panel=capture] .world-touch{visibility:hidden}@media(max-width:600px) and (min-height:481px){.niko-quick-ui .niko-dock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible}.niko-quick-ui .niko-dock button{min-width:0;min-height:40px;padding:3px 1px}.niko-quick-ui [data-testid=world-header],.niko-quick-ui .niko-connect,.niko-quick-ui .niko-radar,.niko-quick-ui .world-radio,.niko-quick-ui .niko-home,.niko-quick-ui .world-options[open],.niko-quick-ui .niko-destination[open],.niko-quick-ui .niko-reality-direct{top:calc(103px + env(safe-area-inset-top))}.niko-quick-ui .niko-close-panel{top:calc(108px + env(safe-area-inset-top))}.reality-body{max-height:calc(100dvh - 165px)}}@media(max-height:480px){.niko-quick-ui .niko-reality-direct{top:60px;width:min(460px,65vw)}.reality-body{max-height:calc(100dvh - 112px)}}
+
+.reality-dims label{display:grid;align-content:start;gap:4px;font-size:11px}.reality-body h3{margin-top:5px}.reality-body button:focus-visible{outline:2px solid #afffdb;outline-offset:2px}
+
+/* NIKO mode-first control centre: one dock, a single settings panel, no competing touch inputs. */
+.niko-quick-ui .niko-dock{width:max-content;max-width:calc(100vw - 20px);gap:3px}
+.niko-quick-ui .niko-dock button{min-width:50px;min-height:44px}
+.niko-mode-strip{position:absolute;z-index:24;top:calc(65px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100vw - 20px);border:1px solid #ffffff25;border-radius:20px;background:#0b141ee6;color:#e5efee;padding:6px 12px;font-size:11px;white-space:nowrap;pointer-events:none}
+.niko-mode-strip strong{color:#b4f4d7;font-weight:650}.niko-mode-strip span{overflow:hidden;text-overflow:ellipsis;color:#b9c9d2}
+.niko-quick-ui[data-panel]:not([data-panel=""]) .niko-mode-strip,.niko-quick-ui[data-panel]:not([data-panel=""]) [data-testid=world-minimap],.niko-quick-ui[data-panel]:not([data-panel=""]) [data-testid=gps-info-box]{visibility:hidden}
+.niko-quick-ui[data-mode=interior] [data-testid=world-header]>div:first-child>div:first-child{visibility:hidden}
+.niko-quick-ui[data-mode=interior] .niko-interior-notice{top:calc(105px + env(safe-area-inset-top))}
+.niko-quick-ui .world-options .niko-mode-extra{position:static;width:100%;max-width:none}.niko-quick-ui .world-options .niko-mode-extra>summary{padding:10px;display:block}.niko-quick-ui .world-options [data-testid=btn-toggle-fly-mode]{display:none}
+.niko-settings-heading,.niko-settings-section h3{margin:12px 10px 6px;font-size:13px;font-weight:700;color:#d4ede8}
+.reality-section,.niko-depth-scan{display:grid;gap:10px;padding:12px;border:1px solid #ffffff24;background:#14232e;border-radius:12px}
+.niko-depth-scan{background:#11332b;border-color:#76dfac60}.niko-depth-scan button:first-of-type{background:#a6efc5;color:#103324;font-weight:750}
+.niko-dock button:disabled{opacity:.42}
+@media(min-width:601px){.niko-quick-ui .niko-connect,.niko-quick-ui .niko-radar,.niko-quick-ui .world-radio,.niko-quick-ui .niko-home,.niko-quick-ui .niko-reality-direct,.niko-quick-ui .world-options[open],.niko-quick-ui .niko-destination[open]{top:calc(101px + env(safe-area-inset-top))}.niko-quick-ui .niko-close-panel{top:calc(106px + env(safe-area-inset-top))}.reality-body{max-height:calc(100dvh - 163px)}}
+@media(max-width:600px) and (min-height:481px){.niko-quick-ui .niko-dock{width:calc(100vw - 16px);grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}.niko-quick-ui .niko-dock button{min-width:0;min-height:44px;white-space:normal;line-height:1.05;font-size:10px}.niko-mode-strip{top:calc(108px + env(safe-area-inset-top))}.niko-quick-ui .niko-connect,.niko-quick-ui .niko-radar,.niko-quick-ui .world-radio,.niko-quick-ui .niko-home,.niko-quick-ui .niko-reality-direct,.niko-quick-ui .world-options[open],.niko-quick-ui .niko-destination[open]{top:calc(108px + env(safe-area-inset-top));width:calc(100vw - 24px);max-width:calc(100vw - 24px)}.niko-quick-ui .niko-close-panel{top:calc(113px + env(safe-area-inset-top))}.niko-quick-ui[data-mode=interior] .niko-interior-notice{top:calc(147px + env(safe-area-inset-top))}.niko-quick-ui [data-testid=world-header]{top:calc(145px + env(safe-area-inset-top))}.reality-body{max-height:calc(100dvh - 170px)}.niko-quick-ui [data-testid=world-minimap]{width:100px;height:100px;bottom:140px;left:8px}.niko-quick-ui [data-testid=gps-info-box]{bottom:140px;left:116px;max-width:calc(100vw - 128px)}}
+@media(max-height:480px){.niko-quick-ui .niko-dock{max-width:calc(100vw - 12px);overflow-x:auto}.niko-quick-ui .niko-dock button{min-width:44px}.niko-mode-strip{top:54px}.niko-quick-ui[data-mode=interior] .niko-interior-notice{top:88px}.niko-quick-ui .niko-connect,.niko-quick-ui .niko-radar,.niko-quick-ui .world-radio,.niko-quick-ui .niko-home,.niko-quick-ui .niko-reality-direct,.niko-quick-ui .world-options[open],.niko-quick-ui .niko-destination[open]{top:60px}.niko-quick-ui .niko-close-panel{top:65px}.reality-body{max-height:calc(100dvh - 112px)}}
+
+.niko-rf svg{width:100%;max-height:160px}.niko-rf{border-color:#5b9eb657}.niko-rf h3{color:#c3edf6}
+
+.niko-depth-scan:xr-overlay{position:fixed;inset:0;background:transparent!important;border:0;padding:16px;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;pointer-events:none;color:white}.niko-depth-scan:xr-overlay[data-scanning=true]>:not(.niko-finish-scan):not([role=status]){display:none}.niko-depth-scan:xr-overlay [role=status]{background:#10241ce0;padding:12px;border-radius:12px;color:#e5fff2;text-align:center}.niko-depth-scan:xr-overlay .niko-finish-scan{pointer-events:auto;background:#a6efc5;color:#103324;font-size:16px;min-height:54px;margin-bottom:max(16px,env(safe-area-inset-bottom))}
+
+.niko-depth-scan [data-testid=depth-status]{font-variant-numeric:tabular-nums;line-height:1.55}.niko-depth-scan:xr-overlay[data-scanning=true] [data-testid=depth-status]{font-size:14px;color:#dcffea;border:1px solid #6affb580}
+
+.niko-depth-scan label:has(input:checked){color:#d7f5e8}
+
+.niko-world-scan-control{position:absolute;z-index:28;top:calc(104px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:#10241ce8;color:#dcffea;border:1px solid #6affb550;border-radius:12px;padding:8px;max-width:calc(100vw - 20px);font-size:11px}.niko-world-scan-control button{padding:7px;background:#31594a;border-radius:8px}.niko-quick-ui[data-panel]:not([data-panel=""]) .niko-world-scan-control{display:none}@media(max-width:600px){.niko-world-scan-control{top:calc(145px + env(safe-area-inset-top))}.niko-interior-notice{display:flex;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px);width:max-content}.niko-interior-notice button{min-height:44px}}
+
+/* Transient informational notifications must not block scanner/GPS consent or navigation.
+   Interactive toasts retain their own controls; removed toasts never capture a pointer. */
+.raus-world [data-sonner-toast][data-removed="true"] { pointer-events:none !important; }
+.raus-world [data-sonner-toast]:not(:has(button,a,input,[role="button"])) { pointer-events:none !important; }
+.raus-world [data-sonner-toaster] { pointer-events:none; }
+
+.niko-satellite-view{position:absolute;inset:calc(64px + env(safe-area-inset-top)) 8px 8px;z-index:44;display:flex;flex-direction:column;background:#0a131e;color:#eff8ff;border:1px solid #ffffff38;border-radius:14px;overflow:hidden;pointer-events:auto}
+.niko-satellite-view header,.niko-satellite-view footer{padding:7px 10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between}.niko-satellite-view h2{font-weight:700;font-size:15px}.niko-satellite-view small{font-size:11px;color:#bbcad5}.niko-satellite-view footer{display:grid;font-size:11px}.niko-satellite-tools{display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px}.niko-satellite-view button{background:#203847;border:1px solid #ffffff44;border-radius:7px;min-height:44px;padding:4px 9px;font-size:12px}.niko-satellite-view button[aria-pressed=true]{border-color:#67e7bc;background:#225749}.niko-satellite-view button:disabled{opacity:.45}.niko-satellite-map{position:relative;flex:1;min-height:70px;overflow:hidden;background:#142332;touch-action:none;cursor:grab}.niko-satellite-map img{position:absolute;width:256px;height:256px;max-width:none;pointer-events:none}.niko-satellite-marker{position:absolute;transform:translate(-50%,-50%);pointer-events:none;display:flex;gap:4px;white-space:nowrap;background:#14202deb;padding:3px 6px;border:1px solid #facc15;border-radius:7px;font-size:11px;color:#fff}.niko-satellite-marker.self{border-color:#60ebbb}.niko-satellite-north{position:absolute;top:8px;right:8px;color:#fff;background:#14202d;padding:5px;border-radius:5px;pointer-events:none}
+@media(max-width:600px) and (min-height:481px){.niko-quick-ui .niko-dock{display:flex;overflow-x:auto;justify-content:flex-start}.niko-quick-ui .niko-dock button{flex:0 0 52px;min-width:52px;min-height:48px}.niko-quick-ui .niko-dock i{display:none}.niko-satellite-view{inset:64px 8px 8px}}
+
+.niko-street-photos{position:absolute;inset:calc(64px + env(safe-area-inset-top)) 8px 8px;z-index:44;display:flex;flex-direction:column;gap:7px;overflow:auto;padding:12px;background:#0a131e;color:#eef8ff;border:1px solid #ffffff38;border-radius:14px;pointer-events:auto;font-size:12px}.niko-street-photos header{display:flex;justify-content:space-between;align-items:center}.niko-street-image{flex:1;min-height:80px;display:grid;place-items:center;overflow:hidden}.niko-street-image img{max-width:100%;max-height:42dvh;object-fit:contain}.niko-street-photos button{min-height:44px;background:#203847;border:1px solid #ffffff44;border-radius:7px;padding:5px 10px}.niko-street-photos button:disabled{opacity:.45}.niko-street-actions{display:flex;gap:5px;flex-wrap:wrap}.niko-street-photos a{text-decoration:underline}
+
+/* Mobile driving HUD: three independent zones, never overlap the speedometer. */
+@media(pointer:coarse){
+ .raus-world{--touch-edge:10px;--touch-bottom:max(12px,env(safe-area-inset-bottom));--touch-stick:clamp(84px,27vw,140px);--touch-key:clamp(48px,15vw,64px);--touch-gap:6px;--touch-row:calc(3 * var(--touch-key) + 2 * var(--touch-gap))}
+ .raus-world .world-touch-dock{left:max(var(--touch-edge),env(safe-area-inset-left));right:max(var(--touch-edge),env(safe-area-inset-right));bottom:var(--touch-bottom);z-index:28;pointer-events:none}
+ .raus-world .world-touch{width:100%;display:flex;justify-content:space-between;align-items:flex-end;gap:0;pointer-events:none;touch-action:auto}
+ .raus-world .world-stick{width:var(--touch-stick);flex:0 0 var(--touch-stick);pointer-events:auto}
+ .raus-world .world-touch-keys{display:grid;grid-template-columns:var(--touch-key);gap:var(--touch-gap);max-height:none;align-content:end;justify-content:end;pointer-events:none}
+ .raus-world .world-touch[data-airborne=true] .world-touch-keys{grid-template-columns:repeat(2,var(--touch-key))}
+ .raus-world .world-touch .world-move-key{width:var(--touch-key);height:var(--touch-key);min-width:48px;min-height:48px;padding:3px;font-size:11px;font-weight:700;pointer-events:auto;touch-action:none}
+ .raus-world .world-touch .world-move-key[aria-pressed=true]{background:#97eac6;color:#102820}
+ .raus-world .world-touch [data-testid=touch-brake]{border-color:#ff9a8b99;background:#3c2024ee}
+ .raus-world .world-touch [data-testid=touch-flight]{border-color:#85b8f5aa;background:#173650ee}
+ .raus-world .world-touch .world-move-key[aria-pressed=true]{background:#97eac6;color:#102820}
+ .raus-world .world-speedometer{bottom:var(--touch-bottom);left:50%;width:clamp(82px,26vw,124px);min-width:0;max-width:124px;padding:6px 4px;box-sizing:border-box;overflow-wrap:anywhere;z-index:23}
+ .raus-world .world-speedometer span{display:block;font-size:9px;letter-spacing:0;line-height:1.2}
+ .raus-world .world-speedometer strong{font-size:clamp(22px,6vw,32px)}
+ .raus-world[data-car-flight=true] .world-speedometer,.raus-world[data-mode=fly] .world-speedometer{bottom:calc(var(--touch-bottom) + 2 * var(--touch-key) + var(--touch-gap) + 8px)}
+ .raus-world .world-car-options{right:max(var(--touch-edge),env(safe-area-inset-right));bottom:calc(var(--touch-bottom) + var(--touch-row) + 10px);max-width:calc(100% - 24px);width:max-content;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;gap:4px;padding:4px}
+ .raus-world .world-car-options button:not([data-testid=car-flight-toggle]){min-height:44px;padding:4px 8px}
+ .raus-world .world-position-telemetry{bottom:calc(var(--touch-bottom) + var(--touch-stick) + 10px);left:max(var(--touch-edge),env(safe-area-inset-left));max-width:45vw;z-index:20}
+ .raus-world [data-testid=world-minimap]{bottom:calc(var(--touch-bottom) + var(--touch-stick) + 12px)}
+ .raus-world .world-position-telemetry:has(>div){bottom:calc(var(--touch-bottom) + var(--touch-stick) + 122px)}
+ .raus-world[data-panel]:not([data-panel=""]) .world-speedometer{visibility:hidden}
+}
+@media(pointer:coarse) and (max-width:360px){
+ .raus-world{--touch-stick:84px;--touch-key:48px;--touch-edge:8px}
+ .raus-world .world-speedometer{width:92px}
+}
+@media(pointer:coarse) and (max-height:480px){
+ .raus-world{--touch-stick:96px;--touch-key:48px;--touch-bottom:max(8px,env(safe-area-inset-bottom))}
+ .raus-world .world-car-options{bottom:calc(var(--touch-bottom) + 2 * var(--touch-key) + var(--touch-gap) + 8px);right:max(76px,calc(env(safe-area-inset-right) + 76px))}
+ .raus-world[data-car-flight=true] .world-car-options{right:max(128px,calc(env(safe-area-inset-right) + 128px))}
+ .raus-world[data-car-flight=true] .world-speedometer,.raus-world[data-mode=fly] .world-speedometer{bottom:var(--touch-bottom)}
+ .raus-world .world-position-telemetry{display:none}
+}
+
+/* Shared HUD zoning for every mode. */
+.niko-stadium-actions{position:absolute;z-index:29;right:12px;bottom:180px;display:flex;gap:6px;pointer-events:auto}
+.niko-stadium-actions button{min-height:44px;padding:8px 11px;background:#172b44f5;border:1px solid #88a5ce;border-radius:9px;color:white;font-size:12px;font-weight:650}
+.niko-stadium-actions [data-testid=stadium-live]{background:#4b2852;border-color:#bb83d1}
+.niko-media-tray{position:absolute;z-index:46;left:8px;right:8px;bottom:max(5px,env(safe-area-inset-bottom));display:flex;gap:6px;align-items:center;overflow-x:auto;pointer-events:auto;scrollbar-width:thin}
+.niko-media-tray:not(:has(aside)){display:none}
+.niko-media-tray>.niko-rave-now,.niko-media-tray>.niko-stadium-video,.niko-media-tray>.niko-call-overlay{position:static;inset:auto;transform:none;flex:0 0 auto;max-width:100%;margin:0;box-sizing:border-box;padding:4px 6px;font-size:11px;flex-wrap:nowrap;white-space:nowrap;gap:5px}
+.niko-media-tray aside strong,.niko-media-tray aside span{max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.niko-media-tray aside button{min-height:44px;white-space:nowrap}
+@media(pointer:coarse){
+ .raus-world:has(.niko-media-tray>aside){--touch-bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px)}
+ .raus-world .world-walk-camera,.raus-world .niko-stadium-actions{bottom:calc(var(--touch-bottom) + max(var(--touch-stick),2 * var(--touch-key) + var(--touch-gap)) + 12px);right:max(10px,env(safe-area-inset-right))}
+ .raus-world[data-stadium=true] [data-testid=world-minimap],.raus-world[data-stadium=true] [data-testid=gps-info-box]{visibility:hidden}
+ .raus-world[data-panel]:not([data-panel=""]) .world-touch-dock{visibility:hidden}
+ .raus-world .niko-dock button{min-height:44px}
+ .raus-world .niko-connect-panel,.raus-world .niko-radar-panel,.raus-world .world-radio-panel,.raus-world .reality-body{overscroll-behavior:contain;touch-action:pan-y}
+ .raus-world .niko-connect-panel button,.raus-world .reality-body button,.raus-world .world-settings button{min-height:44px}
+ .raus-world .niko-connect-panel input:not([type=checkbox]):not([type=range]),.raus-world .niko-connect-panel textarea,.raus-world .niko-connect-panel select{min-width:0;max-width:100%;font-size:16px}
+}
+@media(pointer:coarse) and (max-width:600px) and (min-height:481px){
+ .raus-world .niko-dock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:calc(100% - 16px);max-width:unset;overflow:visible;gap:2px;box-sizing:border-box}
+ .raus-world .niko-dock button{min-width:0;width:100%;min-height:44px;padding:2px 0;font-size:9px;white-space:normal;line-height:1.04}
+ .raus-world .niko-dock i{display:none}
+ .raus-world .niko-mode-strip{top:calc(158px + env(safe-area-inset-top))}
+ .raus-world [data-testid=world-header]{top:calc(193px + env(safe-area-inset-top))}
+ .raus-world .niko-connect,.raus-world .niko-radar,.raus-world .world-radio,.raus-world .niko-home,.raus-world .niko-reality-direct,.raus-world .world-options[open],.raus-world .niko-destination[open]{top:calc(158px + env(safe-area-inset-top));max-height:calc(100dvh - 170px);overflow:auto;overscroll-behavior:contain}
+ .raus-world .niko-close-panel{top:calc(163px + env(safe-area-inset-top))}
+ .raus-world .niko-connect-panel,.raus-world .niko-radar-panel,.raus-world .world-radio-panel,.raus-world .reality-body{max-height:calc(100dvh - 218px)}
+ .raus-world:has(.niko-media-tray>aside) .niko-connect-panel{max-height:calc(100dvh - 280px)}
+ .raus-world .niko-interior-notice,.raus-world .niko-world-scan-control{top:calc(195px + env(safe-area-inset-top))}
+}
+@media(pointer:coarse) and (max-height:480px){
+ .raus-world .niko-dock{scrollbar-width:thin;overflow-x:auto;max-width:calc(100% - 20px)}
+ .raus-world:has(.niko-media-tray>aside) .niko-connect-panel{max-height:calc(100dvh - 180px)}
+}
+.niko-stadium a,.niko-rave a{display:flex;align-items:center;min-height:44px;overflow-wrap:anywhere}.niko-stadium label,.niko-rave label{min-width:0;overflow-wrap:anywhere}.niko-stadium input,.niko-stadium select,.niko-rave input{max-width:100%;min-width:0}
+
+/* Dedicated Rave and Garage modes, with optional social room. */
+.raus-world .niko-dock [data-testid=mode-rave]{color:#eac3ff}
+.raus-world .niko-dock [data-testid=mode-garage]{color:#cde2ff}
+.raus-world .niko-dock [data-testid=mode-rave][aria-pressed=true]{background:#4b2852;color:#fff}
+.raus-world .niko-rave-console{position:absolute;z-index:35;top:calc(101px + env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 120px);overflow:auto;overscroll-behavior:contain;border:1px solid #916aa8;border-radius:12px;background:#1a192bf9;color:white;pointer-events:auto;font-size:13px}
+.raus-world .niko-rave-console:not([open]){display:none}
+.raus-world .niko-rave-console>summary{min-height:44px;padding:12px 58px 12px 12px;background:#39284c;cursor:pointer;font-weight:700}
+.niko-rave-console-body{display:grid;gap:8px;padding:10px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.niko-rave-console-body button{min-height:44px;padding:7px 10px;background:#303e56;border:1px solid #8295bf66;border-radius:8px;color:#fff}
+.niko-rave-console-body button:disabled{opacity:.45}
+.niko-rave-console-body label{display:grid;gap:5px}
+.niko-rave-console-body label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}
+.niko-rave-console-body input:not([type=checkbox]),.niko-rave-console-body select{min-width:0;width:100%;max-width:100%;padding:7px;background:#111b2b;border:1px solid #8295bf66;border-radius:7px;color:white;font-size:16px}
+.niko-rave-console-body small{color:#d2c9e6;line-height:1.4}
+@media(pointer:coarse) and (max-width:600px) and (min-height:481px){.raus-world .niko-rave-console{top:calc(158px + env(safe-area-inset-top));max-height:calc(100dvh - 170px);width:calc(100% - 24px)}.raus-world:has(.niko-media-tray>aside) .niko-rave-console{max-height:calc(100dvh - 232px)}}
+@media(max-height:480px){.raus-world .niko-rave-console{top:60px;width:min(440px,65vw);max-height:calc(100dvh - 72px)}.raus-world:has(.niko-media-tray>aside) .niko-rave-console{max-height:calc(100dvh - 130px)}}
+
+/* Final HUD layout: fixed compact mode grid, all primary modes visible without horizontal scroll. */
+@media(max-width:1050px){
+ .raus-world .niko-dock{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));width:calc(100% - 16px);max-width:unset;box-sizing:border-box;overflow:visible;gap:2px;top:max(5px,env(safe-area-inset-top))}
+ .raus-world .niko-dock i{display:none}
+ .raus-world .niko-dock button{min-width:0;width:100%;min-height:44px;padding:2px 0;white-space:normal;line-height:1.05;font-size:10px}
+ .raus-world .niko-mode-strip{top:calc(152px + env(safe-area-inset-top))}
+ .raus-world [data-testid=world-header]{top:calc(184px + env(safe-area-inset-top))}
+ .raus-world .niko-connect,.raus-world .niko-radar,.raus-world .world-radio,.raus-world .niko-home,.raus-world .niko-reality-direct,.raus-world .niko-rave-console,.raus-world .world-options[open],.raus-world .niko-destination[open]{top:calc(152px + env(safe-area-inset-top));max-height:calc(100dvh - 164px)}
+ .raus-world .niko-close-panel{top:calc(157px + env(safe-area-inset-top))}
+}
+@media(max-width:1050px) and (orientation:landscape) and (max-height:480px){
+ .raus-world .niko-dock{grid-template-columns:repeat(9,minmax(0,1fr))}
+ .raus-world .niko-mode-strip{top:calc(105px + env(safe-area-inset-top))}
+ .raus-world [data-testid=world-header]{top:calc(134px + env(safe-area-inset-top))}
+ .raus-world .niko-connect,.raus-world .niko-radar,.raus-world .world-radio,.raus-world .niko-home,.raus-world .niko-reality-direct,.raus-world .niko-rave-console,.raus-world .world-options[open],.raus-world .niko-destination[open]{top:calc(105px + env(safe-area-inset-top));max-height:calc(100dvh - 117px)}
+ .raus-world .niko-close-panel{top:calc(110px + env(safe-area-inset-top))}
+}
+/* Coarse OR touch-capable narrow display: don't depend on Android pointer reporting. */
+@media(max-width:1050px) and (any-pointer:coarse){
+ .raus-world .world-touch-dock{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:var(--touch-bottom,12px);z-index:28}
+ .raus-world .world-touch{display:flex;width:100%;justify-content:space-between;align-items:flex-end;gap:0;pointer-events:none}
+ .raus-world .world-stick{width:clamp(84px,24vw,110px);flex:none}
+ .raus-world .world-touch-keys{display:grid;grid-template-columns:56px;gap:6px;max-height:none}
+ .raus-world .world-touch[data-airborne=true] .world-touch-keys{grid-template-columns:repeat(2,56px)}
+ .raus-world .world-touch .world-move-key{width:56px;height:48px;min-height:48px}
+ .raus-world .world-speedometer{width:88px;min-width:0;max-width:88px;bottom:var(--touch-bottom,12px);padding:4px;left:50%}
+ .raus-world[data-car-flight=true] .world-speedometer,.raus-world[data-mode=fly] .world-speedometer{bottom:calc(var(--touch-bottom,12px) + 108px)}
+ .raus-world .world-car-options{bottom:calc(var(--touch-bottom,12px) + 166px);right:8px;max-width:calc(100% - 16px);flex-direction:row}
+ .raus-world .world-walk-camera,.raus-world .niko-stadium-actions{bottom:calc(var(--touch-bottom,12px) + 120px)}
+ .raus-world [data-testid=world-minimap]{bottom:calc(var(--touch-bottom,12px) + 116px)}
+ .raus-world [data-testid=gps-info-box]{display:none}
+}
+@media(orientation:landscape) and (max-height:480px) and (any-pointer:coarse){
+ .raus-world .world-stick{width:84px}
+ .raus-world .world-car-options{bottom:calc(var(--touch-bottom,12px) + 112px);right:76px}
+ .raus-world[data-car-flight=true] .world-speedometer,.raus-world[data-mode=fly] .world-speedometer{bottom:var(--touch-bottom,12px)}
+}
+
+/* Measured layout contract: the real menu and media rectangles determine available space. */
+.raus-world{--niko-dock-bottom:152px;--niko-media-reserve:0px;--niko-panel-top:calc(var(--niko-dock-bottom) + 8px);--niko-panel-bottom:calc(10px + env(safe-area-inset-bottom) + var(--niko-media-reserve))}
+.raus-world.niko-quick-ui .niko-mode-strip{top:calc(var(--niko-dock-bottom) + 6px);max-width:calc(100% - 16px)}
+.raus-world.niko-quick-ui [data-testid=world-header]{top:calc(var(--niko-dock-bottom) + 39px)}
+.raus-world.niko-quick-ui :is(.niko-connect,.niko-radar,.world-radio,.niko-home,.niko-reality-direct,.niko-rave-console,.world-options[open],.niko-destination[open]){top:var(--niko-panel-top);max-height:calc(100dvh - var(--niko-panel-top) - var(--niko-panel-bottom));overflow:auto;overscroll-behavior:contain}
+.raus-world.niko-quick-ui :is(.niko-connect-panel,.niko-radar-panel,.world-radio-panel,.reality-body,.niko-rave-console-body){max-height:calc(100dvh - var(--niko-panel-top) - var(--niko-panel-bottom) - 48px);overflow:auto}
+.raus-world.niko-quick-ui .niko-close-panel{top:calc(var(--niko-panel-top) + 4px);width:44px;height:44px}
+.raus-world.niko-quick-ui :is(.niko-satellite-view,.niko-street-photos){inset:var(--niko-panel-top) 8px var(--niko-panel-bottom);z-index:44}
+.raus-world.niko-quick-ui :is(.niko-interior-notice,.niko-world-scan-control){top:calc(var(--niko-dock-bottom) + 40px)}
+.raus-world[data-overlay]:not([data-overlay=""]) :is(.world-speedometer,.world-status,.world-car-options,.world-walk-camera,.niko-stadium-actions,.niko-mode-strip,.niko-interior-notice,.niko-world-scan-control,.aaa-route,[data-testid=world-minimap],[data-testid=gps-info-box],[data-testid=world-header]){visibility:hidden!important}
+.raus-world[data-panel]:not([data-panel=""]) :is(.world-speedometer,.world-status,.world-car-options,.world-walk-camera,.niko-stadium-actions,.niko-interior-notice,.niko-world-scan-control){visibility:hidden!important}
+.raus-world[data-touch=true]{--touch-bottom:calc(max(10px,env(safe-area-inset-bottom)) + var(--niko-media-reserve))}
+.raus-world[data-touch=true] .world-touch-dock{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:var(--touch-bottom);z-index:28}
+.raus-world[data-touch=true] .world-touch{display:flex;width:100%;justify-content:space-between;align-items:flex-end;gap:0;pointer-events:none}
+.raus-world[data-touch=true] .world-stick{width:clamp(84px,24vw,110px);flex:none}
+.raus-world[data-touch=true] .world-touch-keys{display:grid;grid-template-columns:56px;gap:6px;max-height:none;pointer-events:none}
+.raus-world[data-touch=true] .world-touch[data-airborne=true] .world-touch-keys{grid-template-columns:repeat(2,56px)}
+.raus-world[data-touch=true] .world-touch .world-move-key{width:56px;height:48px;min-height:48px}
+.raus-world[data-touch=true] .world-speedometer{width:88px;min-width:0;max-width:88px;bottom:var(--touch-bottom);padding:4px;left:50%}
+.raus-world[data-touch=true][data-car-flight=true] .world-speedometer,.raus-world[data-touch=true][data-mode=fly] .world-speedometer{bottom:calc(var(--touch-bottom) + 108px)}
+.raus-world[data-touch=true] .world-status{display:none!important}
+.raus-world[data-touch=true] .world-car-options{bottom:calc(var(--touch-bottom) + 166px);right:8px;max-width:calc(100% - 16px);flex-direction:row}
+.raus-world[data-touch=true] :is(.world-walk-camera,.niko-stadium-actions){bottom:calc(var(--touch-bottom) + 120px)}
+.raus-world[data-touch=true] [data-testid=world-minimap]{bottom:calc(var(--touch-bottom) + 120px);width:88px;height:88px;left:8px}
+.raus-world[data-touch=true] [data-testid=gps-info-box]{display:none}
+.raus-world[data-touch=true] .aaa-route{top:calc(var(--niko-dock-bottom) + 41px);bottom:auto;left:8px;right:auto;max-height:105px;overflow:auto;width:min(180px,50vw);z-index:23}
+@media(orientation:landscape) and (max-height:480px){
+ .raus-world[data-touch=true] .world-stick{width:84px}
+ .raus-world[data-touch=true] .world-car-options{bottom:calc(var(--touch-bottom) + 112px);right:76px}
+ .raus-world[data-touch=true][data-car-flight=true] .world-speedometer,.raus-world[data-touch=true][data-mode=fly] .world-speedometer{bottom:var(--touch-bottom)}
+ .raus-world[data-touch=true] :is(.world-walk-camera,.niko-stadium-actions){bottom:calc(var(--touch-bottom) + 62px);right:76px}
+ .raus-world[data-touch=true] [data-testid=world-minimap]{bottom:calc(var(--touch-bottom) + 90px);width:72px;height:72px}
+}
+
+/* One scroll surface and persistent close control for the Rave console. */
+.raus-world.niko-quick-ui .niko-rave-console{overflow:hidden}
+.raus-world.niko-quick-ui .niko-rave-console>summary{position:relative;min-height:48px;box-sizing:border-box}
+.raus-world.niko-quick-ui .niko-rave-console-body{overflow-y:auto;overflow-x:hidden;min-width:0;scroll-padding-bottom:16px}
+.niko-rave-console-body .niko-rave,.niko-rave-console-body .niko-stadium{min-width:0;box-sizing:border-box}
+
+/* NIKO REALITY: cinematic cockpit. Preserve measured dock and overlay geometry. */
+.raus-world.niko-quick-ui{--niko-accent:#83e5d7;--niko-accent-rgb:131,229,215;--niko-panel-bg:linear-gradient(145deg,#172231f7,#0a101cf9 75%);font-variant-numeric:tabular-nums}
+.raus-world.niko-quick-ui[data-mode=car]{--niko-accent:#ffc47a;--niko-accent-rgb:255,196,122}
+.raus-world.niko-quick-ui[data-mode=fly]{--niko-accent:#86c9ff;--niko-accent-rgb:134,201,255}
+.raus-world.niko-quick-ui[data-mode=interior]{--niko-accent:#b9e8a7;--niko-accent-rgb:185,232,167}
+.raus-world.niko-quick-ui[data-stadium=true]{--niko-accent:#e8a4ff;--niko-accent-rgb:232,164,255}
+.raus-world.niko-quick-ui :is(.niko-dock,.niko-mode-strip,.world-speedometer,.world-car-options,.niko-stadium-actions,.world-radio,.world-options[open],.niko-connect,.niko-radar,.niko-home,.niko-reality-direct,.niko-rave-console,.niko-destination[open],.niko-interior-notice,.niko-world-scan-control){background:var(--niko-panel-bg);border-color:rgba(var(--niko-accent-rgb),.32);box-shadow:0 6px 24px #02061166,inset 0 1px 0 #ffffff12;color:#f1f5fa}
+.raus-world.niko-quick-ui .niko-dock button{box-sizing:border-box;border-radius:9px;color:#d4deeb;background:transparent}
+.raus-world.niko-quick-ui .niko-dock button svg{color:var(--niko-accent);stroke-width:1.75;flex-shrink:0}
+.raus-world.niko-quick-ui .niko-dock button span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.raus-world.niko-quick-ui .niko-dock button:is([aria-expanded=true],[aria-pressed=true]){background:rgba(var(--niko-accent-rgb),.16);color:#fff;box-shadow:inset 0 -2px 0 var(--niko-accent)}
+.raus-world.niko-quick-ui .niko-mode-strip strong{color:var(--niko-accent);letter-spacing:.025em}
+.raus-world.niko-quick-ui .world-speedometer strong{color:#fff;text-shadow:0 0 12px rgba(var(--niko-accent-rgb),.45)}
+.raus-world.niko-quick-ui .world-rpm{background:#ffffff18}
+.raus-world.niko-quick-ui .world-rpm i{background:linear-gradient(90deg,var(--niko-accent),#ffb35a,#f47171)}
+.raus-world.niko-quick-ui :is(.world-move-key,.world-walk-camera,.world-car-options button,.niko-stadium-actions button){border-color:rgba(var(--niko-accent-rgb),.48);background:linear-gradient(150deg,#26394ae8,#0b1423f2);color:#fff}
+.raus-world.niko-quick-ui .world-move-key[aria-pressed=true]{background:rgba(var(--niko-accent-rgb),.25);border-color:var(--niko-accent)}
+.raus-world.niko-quick-ui :is(button,input,select,summary,a):focus-visible{outline:2px solid var(--niko-accent);outline-offset:-2px}
+.raus-world.niko-quick-ui :is(.world-radio-panel,.niko-rave-console-body) input[type=range]{accent-color:var(--niko-accent)}
+.raus-world.niko-quick-ui :is(.world-radio,.niko-rave-console,.niko-reality-direct,.world-options,.niko-destination,.niko-home,.niko-radar,.niko-connect)>summary{box-sizing:border-box;padding-inline-end:62px;overflow-wrap:anywhere}
+.raus-world.niko-quick-ui .world-radio-panel :is(input,select,button){min-width:0;max-width:100%;box-sizing:border-box}
+.raus-world.niko-quick-ui .world-radio-actions{flex-wrap:wrap}
+@media(hover:hover) and (pointer:fine){.raus-world.niko-quick-ui .niko-dock button:hover{background:#ffffff12;color:white}}
+@media(prefers-reduced-motion:reduce){.raus-world.niko-quick-ui .niko-dock button{transition:none}}
+
+/* Passive notifications have an explicit contract independent of portal placement. */
+[data-sonner-toast].niko-passive-toast, [data-sonner-toast].niko-passive-toast * { pointer-events:none !important; }
+[data-sonner-toast][data-removed="true"] { pointer-events:none !important; }
+
+/* The Sonner list itself must not intercept pointers, even outside the world root. */
+[data-sonner-toaster].niko-game-toaster { pointer-events:none !important; }
+[data-sonner-toaster].niko-game-toaster [data-sonner-toast]:not(.niko-passive-toast):not([data-removed="true"]){pointer-events:auto}
+[data-sonner-toaster].niko-game-toaster [data-sonner-toast]:not(.niko-passive-toast) :is(button,a,input,[role="button"]){pointer-events:auto}
+
+.raus-world .world-car-options [data-testid="car-headlights"][data-beam="high"]{background:#194b98;color:#dcecff;border-color:#94bfff}.raus-world .world-car-options [data-testid="car-headlights"][data-beam="low"]{background:#194e3f;color:#d8fff1;border-color:#84eac1}.raus-world .world-car-options [data-testid="car-headlights"]{white-space:nowrap;min-width:64px}
+
+/* Stable HUD interaction geometry; keep the close control above scanner panels. */
+.raus-world.niko-quick-ui .niko-dock button{flex-shrink:0;transition-property:background-color,color,box-shadow;animation:none;transform:none}
+.raus-world.niko-quick-ui .niko-close-panel{z-index:90;pointer-events:auto;min-width:44px;min-height:44px;transition-property:background-color,color;animation:none}

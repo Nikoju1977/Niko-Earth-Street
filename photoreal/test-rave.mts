@@ -1,0 +1,7 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {streamUrl,encodeRave,decodeRave,raveOffers,playbackOffset,bassEnergy} from "../frontend/src/viewer/raveProtocol.ts";
+const now=1000000,id="12345678-1234-1234-1234-123456789abc",start={v:1 as const,type:"start" as const,id,url:"https://example.com/mix.mp3",at:now,live:false};
+test("HTTPS stream validation",()=>{assert.equal(streamUrl(start.url),start.url);for(const v of ["http://example.com/a","javascript:alert(1)","https://127.0.0.1/a","https://a.local/a","https://u:p@example.com/a"])assert.equal(streamUrl(v),null);});
+test("bounded event roundtrip",()=>{assert.deepEqual(decodeRave(encodeRave(start)),start);assert.equal(decodeRave("bad"),null);});
+test("stop only applies to same sender and mix",()=>{const m=(id:number,sender:string,body:string)=>({id,sender,nick:sender,body});const stop=encodeRave({v:1,type:"stop",id});assert.equal(raveOffers([m(1,"a",encodeRave(start)),m(2,"b",stop)],new Set(["a","b"]),now).length,1);assert.equal(raveOffers([m(1,"a",encodeRave(start)),m(2,"a",stop)],new Set(["a"]),now).length,0);assert.equal(raveOffers([m(1,"a",encodeRave(start))],new Set(),now).length,0);});
+test("bounded playback offset and measured bass",()=>{assert.equal(playbackOffset(now,now+3000,10),3);assert.equal(playbackOffset(now,now-3000,10),0);assert.equal(playbackOffset(now,now+3000,Infinity),0);assert.equal(bassEnergy(new Uint8Array(1024).fill(255),48000,2048),1);assert.equal(bassEnergy(new Uint8Array(1024),48000,2048),0);});

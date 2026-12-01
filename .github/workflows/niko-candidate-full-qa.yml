@@ -1,0 +1,902 @@
+name: NIKO candidate full integration QA
+on:
+  push:
+    branches: ['upgrade/agentic-character-quality', 'upgrade/road-engine-source', 'integration/consolidated-earth-street']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: niko-candidate-full-qa-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  world-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout reviewed application version
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Audio, map and atmosphere unit tests
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-cross-mode.mts photoreal/test-road-geometry.mts
+      - name: Verify public API CORS
+        run: |
+          curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
+          cat /tmp/api.json
+          grep -Ei '^access-control-allow-origin: *(\*|https://nikoju1977.github.io)' /tmp/headers
+      - name: Acquire photographic PBR and animated reference assets
+        run: |
+          python3 photoreal/fetch_pbr.py
+          python3 photoreal/fetch_avatar.py
+      - name: Compile
+        working-directory: frontend
+        env:
+          VITE_PUBLIC_BASE: /Niko-Earth-Street/
+          VITE_API_BASE: https://raus-photoreal-v6.vercel.app/api
+        run: |
+          npm run build
+          touch dist/.nojekyll
+          git rev-parse HEAD > dist/version.txt
+          echo 'c869499981bd8dea5a10fc10eb2eb89eb5f9d69544d49b52b17d0c176090342d  dist/stadium/pasadena-lidar.glb' | sha256sum -c -
+          test -s dist/stadium/ATTRIBUTION.md
+          test -s dist/manifest.webmanifest
+          test -s dist/sw.js
+      - name: Install Chromium smoke-test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/niko-browser" --no-save --package-lock=false playwright@1.56.1
+          for attempt in 1 2 3; do
+            if "$RUNNER_TEMP/niko-browser/node_modules/.bin/playwright" install --with-deps chromium; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Render cinematic sky with WebGL
+        run: |
+          mkdir -p "$RUNNER_TEMP/niko-site"
+          ln -s "$GITHUB_WORKSPACE/frontend/dist" "$RUNNER_TEMP/niko-site/Niko-Earth-Street"
+          # Test-only fixtures are outside the deployed dist directory.
+          mkdir -p "$RUNNER_TEMP/niko-site/twin-qa"
+          ln -s "$GITHUB_WORKSPACE/frontend/node_modules/three" "$RUNNER_TEMP/niko-site/twin-qa/three"
+          git init -q "$RUNNER_TEMP/vibes-twin-source"
+          git -C "$RUNNER_TEMP/vibes-twin-source" fetch --no-tags --depth=1 https://github.com/Nikoju1977/Niko-3D-VIBES.git ec414cd3bb37ef5f4b7246c1b05816a8d8e2f0fc
+          for file in twin-bridge.js twin-rig.js niko-avatar.js; do
+            git -C "$RUNNER_TEMP/vibes-twin-source" show FETCH_HEAD:"$file" > "$RUNNER_TEMP/niko-site/twin-qa/$file"
+          done
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"/twin-qa/three/build/three.module.js","three/addons/":"/twin-qa/three/examples/jsm/"}}</script><title>Local twin interoperability test</title>' > "$RUNNER_TEMP/niko-site/twin-qa/index.html"
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/niko-site" >/tmp/niko-http.log 2>&1 &
+          cat > "$RUNNER_TEMP/niko-browser/smoke.mjs" <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
+          try {
+            const page=await browser.newPage({locale:'fr-FR',viewport:{width:1024,height:640}});
+            page.setDefaultTimeout(90000);
+            const shaderErrors=[],runtimeErrors=[];
+            page.on('console',m=>{if(/WebGLProgram.*(Error|error)|Shader Error|VALIDATE_STATUS/.test(m.text()))shaderErrors.push(m.text());});
+            page.on('pageerror',e=>runtimeErrors.push(e.message));
+            await page.goto('http://127.0.0.1:8080/Niko-Earth-Street/',{waitUntil:'domcontentloaded'});
+            await page.getByRole('button',{name:'Explorer la zone pilote'}).click();
+            await page.waitForFunction(()=>!!window.__france3d?.renderer?.info?.render?.frame,null,{timeout:30000});
+            await page.evaluate(()=>window.__france3d.setTimeOfDay('golden'));
+            await page.waitForTimeout(1200);
+            const state=await page.evaluate(()=>{const e=window.__france3d;return {frame:e.renderer.info.render.frame,reflection:!!e.scene.environment,sky:!!e.atmosphere.mesh.material.uniforms.skyMap.value,contextLost:e.renderer.getContext().isContextLost()};});
+            assert(state.frame>1,JSON.stringify(state));assert(state.sky);assert(state.reflection);assert(!state.contextLost);
+            assert.deepEqual(shaderErrors,[]);assert.deepEqual(runtimeErrors,[]);
+            await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-cinema.png'});
+            console.log('WebGL cinematic render verified',JSON.stringify(state));
+            const rig=await page.evaluate(async()=>{const e=window.__france3d;const r=await fetch('/Niko-Earth-Street/avatars/casual-walker.glb');if(!r.ok)throw Error('Missing reference GLB');const ok=await e.importAvatar(await r.arrayBuffer());return {ok,loaded:!!e.walker.rig};});
+            assert(rig.ok&&rig.loaded,JSON.stringify(rig));
+            await page.waitForTimeout(500);
+            await page.evaluate(()=>window.__france3d.clearImportedAvatar());
+            console.log('Animated reference GLB parsed and attached to live world');
+            const twinPage=await browser.newPage();
+            await twinPage.goto('http://127.0.0.1:8080/twin-qa/',{waitUntil:'domcontentloaded'});
+            const twinGLB=await twinPage.evaluate(async()=>{
+              const T=await import('three'),{GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js');
+              const {readTwinScan,makeTwinModel}=await import('/twin-qa/twin-bridge.js');
+              const {estimateJoints,validateJoints,buildScanRig}=await import('/twin-qa/twin-rig.js');
+              const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const ctx=canvas.getContext('2d');ctx.fillStyle='#b78461';ctx.fillRect(0,0,64,32);ctx.fillStyle='#234d80';ctx.fillRect(0,32,64,32);
+              const raw={schema:'niko-rgbd-bundle-v1',unit:'m',mesh:{vertices:[[-.65,0,-.2],[.65,0,-.2],[.65,1.8,-.2],[-.65,1.8,-.2],[-.65,0,.2],[.65,0,.2],[.65,1.8,.2],[-.65,1.8,.2]],faces:[[0,1,2],[0,2,3],[4,6,5],[4,7,6]]},texture:{names:['camera-1.png'],png:[canvas.toDataURL('image/png')],uv:[[0,0],[1,0],[1,1],[0,1],[0,0],[1,0],[1,1],[0,1]],faceMaterial:[0,0,0,0]},quality:{coverage:1,complete:true}};
+              const scan=readTwinScan(raw),root=await makeTwinModel(T,scan),mesh=root.children[0];mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox;
+              const j=validateJoints(estimateJoints(scan.size[0],scan.size[1]),{min:b.min.toArray(),max:b.max.toArray()});
+              const {mesh:skinned,clips}=buildScanRig(T,mesh,j);root.remove(mesh);root.add(skinned);root.userData.rigged=true;
+              return Array.from(new Uint8Array(await new GLTFExporter().parseAsync(root,{binary:true,animations:clips})));
+            });
+            await twinPage.close();await page.bringToFront();
+            const human=await page.evaluate(async data=>{const e=window.__france3d;const ok=await e.importAvatar(Uint8Array.from(data).buffer);const r=e.walker.rig;const skin=[];r?.group.traverse(o=>{if(o.isSkinnedMesh)skin.push({bones:o.skeleton.bones.length,uv:o.geometry.attributes.uv.count,photo:!!(Array.isArray(o.material)?o.material[0]:o.material).map});});return {ok,height:e.avatarHeight,measured:r?.measuredHeight,scale:e.walker.group.scale.toArray(),skin};},twinGLB);
+            assert(human.ok&&Math.abs(human.height-1.8)<.001&&Math.abs(human.measured-1.8)<.001&&human.scale.every(v=>v===1)&&human.skin.some(s=>s.bones===15&&s.uv===8&&s.photo),JSON.stringify(human));
+            await page.evaluate(()=>window.__france3d.clearImportedAvatar());
+            console.log('Actual NIKO 3D Vibes modules -> textured animated GLB -> Earth Street metric avatar verified (synthetic human fixture)',JSON.stringify(human));
+            await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
+            assert.equal(await page.getByRole('button',{name:'Radar',exact:true}).count(),0);
+            assert.equal(await page.getByTestId('niko-radar').count(),0);
+            assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
+            const friends=page.getByRole('button',{name:'Amis',exact:true});
+            try {
+              await friends.waitFor({state:'visible'});
+              await friends.click({timeout:90000});
+            } catch(error) {
+              console.error('Quick dock interaction failed', await page.evaluate(()=>{
+                const el=document.querySelector('[aria-label="Amis"]'),dock=document.querySelector('[data-testid="niko-dock"]');
+                const inspect=node=>{if(!node)return null;const r=node.getBoundingClientRect(),s=getComputedStyle(node);return {rect:r.toJSON(),display:s.display,visibility:s.visibility,pointerEvents:s.pointerEvents,position:s.position,hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,400)};};
+                return {button:inspect(el),dock:inspect(dock),viewport:[innerWidth,innerHeight],visibility:document.visibilityState,panel:document.querySelector('[data-testid="france-3d-explorer-container"]')?.getAttribute('data-panel'),frame:window.__france3d?.renderer?.info?.render?.frame};
+              }).catch(e=>String(e)));
+              await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-world-smoke-failure.png',timeout:15000}).catch(()=>{});
+              throw error;
+            }
+            await page.evaluate(()=>window.__france3d.cb.onError('Contrôle CI : notification cartographique temporaire'));
+            const notice=page.locator('[data-sonner-toast]').filter({hasText:'Contrôle CI : notification cartographique temporaire'});
+            await notice.waitFor({state:'visible',timeout:30000});
+            assert.equal(await notice.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+            assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),true);
+            await page.getByRole('button',{name:'Fermer le panneau'}).click({timeout:90000});
+            await page.waitForFunction(()=>!document.querySelector('[data-testid="niko-connect"]')?.open);
+            assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),false);
+            // Wait for the real terrain load to finish, rather than entering during teleport.
+            await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
+            // Inject only a synthetic nearby building fixture; no real private interior is inferred.
+            const interior=await page.evaluate(()=>{const e=window.__france3d,original=e.tiles.buildingAt;try{e.tiles.buildingAt=()=>({r:3,cx:0,cz:0});return e.toggleInterior();}finally{e.tiles.buildingAt=original;}});
+            assert(interior);
+            await page.getByTestId('interior-notice').waitFor({timeout:15000});
+            await page.waitForTimeout(500);
+            const cloud=await page.evaluate(()=>window.__france3d.scanInterior());
+            assert.equal(cloud.source,'synthetic-interior-raycast');assert(cloud.points.length>100);assert(cloud.points.every(p=>p.length===3&&p.every(Number.isFinite)));
+            await page.getByTestId('interior-notice').getByRole('button',{name:'Scanner',exact:true}).click();
+            const scanner=page.getByTestId('interior-scanner');
+            await scanner.waitFor({state:'visible'});
+            if(!await scanner.evaluate(el=>el.open)) await scanner.locator('summary').click();
+            const downloadPromise=page.waitForEvent('download');
+            await scanner.getByRole('button',{name:'Scanner l’intérieur (nuage de points JSON)'}).click();
+            assert.equal((await downloadPromise).suggestedFilename(),'niko-interieur-simule.json');
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            await page.getByRole('button',{name:'Sortir du bâtiment',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:15000});
+            await page.setViewportSize({width:390,height:844});
+            const dock=await page.getByTestId('niko-dock').boundingBox();assert(dock&&dock.x>=0&&dock.x+dock.width<=391);
+            await page.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+            const rp=await page.locator('.niko-reality-direct').boundingBox();assert(rp&&rp.x>=0&&rp.x+rp.width<=391);
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            await page.setViewportSize({width:640,height:480});
+            console.log('Quick dock, mobile viewport, interior raycast and exit verified',cloud.points.length);
+            // Explicit opt-in handoff from independent engine, without sending private scans.
+            const bridgePage=await browser.newPage({locale:'fr-FR',viewport:{width:390,height:844}});
+            try {
+              await bridgePage.goto('http://127.0.0.1:8080/Niko-Earth-Street/#niko=1&lat=47.559508&lon=-1.401836&area=120&height=5&alt=70',{waitUntil:'domcontentloaded'});
+              const bridge=bridgePage.getByTestId('niko-reality-bridge');
+              await bridge.getByText(/Emprise : 120.0 m²/).waitFor({timeout:15000});
+              await bridge.getByRole('button',{name:'Ignorer',exact:true}).click();
+              await bridge.waitFor({state:'hidden'});
+              assert.equal(new URL(bridgePage.url()).hash,'');
+            }finally{await bridgePage.close();}
+            await page.getByRole('button',{name:'Métrologie NIKO',exact:true}).waitFor();
+            const link=await page.evaluate(()=>{let received='';const original=window.open;try{window.open=(url)=>{received=String(url);return null;};document.querySelector('[aria-label="Métrologie NIKO"]').click();return received;}finally{window.open=original;}});
+            assert.equal(new URL(link).pathname,'/Niko-Earth-Street/metrology/');
+            assert.equal(new URLSearchParams(new URL(link).hash.slice(1)).get('niko'),'1');
+            console.log('NIKO Reality Bridge handoff consent and outgoing map link verified');
+            // Isolate map interaction from provider availability with a deterministic MapLibre module.
+            const metro=await browser.newPage({locale:'fr-FR',viewport:{width:390,height:844}});
+            try {
+              await metro.route('https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.mjs',route=>route.fulfill({contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:`
+                export class NavigationControl{}
+                export class Map{constructor(o){this.events={};this.map=document.getElementById(o.container);this.map.addEventListener('click',()=>this.events.click?.({point:{x:1,y:1},lngLat:{lat:47.55,lng:-1.4}}));}addControl(){}on(k,fn){this.events[k]=fn;if(k==='style.load'||k==='idle')queueMicrotask(fn)}isStyleLoaded(){return true}getStyle(){return{layers:[{id:'building-3d',type:'fill-extrusion','source-layer':'building'}]}}getSource(){return true}setTerrain(){}getTerrain(){return{source:'dem'}}queryTerrainElevation(){return -2}areTilesLoaded(){return true}queryRenderedFeatures(){return[{properties:{render_height:9,render_min_height:2},geometry:{type:'Polygon',coordinates:[[[-1.4,47.55],[-1.3999,47.55],[-1.3999,47.5501],[-1.4,47.5501],[-1.4,47.55]]]}}]}}
+              `}));
+              await metro.goto('http://127.0.0.1:8080/Niko-Earth-Street/metrology/#niko=1&lat=47.55&lon=-1.4',{waitUntil:'domcontentloaded'});
+              await metro.getByRole('button',{name:'Explorer la cible'}).waitFor();
+              await metro.locator('#map').click();
+              await metro.locator('#report').getByText('7.0 m',{exact:true}).waitFor();
+              await metro.locator('#report').getByText('-2.0 m',{exact:true}).waitFor();
+              await metro.getByRole('button',{name:'Explorer la cible'}).click();
+              await metro.getByTestId('niko-reality-bridge').getByText(/Hauteur : 7.0 m/).waitFor();
+              console.log('Integrated metrology fixture selection, negative DEM and return to immersive game verified');
+            }finally{await metro.close();}
+
+            // Test navigation and image rendering with deterministic provider fixtures.
+            await page.setViewportSize({width:390,height:844});
+            await page.getByTestId('niko-dock').getByRole('button',{name:'Mode d’emploi',exact:true}).click();
+            const guide=page.getByTestId('controls-help-dialog');
+            await guide.getByText('Démarrage rapide',{exact:true}).waitFor();
+            await page.keyboard.press('Escape');
+            await guide.waitFor({state:'hidden'});
+            const mapPng=Buffer.from(await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#374d31';g.fillRect(0,0,256,256);g.fillStyle='#d2c49a';g.fillRect(32,32,128,64);return c.toDataURL('image/png').split(',')[1];}),'base64');
+            const tileHandler=route=>route.fulfill({status:200,contentType:'image/png',body:mapPng});
+            await page.route('https://gibs.earthdata.nasa.gov/**',tileHandler);
+            await page.route('https://data.geopf.fr/wmts?**',tileHandler);
+            await page.getByRole('button',{name:'Mode satellite',exact:true}).click();
+            const sat=page.getByTestId('satellite-view');await sat.waitFor();
+            await sat.getByRole('button',{name:'Monde entier',exact:true}).click();
+            await page.waitForFunction(()=>{const s=document.querySelector('[data-testid="satellite-view"] [role="status"]');return /^[1-9][0-9]*\//.test(s?.textContent??'');},null,{timeout:30000});
+            await sat.getByRole('button',{name:'Zoomer',exact:true}).click();
+            await page.waitForFunction(()=>document.querySelector('[data-testid="satellite-view"] [role="status"]')?.textContent?.includes('zoom 2'));
+            await sat.getByRole('button',{name:'IGN France',exact:true}).click();
+            await sat.getByRole('button',{name:'Recentrer',exact:true}).click();
+            await page.waitForFunction(()=>{const s=document.querySelector('[data-testid="satellite-view"] [role="status"]');return /^[1-9][0-9]*\//.test(s?.textContent??'');},null,{timeout:30000});
+            await sat.getByRole('button',{name:'Retour 3D',exact:true}).click();
+            await sat.waitFor({state:'hidden'});
+            await page.unroute('https://gibs.earthdata.nasa.gov/**',tileHandler);
+            await page.unroute('https://data.geopf.fr/wmts?**',tileHandler);
+            const fixtureStreet=route=>{const b=new URL(route.request().url()).searchParams.get('bbox').split(',').map(Number);return route.fulfill({json:{features:[{id:'d112ce3a-04d0-4528-be0d-da5dfa095213',geometry:{type:'Point',coordinates:[(b[0]+b[2])/2,(b[1]+b[3])/2]},properties:{license:'CC-BY-SA-4.0',datetime:'2018-05-07T14:31:11Z','view:azimuth':15,'geovisio:visibility':'anyone'},providers:[{name:'Test contributor',roles:['producer']}],assets:{sd:{href:'https://panoramax.openstreetmap.fr/derivates/test/sd.jpg'}}}]}});};
+            await page.route('https://api.panoramax.xyz/api/search?**',fixtureStreet);
+            await page.route('https://panoramax.openstreetmap.fr/derivates/test/sd.jpg',tileHandler);
+            await page.getByRole('button',{name:'Photos de rue Panoramax',exact:true}).click();
+            const street=page.getByTestId('street-photos');
+            await street.getByText(/Test contributor/).waitFor({timeout:30000});
+            await page.waitForFunction(()=>{const i=document.querySelector('[data-testid="street-photos"] img');return i?.complete&&i.naturalWidth===256;});
+            await street.getByRole('link',{name:'CC-BY-SA-4.0'}).waitFor();
+            await street.getByRole('button',{name:'Retour 3D'}).click();
+            await page.unroute('https://api.panoramax.xyz/api/search?**',fixtureStreet);
+            await page.unroute('https://panoramax.openstreetmap.fr/derivates/test/sd.jpg',tileHandler);
+            await page.setViewportSize({width:640,height:480});
+            console.log('Mobile guide, satellite zoom and recenter, Panoramax attribution and return to 3D verified with synthetic provider responses');
+            await page.getByRole('button',{name:'Propriété privée',exact:true}).click();
+            const homePanel=page.getByTestId('niko-home');
+            await homePanel.getByRole('button',{name:'Aperçu de la reconstruction'}).click();
+            await page.getByTestId('interior-notice').getByText(/Reconstruction privée/).waitFor({timeout:20000,state:'attached'});
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            await page.getByRole('button',{name:'Sortir du bâtiment',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+            console.log('Measured private-room preview and exit verified');
+            await page.getByRole('button',{name:'Propriété privée',exact:true}).click();
+            const fixture={source:'colmap-dense-measured',unit:'m',width:5,depth:6,height:2.7,mesh:{vertices:[[-1,0,-1],[1,0,-1],[0,2,-1]],faces:[[0,1,2]],colors:[[255,0,0],[0,255,0],[0,0,255]]}};
+            await homePanel.getByLabel('Maillage dense recalé (JSON, local uniquement)').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+            await homePanel.getByText('1 triangles · jamais transmis au serveur · collisions limitées aux dimensions de la pièce.',{exact:true}).waitFor({timeout:20000});
+            await homePanel.getByRole('button',{name:'Aperçu de la reconstruction'}).click();
+            await page.waitForFunction(()=>window.__france3d.interior?.reconstructed?.geometry?.index?.count===3,null,{timeout:20000});
+            assert(await homePanel.getByRole('button',{name:'Créer mon espace privé'}).isDisabled());
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            await page.getByRole('button',{name:'Sortir du bâtiment',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+            console.log('Local colored mesh import and render verified using synthetic triangle');
+            await page.setViewportSize({width:390,height:844});
+            await page.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+            const capture=page.getByTestId('niko-reality-direct');
+            assert(await capture.getByRole('button',{name:'Afficher mon décor directement'}).isDisabled());
+            await capture.getByText('J’ai l’autorisation de filmer ce lieu.',{exact:false}).click();
+            await capture.getByText('Accepter les alertes qualité',{exact:false}).click();
+            const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=128;c.height=64;const g=c.getContext('2d');g.fillStyle='#b9a181';g.fillRect(0,0,128,64);g.fillStyle='#243b55';g.fillRect(24,12,60,35);return c.toDataURL('image/png').split(',')[1]});
+            await capture.getByLabel('Importer une photo du mur',{exact:true}).setInputFiles({name:'wall-fixture.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+            await capture.getByAltText('Vue capturée').waitFor({timeout:20000});
+            await capture.getByText('Autoriser la mesure GPS et altitude sur cet appareil.',{exact:false}).click();
+            await page.context().setGeolocation({latitude:0.12345,longitude:0.54321,accuracy:3});
+            await capture.getByRole('button',{name:'Mesurer GPS · 30 secondes'}).click();
+            await capture.getByTestId('reality-fix').waitFor({timeout:25000});
+            await capture.getByRole('button',{name:'Afficher mon décor directement'}).click();
+            await page.waitForFunction(()=>window.__france3d.interior?.photoPlanes?.length===1,null,{timeout:20000});
+            const fix=await page.evaluate(()=>window.__france3d.getPhotoFix());
+            assert.equal(fix.lat,0.12345);assert.equal(fix.lon,0.54321);assert.equal(fix.altitude,null);assert.equal(fix.accuracy,3);
+            await page.getByTestId('interior-notice').waitFor({timeout:15000});
+            await page.getByRole('button',{name:'Sortir du bâtiment',exact:true}).click();
+            assert.equal(await page.evaluate(()=>window.__france3d.getPhotoFix()),null);
+            await page.setViewportSize({width:640,height:480});
+            console.log('Local image projection, synthetic GPS uncertainty and disposal verified');
+            await page.getByRole('button',{name:'Survol',exact:true}).click();
+            await page.getByTestId('niko-mode-strip').getByText('Survol',{exact:true}).waitFor({timeout:20000});
+            await page.getByRole('button',{name:'À pied',exact:true}).click();
+            await page.getByTestId('niko-mode-strip').getByText('Exploration à pied',{exact:true}).waitFor({timeout:20000});
+            await page.setViewportSize({width:360,height:800});
+            await page.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+            await capture.getByRole('heading',{name:'Reconstruction automatique 3D'}).waitFor({timeout:20000});
+            const b=await capture.boundingBox();assert(b&&b.x>=0&&b.x+b.width<=361);
+            await page.waitForFunction(()=>window.__france3d.menuOpen===true,null,{timeout:10000});
+            await page.keyboard.press('KeyV');
+            assert.equal(await page.evaluate(()=>window.__france3d.getMode()),'walk');
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            await page.waitForFunction(()=>window.__france3d.menuOpen===false,null,{timeout:10000});
+            await page.setViewportSize({width:640,height:480});
+            const scan=await page.evaluate(()=>{const e=window.__france3d;return e.openDepthRoom({width:5,depth:6,height:2.7,points:[]},{vertices:[[-1,0,-1],[1,0,-1],[0,2,-1]],faces:[[0,1,2]]},[0,1.65,0]);});
+            assert(scan);
+            await page.getByTestId('niko-mode-strip').getByText('Reconstruction réelle',{exact:true}).waitFor({timeout:20000});
+            assert.equal(await page.evaluate(()=>window.__france3d.interior.surfaces.length),0);
+            await page.getByRole('button',{name:'À pied',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+            console.log('Mode switching, mobile scanner layout, menu input lock and measured-only surface preview verified');
+            // Test real WebGL overlay with a synthetic geometry fixture, independent of hardware XR.
+            const {readFileSync}=await import('node:fs');
+            const {stripTypeScriptTypes}=await import('node:module');
+            const moduleText=stripTypeScriptTypes(readFileSync(process.env.GITHUB_WORKSPACE+'/frontend/src/viewer/liveDepthRenderer.ts','utf8'),{mode:'strip'});
+            const pixels=await page.evaluate(async code=>{
+              const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+              try{
+                const {LiveDepthRenderer}=await import(url);
+                const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
+                const gl=canvas.getContext('webgl',{alpha:true,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL unavailable');
+                const renderer=new LiveDepthRenderer(gl),I=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+                gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+                renderer.upload({positions:new Float32Array(0),indices:new Uint16Array(0)},new Float32Array([0,0,0]));
+                renderer.draw(I,I,{x:0,y:0,width:128,height:128});
+                const out=new Uint8Array(128*128*4);gl.readPixels(0,0,128,128,gl.RGBA,gl.UNSIGNED_BYTE,out);
+                let dots=0;for(let i=3;i<out.length;i+=4)if(out[i]>0)dots++;
+                gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+                renderer.upload({positions:new Float32Array([-.7,-.7,0,.7,-.7,0,0,.7,0]),indices:new Uint16Array([0,1,2])},new Float32Array(0));
+                renderer.draw(I,I,{x:0,y:0,width:128,height:128});
+                gl.readPixels(0,0,128,128,gl.RGBA,gl.UNSIGNED_BYTE,out);
+                let mesh=0;for(let i=3;i<out.length;i+=4)if(out[i]>0)mesh++;
+                const error=gl.getError();renderer.dispose();gl.getExtension('WEBGL_lose_context')?.loseContext();return {dots,mesh,error};
+              }finally{URL.revokeObjectURL(url);}
+            },moduleText);
+            assert(pixels.dots>0&&pixels.mesh>100&&pixels.error===0,JSON.stringify(pixels));
+            console.log('Live overlay point and triangle pixels verified on synthetic geometry',JSON.stringify(pixels));
+            const pause=await page.evaluate(()=>{const e=window.__france3d;e.setScanPaused(true);return e.renderer.info.render.frame;});
+            await page.waitForTimeout(600);
+            assert.equal(await page.evaluate(()=>window.__france3d.renderer.info.render.frame),pause);
+            await page.evaluate(()=>window.__france3d.setScanPaused(false));
+            await page.waitForFunction(n=>window.__france3d.renderer.info.render.frame>n,pause,{timeout:15000});
+            console.log('World render suspension and resumption verified');
+            await page.setViewportSize({width:390,height:844});
+            await page.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+            const native=page.getByTestId('native-scan');
+            await native.getByText('J’ai l’autorisation d’utiliser ce relevé privé.',{exact:false}).click();
+            await native.getByLabel('Importer le maillage natif',{exact:true}).setInputFiles({name:'fixture.obj',mimeType:'text/plain',buffer:Buffer.from('v 0 0 0\nv 2 0 0\nv 0 0 2\nf 1 2 3\n')});
+            await native.getByText('3 sommets · 1 triangles · non texturé',{exact:true}).waitFor({timeout:20000});
+            await native.getByRole('button',{name:'Visiter le scan natif'}).click();
+            await page.waitForFunction(()=>window.__france3d.interior?.reconstructed?.geometry?.index?.count===3,null,{timeout:20000});
+            await page.getByRole('button',{name:'À pied',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+            console.log('Native scanner OBJ import and real local mesh preview verified with synthetic fixture');
+            // Real local image upload, UV material assignment and texture resolution; synthetic image only.
+            await page.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+            const photo64=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=64;c.height=64;const g=c.getContext('2d');g.fillStyle='#ff3300';g.fillRect(0,0,64,64);g.fillStyle='#2266ff';g.fillRect(0,0,32,32);return c.toDataURL('image/png').split(',')[1];});
+            await native.getByLabel('Importer OBJ MTL et photographies',{exact:true}).setInputFiles([
+              {name:'fixture.obj',mimeType:'text/plain',buffer:Buffer.from('mtllib fixture.mtl\nv 0 0 0\nv 2 0 0\nv 0 0 2\nvt 0 0\nvt 1 0\nvt 0 1\nusemtl wall\nf 1/1 2/2 3/3\n')},
+              {name:'fixture.mtl',mimeType:'text/plain',buffer:Buffer.from('newmtl wall\nmap_Kd wall.png\n')},
+              {name:'wall.png',mimeType:'image/png',buffer:Buffer.from(photo64,'base64')}
+            ]);
+            await native.getByText('1 triangles · 1 textures photo · 64×64',{exact:true}).waitFor({timeout:20000});
+            await native.getByRole('button',{name:'Visiter le scan natif'}).click();
+            await page.waitForFunction(()=>{const m=window.__france3d?.interior?.reconstructed;return m?.geometry?.attributes?.uv?.count===3&&m.material?.[0]?.map?.image?.width===64;},null,{timeout:20000});
+            await page.getByRole('button',{name:'À pied',exact:true}).click();
+            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+            console.log('Local photographic UV texture import verified with synthetic PNG');
+
+            // Isolate software WebGL camera readback before testing the full XR lifecycle.
+            const cameraModule=stripTypeScriptTypes(readFileSync(process.env.GITHUB_WORKSPACE+'/frontend/src/viewer/cameraReadback.ts','utf8'),{mode:'strip'});
+            const cameraPixels=await page.evaluate(async code=>{const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));try{const {CameraReadback}=await import(url);const gl=document.createElement('canvas').getContext('webgl');if(!gl)throw Error('Camera fixture WebGL unavailable');const reader=new CameraReadback(gl),t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);const data=new Uint8Array(64*64*4);for(let i=0;i<data.length;i+=4){const x=(i/4)%64,y=Math.floor(i/4/64);data[i]=x<32?210:20;data[i+1]=y<32?125:230;data[i+2]=60;data[i+3]=255;}gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,64,64,0,gl.RGBA,gl.UNSIGNED_BYTE,data);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);const image=reader.capture(t,64,64);const pixels=image?[[16,16],[48,16],[16,48],[48,48]].map(([x,y])=>Array.from(image.getContext('2d').getImageData(x,y,1,1).data)):null;reader.dispose();gl.deleteTexture(t);gl.getExtension('WEBGL_lose_context')?.loseContext();return pixels;}finally{URL.revokeObjectURL(url);}},cameraModule);
+            assert.deepEqual(cameraPixels,[[210,230,60,255],[20,230,60,255],[210,125,60,255],[20,125,60,255]]);console.log('Isolated camera texture GPU readback verified',cameraPixels);
+            // Avoid competing software GPU rendering while the scanner runs in its own browser.
+            await page.evaluate(()=>window.__france3d.setScanPaused(true));
+            // End-to-end test of the scanner lifecycle using explicit synthetic XR depth; no hardware claim.
+            const xrBrowser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
+            const xrContext=await xrBrowser.newContext({locale:'fr-FR',viewport:{width:390,height:844},reducedMotion:'reduce'});
+            try{
+              await xrContext.addInitScript(()=>{
+                const I=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+                const pose=new Float32Array(I);pose[13]=1.5;
+                const inverse=new Float32Array(I);inverse[13]=-1.5;
+                const projection=new Float32Array(I);projection[0]=1.5;projection[5]=1.5;
+                const view={camera:{width:128,height:128},projectionMatrix:projection,transform:{matrix:pose,inverse:{matrix:inverse}}};
+                class FakeSession extends EventTarget{
+                  ended=false;
+                  async requestReferenceSpace(){return new EventTarget();}
+                  updateRenderState(){}
+                  requestAnimationFrame(fn){return window.requestAnimationFrame(t=>{if(!this.ended)fn(t,{getViewerPose:()=>({views:[view]}),getDepthInformation:()=>({getDepthInMeters:()=>2})});});}
+                  async end(){if(!this.ended){this.ended=true;this.dispatchEvent(new Event('end'));}}
+                }
+                Object.defineProperty(navigator,'xr',{configurable:true,value:{isSessionSupported:async()=>true,requestSession:async()=>new FakeSession()}});
+                Object.defineProperty(window,'XRWebGLLayer',{configurable:true,value:class{framebuffer=null;constructor(s,gl){this.gl=gl;}getViewport(){return{x:0,y:0,width:this.gl.drawingBufferWidth,height:this.gl.drawingBufferHeight};}}});
+                // Synthetic, nonuniform RGBA texture. Tests the real camera readback and UV pipeline, not phone hardware.
+                Object.defineProperty(window,'XRWebGLBinding',{configurable:true,value:class{
+                  constructor(session,gl){this.gl=gl;this.texture=null;}
+                  getCameraImage(){if(this.texture)return this.texture;const g=this.gl,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);
+                    const bytes=new Uint8Array(128*128*4);
+                    for(let y=0;y<128;y++)for(let x=0;x<128;x++){const i=(y*128+x)*4,k=((x>>4)+(y>>4))%2;bytes[i]=k?210:60;bytes[i+1]=k?145:90;bytes[i+2]=k?80:170;bytes[i+3]=255;}
+                    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,128,128,0,g.RGBA,g.UNSIGNED_BYTE,bytes);
+                    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
+                    g.bindTexture(g.TEXTURE_2D,null);this.texture=t;return t;}
+                }});
+                Object.defineProperty(WebGLRenderingContext.prototype,'makeXRCompatible',{configurable:true,value:async function(){}});
+              });
+              const xrPage=await xrContext.newPage();xrPage.setDefaultTimeout(90000);
+              xrPage.on('pageerror',e=>runtimeErrors.push(e.message));
+              await xrPage.goto('http://127.0.0.1:8080/Niko-Earth-Street/',{waitUntil:'domcontentloaded'});
+              await xrPage.getByRole('button',{name:'Explorer la zone pilote'}).click();
+              await xrPage.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
+              await xrPage.bringToFront();
+              await xrPage.evaluate(()=>window.__france3d.setGraphicsMode('smooth'));
+              await xrPage.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+              const scanner=xrPage.getByTestId('niko-reality-direct');
+              await scanner.getByRole('button',{name:'Afficher / exporter le diagnostic acquisition · rendu · carte',exact:true}).click();
+              const reportField=scanner.getByRole('textbox',{name:'Rapport de diagnostic JSON'});
+              const report=JSON.parse(await reportField.inputValue());
+              assert.equal(report.schema,'niko-device-check-v2');
+              assert.equal(report.acquisition.stage,'idle');
+              assert.equal(report.automation.enabled,true);assert.equal(report.automation.completed,0);
+              const autopilot=scanner.getByRole('checkbox',{name:/Autopilote RGB-D/});assert(await autopilot.isChecked());
+              await autopilot.uncheck(); // Preserve the existing manual lock/finish regression as a separate path.
+              assert.equal(await autopilot.isChecked(),false);
+              assert(!('lat' in report)&&!('lon' in report));
+              const [diagnosticDownload]=await Promise.all([xrPage.waitForEvent('download'),scanner.getByRole('button',{name:'Télécharger le diagnostic JSON',exact:true}).click()]);
+              assert.equal(diagnosticDownload.suggestedFilename(),'niko-diagnostic.json');
+              assert.equal(await diagnosticDownload.failure(),null);
+              console.log('Scanner diagnostic visible as JSON without downloading; optional download verified');
+              await scanner.getByText('J’autorise la session AR de profondeur.',{exact:false}).click();
+              await scanner.getByText('Mode photoréaliste : exiger les vraies images RGB synchronisées',{exact:false}).click();
+              await scanner.getByRole('button',{name:'Ouvrir la caméra AR · scanner en direct',exact:true}).click();
+              try{await xrPage.waitForFunction(()=>/vues RGB nettes conservées/.test(document.querySelector('[data-testid=scan-rgb-status]')?.textContent??''),null,{timeout:60000,polling:500});}catch(e){const details=await xrPage.evaluate(()=>({rgb:document.querySelector('[data-testid=scan-rgb-status]')?.textContent,depth:document.querySelector('[data-testid=depth-status]')?.textContent,visible:document.visibilityState,session:document.querySelector('[data-scanning]')?.getAttribute('data-scanning')}));await xrPage.screenshot({path:process.env.RUNNER_TEMP+'/niko-rgb-failure.png'}).catch(()=>{});throw Error('RGB capture failed '+JSON.stringify(details)+'; '+e.message);}
+              await xrPage.waitForFunction(()=>{const s=document.querySelector('[data-testid=depth-status]')?.textContent??'';const m=s.match(/(\d+) triangles confirmés/);return m&&Number(m[1])>=20;},null,{timeout:20000});
+              await scanner.getByRole('button',{name:'Finition RGB · verrouiller la géométrie',exact:true}).click();
+              await scanner.getByRole('button',{name:'Reprendre la géométrie',exact:true}).waitFor({timeout:20000});
+              await xrPage.waitForFunction(()=>{const s=document.querySelector('[data-testid=scan-rgb-status]')?.textContent??'';const m=s.match(/(\d+)\/(\d+) triangles contrôlés photographiés/);return m&&Number(m[1])===Number(m[2])&&Number(m[2])>0;},null,{timeout:60000});
+              await scanner.getByRole('button',{name:'Terminer · ouvrir mon décor',exact:true}).click();
+              await xrPage.waitForFunction(()=>window.__france3d?.depthRoom===true&&window.__france3d.interior?.reconstructed?.geometry?.index?.count>=60,null,{timeout:45000});
+              const rgb=await xrPage.evaluate(()=>{const e=window.__france3d,m=e.interior?.reconstructed;const mats=Array.isArray(m?.material)?m.material:[m?.material];return {uv:m?.geometry?.attributes?.uv?.count??0,maps:mats.filter(x=>x?.map?.image?.width===128).length,material:mats.some(x=>x?.isMeshBasicMaterial)};});
+              assert(rgb.uv>=3&&rgb.maps>=1&&rgb.material,JSON.stringify(rgb));
+              const complete=await xrPage.evaluate(()=>{const m=window.__france3d.interior.reconstructed;const mats=Array.isArray(m.material)?m.material:[m.material];return m.geometry.groups.length>0&&m.geometry.groups.every(g=>mats[g.materialIndex]?.map?.image?.width===128)&&m.geometry.groups.reduce((n,g)=>n+g.count,0)===m.geometry.index.count;});
+              assert(complete,'Full RGB validation must not accept fallback material or uncovered indices');
+              console.log('Integral RGB and locked geometry finishing verified on synthetic camera');
+              console.log('Synchronized synthetic RGB camera readback and UV mesh rendering verified',JSON.stringify(rgb));
+              assert.equal(await xrPage.evaluate(()=>window.__france3d.scanPaused),false);
+              assert.equal(await xrPage.evaluate(()=>window.__france3d.interior.surfaces.length),0);
+              await xrPage.waitForFunction(()=>{const e=window.__france3d,p=e.camera.position;return !e.stats().busy&&e.getMode()==='walk'&&Number.isFinite(e.tiles.heightAt(p.x,p.z));},null,{timeout:90000});
+              await xrPage.getByTestId('place-world-scan').click();
+              await xrPage.getByTestId('interior-notice').waitFor({state:'hidden',timeout:20000});
+              await xrPage.waitForFunction(()=>{const e=window.__france3d;return e.worldScan?.object?.visible&&e.worldScan.object.parent===e.scene&&e.worldScan.object.children[0]?.geometry?.index?.count>=60;},null,{timeout:30000});
+              assert.equal(await xrPage.evaluate(()=>window.__france3d.scanDiagnostics().mapping.worldScanVisible),true);
+              const overlay=await xrPage.evaluate(()=>{const g=window.__france3d.worldScan.object;return g.children.some(m=>m.geometry?.attributes?.uv?.count>0&&(Array.isArray(m.material)?m.material:[m.material]).some(t=>t?.map?.image?.width===128));});
+              assert(overlay,'Photographic UV texture lost during placement');
+              console.log('Synchronized synthetic RGB UV texture preserved in geographic world');
+              // Round trip the already placed, textured measured world rather than placing a separate fixture before terrain is ready.
+              const archived=await xrPage.evaluate(async()=>{const e=window.__france3d,a=await e.snapshotMeasuredWorld();const original=a.parts.reduce((n,p)=>n+(p.index?.length??p.position.length/3)/3,0);const photos=a.parts.flatMap(p=>p.materials).filter(m=>m.photo&&m.photo.size>0).length;await e.restoreMeasuredWorld(a);const restored=e.worldScan?.object.children.some(m=>m.geometry?.attributes?.uv?.count>0&&(Array.isArray(m.material)?m.material:[m.material]).some(t=>t?.map?.image?.width===128));return {original,photos,restored};});
+              assert(archived.original>=20&&archived.photos>=1&&archived.restored,JSON.stringify(archived));
+              console.log('Measured textured world archive and restoration verified',JSON.stringify(archived));
+              await xrPage.getByRole('button',{name:'Retirer',exact:true}).click();
+              await xrPage.waitForFunction(()=>window.__france3d.worldScan===null,null,{timeout:20000});
+              console.log('Private measured mesh placed into the main geographic scene and removed on request; synthetic data only');
+              const incomplete=await xrPage.evaluate(()=>{const e=window.__france3d,mesh={vertices:[[-.5,.5,-1],[.5,.5,-1],[0,1.5,-1]],faces:[[0,1,2]]},model={width:3,depth:3,height:2.5,points:mesh.vertices};const opened=e.openDepthRoom(model,mesh,[0,1.5,0],{yaw:0,pitch:0},undefined,{coverage:.5,complete:false});return {opened,placement:e.placeMeasuredAroundPlayer(),georeference:e.placeMeasuredGeoreferenced({lat:47.55,lon:-1.4,altitude:75,accuracy:2,vertical:2,time:Date.now()},{heading:0,phoneX:0,phoneZ:0,phoneHeight:1.5,floorOffset:0})};});
+              assert(incomplete.opened&&!incomplete.placement&&!incomplete.georeference,JSON.stringify(incomplete));
+              await xrPage.getByTestId('interior-notice').getByText('Relevé partiel · placement bloqué',{exact:false}).waitFor({timeout:20000});
+              assert.equal(await xrPage.getByTestId('place-world-scan').count(),0);
+              await xrPage.getByTestId('interior-notice').getByRole('button',{name:'Sortir',exact:true}).click();
+              console.log('Partial photographic scans cannot be placed or georeferenced as completed worlds');
+              // Round-trip the actual scanner's RGB-D export, not an independently created photo fixture.
+              await xrPage.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
+              await scanner.getByRole('button',{name:'Préparer une archive photographique complète',exact:true}).click();
+              const bundleButton=scanner.getByRole('button',{name:'Télécharger le décor RGB-D (JSON)',exact:true});
+              await bundleButton.waitFor({timeout:60000});
+              const [bundleFile]=await Promise.all([xrPage.waitForEvent('download'),bundleButton.click()]);
+              assert.equal(bundleFile.suggestedFilename(),'niko-decor-rgbd.json');
+              assert.equal(await bundleFile.failure(),null);
+              const bundleBytes=readFileSync(await bundleFile.path()),bundle=JSON.parse(bundleBytes.toString('utf8'));
+              assert.equal(bundle.schema,'niko-rgbd-bundle-v1');assert.equal(bundle.quality.coverage,1);assert.equal(bundle.quality.complete,true);
+              assert(bundle.mesh.faces.length>=20&&bundle.texture.png.length>=1&&bundle.texture.uv.length===bundle.mesh.vertices.length);
+              const importer=xrPage.getByTestId('native-scan');
+              await importer.getByText('J’ai l’autorisation d’utiliser ce relevé privé.',{exact:false}).click();
+              await importer.getByLabel('Importer un décor RGB-D NIKO',{exact:true}).setInputFiles({name:'niko-decor-rgbd.json',mimeType:'application/json',buffer:bundleBytes});
+              await importer.getByText(/couverture déclarée 100 %/).waitFor({timeout:60000});
+              await importer.getByRole('button',{name:'Visiter le scan natif'}).click();
+              await xrPage.waitForFunction(()=>window.__france3d?.depthRoom===true&&window.__france3d.interior?.reconstructed?.geometry?.attributes?.uv?.count>0,null,{timeout:30000});
+              const roundtrip=await xrPage.evaluate(()=>{const e=window.__france3d,m=e.interior.reconstructed;return {faces:m.geometry.index.count/3,uv:m.geometry.attributes.uv.count,complete:e.lastMeasured.photoQuality?.complete,photo:(Array.isArray(m.material)?m.material:[m.material]).some(t=>t?.map?.image?.width===128)};});
+              assert.equal(roundtrip.faces,bundle.mesh.faces.length);assert.equal(roundtrip.uv,bundle.mesh.vertices.length);assert(roundtrip.complete&&roundtrip.photo,JSON.stringify(roundtrip));
+              await xrPage.getByTestId('interior-notice').getByRole('button',{name:'Sortir',exact:true}).click();
+              console.log('Portable RGB-D scanner archive download and reimport verified',JSON.stringify(roundtrip));
+              console.log('Synthetic XR depth end-to-end: scan, mesh generation, automatic preview, exit and resume verified');
+            }finally{await xrContext.close();await xrBrowser.close();await page.evaluate(()=>window.__france3d.setScanPaused(false));}
+
+
+
+
+
+
+
+
+            // Two independent browser contexts, actual public server, synthetic users.
+            await page.setViewportSize({width:640,height:480});
+            await page.evaluate(()=>window.__france3d.setGraphicsMode('smooth'));
+            const browser2=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
+            const context2=await browser2.newContext({locale:'fr-FR',viewport:{width:640,height:480},reducedMotion:'reduce'});
+            const second=await context2.newPage();
+            second.setDefaultTimeout(90000);
+            page.setDefaultTimeout(90000);
+            second.on('pageerror',e=>runtimeErrors.push(e.message));
+            const p1=page.getByTestId('niko-connect');
+            let created=false;
+            try {
+              await second.goto('http://127.0.0.1:8080/Niko-Earth-Street/',{waitUntil:'domcontentloaded'});
+              const start=second.getByRole('button',{name:'Explorer la zone pilote'});
+              await start.waitFor({state:'visible',timeout:60000});
+              await start.click({timeout:90000});
+              await second.waitForFunction(()=>!!window.__france3d?.renderer?.info?.render?.frame,null,{timeout:90000});
+              await second.evaluate(()=>window.__france3d.setGraphicsMode('smooth'));
+              console.log('Second independent WebGL browser started');
+              // Keep both real network clients responsive during protocol checks on software WebGL CI.
+              await page.evaluate(()=>window.__france3d.setScanPaused(true));
+              await second.evaluate(()=>window.__france3d.setScanPaused(true));
+              await page.bringToFront();
+              await page.getByRole('button',{name:'Amis',exact:true}).click();
+              await p1.getByLabel('Pseudo',{exact:true}).fill('Test Alice');
+              await p1.getByRole('checkbox').check();
+              await p1.getByRole('button',{name:'Créer un salon'}).click();
+              try{await p1.getByLabel('Code du salon').waitFor({timeout:90000});}catch(e){throw Error('Room creation did not complete: '+await p1.getByRole('status').textContent()+'; '+e.message);}
+              created=true;
+              const room=await p1.getByLabel('Code du salon').inputValue();
+              assert.equal(room.length,32);
+              const p2=second.getByTestId('niko-connect');
+              await second.getByRole('button',{name:'Amis',exact:true}).click();
+              await p2.getByLabel('Pseudo',{exact:true}).fill('Test Bob');
+              await p2.getByRole('checkbox').check();
+              await p2.getByLabel('Code d’invitation').fill(room);
+              await p2.getByRole('button',{name:'Rejoindre',exact:true}).click();
+              await p2.getByLabel('Code du salon').waitFor({timeout:60000});
+              // Two foreground simulated clients even if a headless browser throttles background tabs.
+              await page.bringToFront();
+              await p1.getByText('Test Bob · à pied',{exact:true}).waitFor({timeout:90000});
+              assert.match(await p1.getByTestId('room-player-count').textContent(),/2\/8/);
+              await page.route('https://gibs.earthdata.nasa.gov/**',tileHandler);
+              await p1.getByRole('button',{name:'Carte du monde · joueurs',exact:true}).click();
+              const worldMap=page.getByTestId('satellite-view');
+              await worldMap.getByText('Carte du monde · multijoueur',{exact:true}).waitFor();
+              await worldMap.getByText(/2 joueurs visibles dans le salon/).waitFor();
+              await worldMap.getByRole('button',{name:'Recentrer',exact:true}).click();
+              await worldMap.locator('[aria-label="Test Bob"]').waitFor({timeout:20000});
+              await worldMap.getByRole('button',{name:'Retour 3D',exact:true}).click();
+              await page.unroute('https://gibs.earthdata.nasa.gov/**',tileHandler);
+              await page.getByRole('button',{name:'Amis',exact:true}).click();
+              await p1.getByLabel('Code du salon').waitFor();
+              console.log('Live two-player room count and virtual player world map verified');
+              await second.bringToFront();
+              await p2.getByText('Test Alice · à pied',{exact:true}).waitFor({timeout:90000});
+              await second.waitForFunction(()=>window.__france3d.remotes.avatars.size===1,null,{timeout:15000});
+              await page.bringToFront();
+              await p1.getByLabel('Message',{exact:true}).fill('Bonjour du test multijoueur');
+              await p1.getByRole('button',{name:'Envoyer',exact:true}).click();
+              await second.bringToFront();
+              await p2.getByRole('log').getByText(/Bonjour du test multijoueur/).waitFor({timeout:90000});
+              await p2.getByRole('button',{name:'Masquer',exact:true}).click();
+              await p2.getByText('Test Alice · à pied',{exact:true}).waitFor({state:'hidden',timeout:30000});
+              await second.waitForTimeout(5000);
+              assert.equal(await p2.getByText('Test Alice · à pied',{exact:true}).count(),0);
+              assert.equal(await second.evaluate(()=>window.__france3d.remotes.avatars.size),0);
+              assert.deepEqual(runtimeErrors,[]);
+              await second.evaluate(()=>window.__france3d.setScanPaused(false));
+              await second.waitForTimeout(500);
+              await second.screenshot({path:process.env.RUNNER_TEMP+'/niko-connect.png'});
+              console.log('Two browser sessions: room, avatar registry, chat, block verified');
+            } finally {
+              if(created){await page.bringToFront();await p1.getByRole('button',{name:'Fermer le salon'}).click().catch(()=>{});await page.waitForTimeout(1000);}
+              await page.evaluate(()=>window.__france3d.setScanPaused(false)).catch(()=>{});
+              await browser2.close();
+            }
+
+          } finally {await browser.close();}
+          JS
+          node "$RUNNER_TEMP/niko-browser/smoke.mjs"
+      - name: Upload graphics test screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: niko-connect-smoke
+          path: ${{ runner.temp }}/niko-*.png
+          if-no-files-found: ignore
+  integrated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Validate garage profile
+        run: node --experimental-strip-types --test photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-cross-mode.mts
+      - name: Compile existing frontend and garage
+        working-directory: frontend
+        env:
+          VITE_PUBLIC_BASE: /Niko-Earth-Street/
+          VITE_API_BASE: https://raus-photoreal-v6.vercel.app/api
+        run: |
+          npm ci
+          npm run build
+      - name: Install browser test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/garage-qa" --no-save --package-lock=false playwright@1.56.1
+          for attempt in 1 2 3; do
+            if "$RUNNER_TEMP/garage-qa/node_modules/.bin/playwright" install --with-deps chrome; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Desktop and touch garage and Rave integration smoke test
+        run: |
+          mkdir -p "$RUNNER_TEMP/garage-site"
+          ln -s "$GITHUB_WORKSPACE/frontend/dist" "$RUNNER_TEMP/garage-site/Niko-Earth-Street"
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/garage-site" > /tmp/garage-server.log 2>&1 &
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=24 -t 10 -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$RUNNER_TEMP/qa-h264.mp4"
+          cat > "$RUNNER_TEMP/garage-qa/test.mjs" <<'JS'
+          import {chromium} from "playwright";
+          import assert from "node:assert/strict";
+          const browser=await chromium.launch({channel:"chrome",args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+          try{
+            for(const viewport of [{width:1280,height:800},{width:390,height:844},{width:360,height:665},{width:320,height:568},{width:844,height:390}]){
+              const context=await browser.newContext({locale:"fr-FR",reducedMotion:"no-preference",viewport,hasTouch:viewport.width!==1280});
+              const page=await context.newPage();
+              const errors=[],shaderErrors=[];
+              page.on("pageerror",e=>errors.push(e.message));
+              page.on("console",m=>{if(/WebGLProgram.*(Error|error)|Shader Error|VALIDATE_STATUS|Stadium render failed/.test(m.text()))shaderErrors.push(m.text());});
+              await page.goto("http://127.0.0.1:8080/Niko-Earth-Street/",{waitUntil:"domcontentloaded"});
+              await page.getByRole("button",{name:"Explorer la zone pilote"}).click();
+              await page.waitForFunction(()=>window.__france3d&&!window.__france3d.scanDiagnostics().renderFailed);
+              await page.waitForFunction(()=>window.__france3d.scanDiagnostics().frames>1);
+              await page.getByTestId("travel-overlay").waitFor({state:"hidden",timeout:60000});
+              const layoutQA=await page.getByTestId("niko-dock").evaluate(d=>{
+                const rects=[...d.querySelectorAll("button")].map(b=>{const r=b.getBoundingClientRect();return {label:b.getAttribute("aria-label"),x:r.x,y:r.y,w:r.width,h:r.height};});
+                const overlaps=[];for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){const a=rects[i],b=rects[j];if(Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>1)overlaps.push([a.label,b.label]);}
+                return {rects,overlaps};
+              });
+              assert.deepEqual(layoutQA.overlaps,[],JSON.stringify(layoutQA));
+              console.log("Dock geometry: no button overlap",JSON.stringify(layoutQA));
+              for(const id of ["mode-garage","mode-rave"]){const b=await page.getByTestId(id).boundingBox();assert(b&&b.x>=0&&b.y>=0&&b.x+b.width<=viewport.width+1&&b.y+b.height<=viewport.height+1,"Mode outside viewport: "+id);}
+              await page.getByRole("button",{name:"Mode satellite",exact:true}).click();
+              const satellite=page.getByTestId("satellite-view");await satellite.waitFor();
+              const dock=await page.getByTestId("niko-dock").boundingBox(),map=await satellite.boundingBox();assert(dock&&map&&map.y>=dock.y+dock.height-1,"satellite overlaps menu");
+              await satellite.getByRole("button",{name:"Retour 3D"}).click();await satellite.waitFor({state:"hidden"});
+              await page.getByRole("button",{name:"Photos de rue Panoramax",exact:true}).click();
+              const street=page.getByTestId("street-photos");await street.waitFor();const sr=await street.boundingBox();assert(sr&&sr.y>=dock.y+dock.height-1,"street panel overlaps menu");
+              await street.getByRole("button",{name:"Retour 3D"}).click();await street.waitFor({state:"hidden"});
+              await page.getByTestId("mode-garage").click({timeout:30000});
+              const panel=page.getByTestId("garage-panel");
+              await panel.waitFor({state:"visible"});
+              await panel.getByRole("button",{name:"Coupé sport"}).click();
+              assert.equal(await panel.getByRole("button",{name:"Coupé sport"}).getAttribute("aria-pressed"),"true");
+              await page.waitForFunction(()=>window.__france3d.garageStage?.car.sportParts.visible&&!window.__france3d.garageStage.car.suvParts.visible);
+              await panel.getByRole("button",{name:"Profil surélevé"}).click();
+              await page.waitForFunction(()=>window.__france3d.garageStage?.car.suvParts.visible&&!window.__france3d.garageStage.car.sportParts.visible);
+              for(const [id,label] of [["roadster","Roadster"],["rally","Rallye"],["pickup","Pick-up"],["gt","Grand Tourisme"],["electric","Berline électrique"]]){
+                const button=panel.getByRole("button",{name:label,exact:true});
+                await button.click();assert.equal(await button.getAttribute("aria-pressed"),"true");
+                await page.waitForFunction(id=>{const car=window.__france3d.garageStage?.car;return !!car?.extraParts.get(id)?.visible&&[...car.extraParts.values()].filter(o=>o.visible).length===1&&!car.sportParts.visible&&!car.suvParts.visible;},id);
+              }
+              console.log("Eight vehicle catalogue selection verified");
+              await panel.getByRole("button",{name:"Fastback classique"}).click();
+              await page.waitForFunction(()=>window.__france3d.garageStage?.car.classicParts.every(o=>o.visible)&&!window.__france3d.garageStage.car.suvParts.visible);
+              await panel.getByRole("button",{name:"Coupé sport"}).click();
+              await panel.getByRole("button",{name:"Mat",exact:true}).click();
+              await panel.getByRole("button",{name:"Bronze",exact:true}).click();
+              await panel.getByRole("button",{name:"Tourner à droite"}).click();
+              await panel.getByRole("button",{name:"Enregistrer",exact:true}).click();
+              await panel.waitFor({state:"hidden"});
+              assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko.garage.v1")).rims),"bronze");
+              await page.getByTestId("mode-garage").click();
+              await panel.getByRole("button",{name:"Graphite",exact:true}).click();
+              await panel.getByRole("button",{name:"Fermer le garage"}).click();
+              assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko.garage.v1")).rims),"bronze");
+              assert.equal(await page.evaluate(()=>window.__france3d.scanDiagnostics().renderFailed),false);
+              assert.deepEqual(errors,[]);
+              await page.getByTestId("mode-rave").click();
+              await page.getByTestId("stadium-exit").waitFor();
+              await page.getByTestId("stadium-live").click();
+              const solo=page.getByTestId("niko-rave");await solo.waitFor();
+              await solo.getByPlaceholder("https://…/mix.mp3").fill("https://example.com/mix.mp3");
+              assert(await solo.getByRole("button",{name:"Écouter le live directement"}).isEnabled());
+              assert(await solo.getByRole("button",{name:"Inviter le salon à écouter"}).isDisabled());
+              await page.getByRole("button",{name:"Fermer le panneau",exact:true}).click();
+              await page.getByTestId("stadium-exit").click();
+              await page.waitForFunction(()=>window.__france3d.scanDiagnostics().scene!=="stadium");
+              console.log("Satellite and street panel separation, independent Garage and Rave modes, solo controls verified");
+              if(viewport.width!==1280){
+                await page.getByRole("button",{name:"Voiture",exact:true}).click({timeout:15000});
+                await page.getByTestId("car-speedometer").waitFor();
+                await page.getByTestId("touch-brake").waitFor();
+                const layout=await page.evaluate(()=>{const ids=["analog-stick","touch-sprint","touch-brake","touch-flight","car-speedometer"];const rects=ids.map(id=>{const el=document.querySelector(`[data-testid="${id}"]`);const b=el.getBoundingClientRect();return {id,x:b.x,y:b.y,w:b.width,h:b.height};});const collisions=[];for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){const a=rects[i],b=rects[j];if(Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>1)collisions.push([a.id,b.id]);}return{rects,collisions,width:innerWidth,height:innerHeight};});
+                assert.deepEqual(layout.collisions,[],JSON.stringify(layout));
+                for(const r of layout.rects){assert(r.x>=0&&r.y>=0&&r.x+r.w<=layout.width+1&&r.y+r.h<=layout.height+1,JSON.stringify(layout));if(r.id.startsWith("touch-"))assert(r.w>=48&&r.h>=48);}
+                for(const id of ["touch-sprint","touch-brake"]){const button=page.getByTestId(id);await button.dispatchEvent("pointerdown",{pointerId:17,pointerType:"touch",bubbles:true});assert.equal(await button.getAttribute("aria-pressed"),"true");await button.dispatchEvent("pointercancel",{pointerId:17,pointerType:"touch",bubbles:true});assert.equal(await button.getAttribute("aria-pressed"),"false");}
+                console.log("Mobile drive HUD non-overlap and touch release verified",JSON.stringify(layout));
+                await page.getByRole("button",{name:"À pied",exact:true}).click();
+                await page.getByTestId("touch-jump").waitFor();
+                await page.getByRole("button",{name:"Survol",exact:true}).click();
+                await page.getByTestId("flight-instruments").waitFor();
+                await page.getByTestId("touch-up").waitFor();
+                const overlap=await page.evaluate(()=>{const a=document.querySelector("[data-testid=flight-instruments]").getBoundingClientRect();return [...document.querySelectorAll(".world-touch .world-move-key,.world-stick")].some(el=>{const b=el.getBoundingClientRect();return a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;});});assert(!overlap,"flight instruments overlap");
+                await page.getByRole("button",{name:"À pied",exact:true}).click();
+                await page.getByRole("button",{name:"Scanner le décor réel",exact:true}).click();
+                await page.getByTestId("touch-pad").waitFor({state:"hidden"});
+                await page.getByRole("button",{name:"Fermer le panneau",exact:true}).click();
+                await page.getByTestId("touch-jump").waitFor();
+                console.log("Walking, flight and scanner panel transitions verified");
+              }
+              if(viewport.width===1280){
+                const room="a".repeat(32),member="qa-dj",remote="qa-guest",mixUrl="https://audio.example.com/mix.wav",messages=[];
+                let id=0;
+                const samples=8000*120,wave=Buffer.alloc(44+samples*2);wave.write("RIFF",0);wave.writeUInt32LE(wave.length-8,4);wave.write("WAVEfmt ",8);wave.writeUInt32LE(16,16);wave.writeUInt16LE(1,20);wave.writeUInt16LE(1,22);wave.writeUInt32LE(8000,24);wave.writeUInt32LE(16000,28);wave.writeUInt16LE(2,32);wave.writeUInt16LE(16,34);wave.write("data",36);wave.writeUInt32LE(wave.length-44,40);
+                for(let i=0;i<samples;i++)wave.writeInt16LE(Math.round(6000*Math.sin(i*Math.PI*2*90/8000)),44+i*2);
+                const headers={"access-control-allow-origin":"*","access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"authorization, content-type"};
+                await page.route("https://niko-connect.vercel.app/api/**",async route=>{
+                  const req=route.request(),path=new URL(req.url()).pathname;
+                  if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
+                  let body={};try{body=req.postDataJSON()||{};}catch{}
+                  let data={};
+                  if(path.endsWith("/join"))data={id:member,room,token:"qa-token",owner:true};
+                  else if(path.endsWith("/sync"))data={players:[{id:remote,nick:"QA guest",lat:47.55,lon:-1.4,heading:0,mode:"walk"}],messages};
+                  else if(path.endsWith("/chat"))messages.push({id:++id,sender:member,nick:"QA DJ",body:body.body});
+                  return route.fulfill({status:200,headers,json:data});
+                });
+                await page.route(mixUrl,route=>route.fulfill({status:200,contentType:"audio/wav",headers:{"access-control-allow-origin":"*"},body:wave}));
+                await page.getByRole("button",{name:"Amis",exact:true}).click();
+                const roomPanel=page.getByTestId("niko-connect");
+                await roomPanel.getByText("Pseudo",{exact:true}).locator("input").fill("QA DJ");
+                await roomPanel.getByRole("checkbox").check();
+                await roomPanel.getByRole("button",{name:"Créer un salon"}).click();
+                await roomPanel.getByRole("button",{name:"Ouvrir la régie Rave"}).click();
+                const rave=page.getByTestId("niko-rave");
+                await rave.waitFor();
+                await rave.getByPlaceholder("https://…/mix.mp3").fill(mixUrl);
+                await rave.getByRole("button",{name:"Inviter le salon à écouter"}).click();
+                await rave.getByRole("button",{name:"Écouter mon mix"}).waitFor();
+                assert.equal(messages.length,1);
+                await rave.getByRole("button",{name:"Écouter mon mix"}).click();
+                const nowPlaying=page.locator(".niko-rave-now");
+                await nowPlaying.getByText("Lecture",{exact:true}).waitFor();
+                assert(await page.evaluate(()=>Array.from(document.querySelectorAll("audio")).some(a=>!a.paused&&a.readyState>=2)));
+                await nowPlaying.getByRole("button",{name:"Couper musique"}).click();
+                await nowPlaying.waitFor({state:"hidden"});
+                await rave.getByRole("button",{name:"Terminer la fête"}).click();
+                await rave.getByRole("button",{name:"Terminer la fête"}).waitFor({state:"hidden"});
+                assert.equal(messages.length,2);
+                assert.deepEqual(errors,[]);
+                console.log("Rave room announcement, controlled audio playback, stop and termination verified");
+                await rave.getByTestId("stadium-enter").click();
+                await page.getByTestId("stadium-exit").waitFor();
+                await page.waitForFunction(()=>window.__france3d.stadium?.camera?.position.z===20);
+                await page.waitForFunction(()=>window.__france3d.stadium?.show?.material.uniforms.time.value>0 || matchMedia("(prefers-reduced-motion: reduce)").matches);
+                assert(await page.evaluate(()=>window.__france3d.stadium.fractalScreen.visible));
+                assert.deepEqual(shaderErrors,[]);
+                const before=await page.evaluate(()=>window.__france3d.stadium.camera.position.z);
+                await page.evaluate(()=>window.__france3d.setVirtualKey("KeyW",true));
+                await page.waitForFunction(z=>window.__france3d.stadium.camera.position.z<z-.1,before);
+                await page.evaluate(()=>window.__france3d.setVirtualKey("KeyW",false));
+                await page.getByTestId("stadium-live").click();
+                const stadium=page.getByTestId("stadium-panel");
+                await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://www.youtube.com/watch?v=abcdefghijk");
+                assert(await stadium.getByRole("link",{name:/Ouvrir le live officiel/}).isVisible());
+                assert.equal(await stadium.getByRole("button",{name:"Projeter localement"}).count(),0);
+                await page.route("https://www.tiktok.com/player/v1/**",r=>r.fulfill({contentType:"text/html",body:"<!doctype html><html><body><button type='button'>Touch</button><p role='status'>Waiting</p></body></html>"}));
+                await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://www.tiktok.com/@dj/video/6718335390845095173");
+                await stadium.getByRole("button",{name:"Regarder dans le jeu"}).click();
+                const official=page.getByTestId("stadium-touch-player"),controls=page.getByTestId("stadium-touch-controls");
+                await controls.waitFor();
+                await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el&&el.dataset.projected==="true"&&getComputedStyle(el).transform!=="none"&&getComputedStyle(el).visibility==="visible";});
+                assert.match(await official.locator("iframe").getAttribute("src"),/^https:\/\/www\.tiktok\.com\/player\/v1\/6718335390845095173/);
+                await controls.getByRole("button",{name:"Agrandir écran"}).click();
+                await page.getByRole("dialog",{name:"Live TikTok"}).waitFor();
+                assert(await official.evaluate(el=>el.matches(":modal")),"Native player must occupy browser top layer");
+                const touchButton=official.frameLocator("iframe").getByRole("button",{name:"Touch",exact:true});
+                // Instrument the mocked provider in its own document. A trusted pointer click
+                // must reach the iframe; do not rely on inline script or cross-origin navigation.
+                await touchButton.evaluate(b=>{b.addEventListener("click",e=>{if(e.isTrusted){b.ownerDocument.querySelector('[role="status"]').textContent="Touch OK";}},{once:true});});
+                try{
+                  if(viewport.width===1280)await touchButton.click();else await touchButton.tap();
+                  await official.frameLocator("iframe").getByRole("status").filter({hasText:"Touch OK"}).waitFor();
+                }catch(e){console.error("Official player fixture did not receive interaction",JSON.stringify({viewport,frames:page.frames().map(f=>f.url()),button:await touchButton.boundingBox().catch(()=>null),status:await official.frameLocator("iframe").getByRole("status").textContent().catch(()=>null)}));await page.screenshot({path:process.env.RUNNER_TEMP+"/garage-qa/touch-failure.png"}).catch(()=>{});throw e;}
+                await official.getByRole("button",{name:"Retour à la LED"}).click();
+                await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="stadium-touch-player"]');return el?.open&&!el.matches(":modal")&&el.dataset.projected==="true";});
+                await controls.getByRole("button",{name:"Fermer lecteur"}).click();
+                await official.waitFor({state:"detached"});
+                await page.getByTestId("stadium-live").click();
+                await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://vm.tiktok.com/ZN9PvoNuuk/");
+                assert(await stadium.getByRole("link",{name:"Ouvrir le live officiel"}).isVisible());
+                assert.equal(await stadium.getByRole("button",{name:"Regarder dans le jeu"}).count(),0);
+                assert.equal(await stadium.getByRole("button",{name:"Projeter localement"}).count(),0);
+                await stadium.getByPlaceholder("https://…/clip.mp4").fill("https://example.com/live.m3u8");
+                assert(await stadium.getByRole("button",{name:"Projeter localement"}).isEnabled());
+                await stadium.getByLabel("Show Psytrance / Goa").selectOption("goa-sunrise");
+                await page.waitForFunction(()=>window.__france3d.stadium.show.material.uniforms.symmetry.value===8);
+                await rave.locator('input[type="file"][accept^="audio/"]').setInputFiles({name:"qa-bass.wav",mimeType:"audio/wav",buffer:wave});
+                await nowPlaying.getByText("Lecture",{exact:true}).waitFor();
+                await page.waitForFunction(()=>window.__france3d.stadium?.audioSpectrum.bass>.05,null,{timeout:30000});
+                await page.waitForFunction(()=>window.__france3d.stadium?.show.material.uniforms.bass.value>.01,null,{timeout:30000});
+                console.log("Measured bass and GPU uniform",await page.evaluate(()=>({bass:window.__france3d.stadium.audioSpectrum.bass,uniform:window.__france3d.stadium.show.material.uniforms.bass.value})));
+                await nowPlaying.getByRole("button",{name:"Couper musique"}).click();
+                await nowPlaying.waitFor({state:"hidden"});
+                await page.waitForFunction(()=>window.__france3d.stadium.audioSpectrum.energy===0);
+                await page.waitForFunction(()=>window.__france3d.stadium.show.material.uniforms.bass.value<.01,null,{timeout:30000});
+                console.log("Actual Web Audio WAV signal, frequency bands, shader uniforms and preset verified");
+                const webm=await page.evaluate(async()=>{
+                  const canvas=document.createElement("canvas");canvas.width=160;canvas.height=90;
+                  const ctx=canvas.getContext("2d");ctx.fillStyle="#8833bb";ctx.fillRect(0,0,160,90);
+                  const stream=canvas.captureStream(12),rec=new MediaRecorder(stream,{mimeType:"video/webm"}),chunks=[];
+                  const done=new Promise(resolve=>{rec.ondataavailable=e=>chunks.push(e.data);rec.onstop=async()=>resolve(Array.from(new Uint8Array(await new Blob(chunks,{type:"video/webm"}).arrayBuffer())));});
+                  rec.start();let i=0;const timer=setInterval(()=>{ctx.fillStyle=i++%2?"#8833bb":"#4488aa";ctx.fillRect(0,0,160,90);},100);
+                  await new Promise(resolve=>setTimeout(resolve,6000));rec.stop();clearInterval(timer);stream.getTracks().forEach(t=>t.stop());return await done;
+                });
+                await stadium.getByTestId("stadium-video-file").setInputFiles({name:"qa.webm",mimeType:"video/webm",buffer:Buffer.from(webm)});
+                await page.waitForFunction(()=>!!window.__france3d.stadium?.screenMat.map&&!window.__france3d.stadium.fractalScreen.visible,null,{timeout:30000});
+                assert(await page.evaluate(()=>!!window.__france3d.stadium?.screenMat.map&&!window.__france3d.stadium.fractalScreen.visible));
+                await page.locator(".niko-stadium-video").getByRole("button",{name:"Arrêter vidéo"}).click();
+                assert(await page.evaluate(()=>!window.__france3d.stadium?.screenMat.map&&window.__france3d.stadium.fractalScreen.visible));
+                await stadium.getByTestId("stadium-video-file").setInputFiles(process.env.RUNNER_TEMP+"/qa-h264.mp4");
+                try{
+                  await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="stadium-media"]');return v&&v.videoWidth===320&&!v.paused&&!!window.__france3d.stadium?.screenMat.map;},null,{timeout:30000});
+                }catch(e){
+                  const details=await page.evaluate(()=>{const v=document.querySelector('[data-testid="stadium-media"]'),s=window.__france3d?.stadium;return {codec:v?.canPlayType('video/mp4; codecs="avc1.42E01E"'),error:v?.error?.code,errorMessage:v?.error?.message,readyState:v?.readyState,networkState:v?.networkState,videoWidth:v?.videoWidth,videoHeight:v?.videoHeight,paused:v?.paused,visibility:document.visibilityState,texture:!!s?.screenMat.map,fractal:s?.fractalScreen.visible,status:document.querySelector('[data-testid="stadium-panel"] > [role="status"]')?.textContent};});
+                  console.error("H264 diagnostics",JSON.stringify(details));
+                  await page.screenshot({path:process.env.RUNNER_TEMP+"/garage-qa/h264-failure.png"}).catch(()=>{});
+                  throw e;
+                }
+                await page.getByTestId("stadium-local-controls").getByRole("button",{name:"Agrandir vidéo"}).click();
+                await page.getByTestId("stadium-native-screen").getByRole("button",{name:"Retour à la LED"}).click();
+                await page.evaluate(()=>document.querySelector('[data-testid="stadium-media"]').pause());
+                await page.getByTestId("stadium-local-controls").getByRole("button",{name:"Lire la vidéo"}).click();
+                await page.waitForFunction(()=>!document.querySelector('[data-testid="stadium-media"]').paused);
+                await page.getByTestId("stadium-local-controls").getByRole("button",{name:"Arrêter vidéo"}).click();
+                console.log("H264 MP4 actual decoding, texture, native controls, pause and resume verified");
+                await stadium.getByTestId("stadium-enter").click();
+                await page.waitForFunction(()=>window.__france3d.scanDiagnostics().scene!=="stadium");
+                assert.deepEqual(errors,[]);
+                assert.deepEqual(shaderErrors,[]);
+                console.log("Stadium entrance, walking, WebM video texture, fractal restore, stop and return verified");
+              }
+              await context.close();
+            }
+          }finally{await browser.close();}
+          JS
+          for attempt in 1 2; do
+            if node "$RUNNER_TEMP/garage-qa/test.mjs"; then exit 0; fi
+            echo "Browser QA attempt $attempt failed; retry once for external loading and timing variability."
+          done
+          exit 1
+      - name: Preserve player failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: niko-h264-diagnostics
+          path: ${{ runner.temp }}/garage-qa/*-failure.png
+          if-no-files-found: ignore
+  specialist-qa:
+    name: Specialist QA / ${{ matrix.domain }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - domain: graphics
+            suite: 'photoreal/test-sky.mts photoreal/test-motion.mts photoreal/test-cross-mode.mts photoreal/test-stadium.mts photoreal/test-avatar.mts'
+          - domain: geography
+            suite: 'photoreal/test-mapping.mts photoreal/test-radar.mts photoreal/test-traffic.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts'
+          - domain: physics
+            suite: 'photoreal/test-flight.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-interior.mts photoreal/test-motion.mts'
+          - domain: vision
+            suite: 'photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-local-mesh.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-continuity.mts photoreal/test-scan-preview.mts photoreal/test-scan-quality.mts photoreal/test-ultra-scan.mts photoreal/test-rf-fusion.mts'
+          - domain: media
+            suite: 'photoreal/test-radio.mts photoreal/test-rave.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-voice.mts photoreal/test-stadium.mts'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Execute specialist suite
+        env:
+          SUITE: ${{ matrix.suite }}
+          DOMAIN: ${{ matrix.domain }}
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/niko-specialist"
+          node --experimental-strip-types --test $SUITE 2>&1 | tee "$RUNNER_TEMP/niko-specialist/$DOMAIN.log"
+      - name: Preserve actual test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: niko-qa-${{ matrix.domain }}
+          path: ${{ runner.temp }}/niko-specialist
+          if-no-files-found: warn

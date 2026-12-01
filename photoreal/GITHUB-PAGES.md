@@ -1,0 +1,3 @@
+# NIKO — GitHub Pages
+Dépôt renommé en Nikoju1977/Niko-Earth-Street (ID GitHub 1474607685 conservé).
+Adresse publique cible : https://nikoju1977.github.io/Niko-Earth-Street/ (casse exacte du dépôt). Le workflow déduit automatiquement le chemin public du nom du dépôt ; le backend reste https://raus-photoreal-v6.vercel.app/api. Sélectionner Settings > Pages > Source : GitHub Actions et vérifier que l'environnement github-pages autorise photoreal/v6-integration. Le workflow teste les WAV, les emprises WMS, CORS et la compilation avant publication. Le fichier version.txt expose le SHA compilé. Aucun secret ajouté. Ne pas modifier main. Les précédents builds sont passés mais leur job deploy a échoué avant exécution des étapes ; cause exacte non disponible dans les logs.

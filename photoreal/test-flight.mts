@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";import {verticalFlight,type FlightState} from "../frontend/src/viewer/carFlight.ts";
+test("takeoff, hover, landing",()=>{let s:FlightState|null={phase:"takeoff",y:100,vy:0,speed:0};for(let i=0;i<240;i++)s=verticalFlight(s!,100,1/60,0,true);assert.equal(s?.phase,"hover");assert(s!.y>108);s={...s!,phase:"landing"};for(let i=0;i<1800&&s;i++)s=verticalFlight(s,100,1/60,0,true);assert.equal(s,null);});
+test("blocked landing aborts",()=>{const s=verticalFlight({phase:"landing",y:112,vy:-2,speed:0},100,.05,0,false);assert.equal(s?.phase,"hover");assert(s!.y>=112);});
+test("ballistic jump returns to terrain",()=>{let s:FlightState|null={phase:"jump",y:100,vy:6,speed:5};let peak=100;for(let i=0;i<180&&s;i++){s=verticalFlight(s,100,1/60,0,true);if(s)peak=Math.max(peak,s.y);}assert.equal(s,null);assert(peak>101.5&&peak<103);});

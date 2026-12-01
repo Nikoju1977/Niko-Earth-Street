@@ -1,0 +1,34 @@
+.niko-garage{position:fixed;inset:auto 0 max(0px,env(safe-area-inset-bottom)) 0;margin:0 auto;width:min(760px,100%);max-width:100%;max-height:52dvh;overflow:auto;box-sizing:border-box;background:#101722f5;color:#f2f5fa;border:1px solid #414c5b;border-radius:20px 20px 0 0;padding:14px 18px;font:14px system-ui;overscroll-behavior:contain}
+.niko-garage::backdrop{background:transparent}
+.niko-garage header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.niko-garage h2{font-size:22px;margin:2px 0}.niko-garage small{letter-spacing:.13em;color:#a6bad0;font-size:10px}
+.ng-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
+.niko-garage fieldset{min-width:0;border:0;padding:0;margin:0}.niko-garage legend{color:#c3d0de;font-size:12px;margin-bottom:3px}
+.ng-options,.ng-footer{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.niko-garage button,.niko-garage input{min-height:36px;border:1px solid #536173;border-radius:8px;background:#1f2936;color:inherit;padding:5px 9px;cursor:pointer;font:inherit}
+.niko-garage button[aria-pressed=true]{border:2px solid #7ad8e9;box-shadow:inset 0 0 0 1px #101722}
+.niko-garage button:focus-visible,.niko-garage input:focus-visible{outline:2px solid white;outline-offset:2px}
+.niko-garage .ng-swatch{width:36px;padding:0;border-radius:50%}.niko-garage input[type=color]{width:42px;padding:2px}
+.ng-footer{margin-top:10px}.niko-garage .ng-primary{background:#176a79;border-color:#82d8e6;font-weight:700}
+.niko-garage p{font-size:11px;color:#b8c5d5;margin:6px 0 0}
+@media(max-width:520px){.niko-garage{padding:10px;max-height:55dvh}.ng-controls{grid-template-columns:1fr}.niko-garage button{min-height:44px}.niko-garage .ng-swatch{width:44px}}
+@media(max-height:500px) and (orientation:landscape){.niko-garage{max-height:62dvh;width:min(680px,100%);padding:8px}.niko-garage h2{font-size:17px}.niko-garage button{min-height:32px}}
+
+.raus-world[data-garage=true] > :not(:first-child):not(.niko-garage){visibility:hidden!important}
+.niko-garage{visibility:visible!important}
+
+/* Model catalogue is always first; the preview has its own measured viewport. */
+.niko-garage .ng-models{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.niko-garage .ng-models button{min-width:0;display:grid;justify-items:center;gap:3px;padding:4px;font-size:10px;line-height:1.15;overflow-wrap:anywhere;min-height:70px}
+.ng-models svg{width:100%;height:34px;color:#a6bad0}.ng-models strong{font-size:11px}.ng-models small{font-size:9px;letter-spacing:0}
+.niko-garage .ng-models button[aria-pressed=true] svg{color:#7ad8e9}
+@media(max-width:600px) and (orientation:portrait){.niko-garage{max-height:53dvh}.niko-garage header{position:sticky;top:0;background:#101722;z-index:2}.ng-controls{grid-template-columns:1fr}}
+@media(orientation:landscape) and (max-height:600px){.niko-garage{inset:0 0 0 auto;margin:0;width:min(42vw,420px);height:100dvh;max-height:100dvh;border-radius:12px 0 0 12px;padding:9px}.ng-controls{grid-template-columns:1fr}.niko-garage button{min-height:44px}}
+
+.niko-garage .ng-models{max-height: min(230px,32dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}.niko-garage .ng-models button{min-height:76px}
+
+.niko-garage{background:linear-gradient(155deg,#1d2b3bf9,#0b111cfb 75%);border-color:#6f99b777;box-shadow:0 -8px 32px #0007;color:#f5f8ff}
+.niko-garage h2{letter-spacing:.035em;color:#e3f2ff}
+.niko-garage .ng-models button{background:linear-gradient(150deg,#263c51,#121e2c);box-sizing:border-box}
+.niko-garage .ng-models button[aria-pressed=true]{background:linear-gradient(150deg,#29495c,#182c40);box-shadow:inset 0 0 0 1px #101722,0 0 8px #80c4e42b}
+.niko-garage .ng-footer button{max-width:100%;white-space:normal;overflow-wrap:anywhere}

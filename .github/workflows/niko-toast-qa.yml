@@ -1,0 +1,34 @@
+name: NIKO passive notification QA
+on:
+  push:
+    branches: ['fix/passive-toast-hit-testing','upgrade/agentic-character-quality']
+    paths: ['frontend/src/components/ui/sonner.tsx','frontend/src/pages/Explorer.tsx','frontend/src/index.css','frontend/src/toast-qa.tsx','frontend/toast-qa.html','photoreal/toast-browser-qa.mjs','.github/workflows/niko-toast-qa.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: npm ci && npm run build
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/niko-toast" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/niko-toast/node_modules/.bin/playwright" install --with-deps chromium
+          cp photoreal/toast-browser-qa.mjs "$RUNNER_TEMP/niko-toast/test.mjs"
+          (cd frontend && npm run dev -- --host 127.0.0.1 --port 4176 --strictPort) > "$RUNNER_TEMP/toast-vite.log" 2>&1 &
+          for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:4176/toast-qa.html >/dev/null; then break; fi; sleep 1; done
+          node "$RUNNER_TEMP/niko-toast/test.mjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: toast-vite-log
+          path: ${{ runner.temp }}/toast-vite.log

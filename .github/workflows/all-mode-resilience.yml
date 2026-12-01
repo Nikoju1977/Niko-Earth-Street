@@ -1,0 +1,59 @@
+name: All mode resilience
+on:
+  push:
+    branches: ['upgrade/all-mode-resilience']
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'photoreal/**'
+      - '.github/workflows/all-mode-resilience.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - domain: graphics-mobility
+            suite: 'photoreal/test-mode-resilience.mts photoreal/test-sky.mts photoreal/test-motion.mts photoreal/test-cross-mode.mts photoreal/test-flight.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-interior.mts photoreal/test-avatar.mts photoreal/test-car-body-surface.mts photoreal/test-car-headlights.mts photoreal/test-garage-studio.mts photoreal/test-vehicle-optics.mts photoreal/test-wheel-detail.mts'
+          - domain: geography
+            suite: 'photoreal/test-mapping.mts photoreal/test-radar.mts photoreal/test-traffic.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts'
+          - domain: scanner
+            suite: 'photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-local-mesh.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-continuity.mts photoreal/test-scan-preview.mts photoreal/test-scan-quality.mts photoreal/test-ultra-scan.mts photoreal/test-rf-fusion.mts'
+          - domain: media
+            suite: 'photoreal/test-radio.mts photoreal/test-rave.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-voice.mts photoreal/test-stadium.mts'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - name: Execute regression suite
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: node --experimental-strip-types --test --test-reporter=tap $SUITE
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend

@@ -1,0 +1,10 @@
+test_collinear (test_street.Street.test_collinear) ... ok
+test_export (test_street.Street.test_export) ... ok
+test_license (test_street.Street.test_license) ... ok
+test_projection (test_street.Street.test_projection) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.048s
+
+OK
+Syntaxe TS OK (pas typecheck complet)

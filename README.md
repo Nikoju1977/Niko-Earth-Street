@@ -1,23 +1,147 @@
-# RAUS Earth Street — Studio Niko Design
+# RAUS — Réseau Actif d'Utilité Sociale
 
-Version autonome expérimentale 0.1.0, inspirée de RAUS — Réseau Actif d'Utilité Sociale (https://github.com/tpaulico-dotcom/raus) · https://www.lechasseur.art. Ce projet ne modifie pas le dépôt de Thierry et n'est pas une version officielle de RAUS.
+**RAUS** · **[www.lechasseur.art](https://www.lechasseur.art)** · **[Démo en ligne](https://roadwalk-3d.vercel.app)**
 
-## Démarrage
-Décompresser. Windows : lancer `start.bat` (Python 3 requis). Mac/Linux : dans le dossier, `python3 -m http.server 8080 --bind 127.0.0.1`, puis ouvrir http://localhost:8080. Ne pas ouvrir index.html en file:// (modules ES). Une connexion Internet est nécessaire pour les données. Option : `npm install` installe Three.js localement ; sinon le CDN jsDelivr fournit la version 0.170.0. Hébergement statique HTTPS possible ; ne pas déployer node_modules. Aucun compte ni clé dans le code. Les services tiers peuvent limiter leurs accès et le CDN peut être bloqué.
+> ▶ **Essayer maintenant : <https://roadwalk-3d.vercel.app>** — aucune installation, aucune clé.
 
-## Navigation
-- Recherche par ville/adresse (Nominatim, sur soumission seulement) ou latitude, longitude. GPS sur consentement (HTTPS ou localhost).
-- Piéton 1,70 m, voiture, survol. ZQSD/WASD/flèches ou commandes tactiles. Glisser pour regarder. Espace/Ctrl pour l'altitude en survol. Le mode voiture est une caméra mobile, pas une simulation de conduite physique.
-- Cliquer Charger les rues 3D pour les bâtiments et axes OpenStreetMap ; actualisation de proximité après opt-in, au maximum une fois par minute. Les hauteurs non renseignées sont estimées, les axes routiers sont matérialisés par des lignes, pas des chaussées détaillées. Collisions simples sur empreintes de bâtiments, pas un moteur physique complet. Les requêtes Overpass sont limitées et peuvent échouer. Pas de garantie de couverture des bâtiments.
-- Photos réelles ouvre le visualiseur Panoramax au lieu courant, en externe ; couverture variable, pas une navigation photographique continue intégrée.
-- Globe : rotation et sélection d'un point, puis retour dans l'explorateur. Grille géographique si imagerie indisponible. Projection Web Mercator, pas les pôles.
-- Mode éco : densité de tuiles et concurrence réduites. FPS réellement mesurés dans le navigateur, aucun objectif de FPS garanti.
+Moteur 3D temps réel du monde entier en **Three.js + FastAPI**, ultra-léger, **100 % gratuit** et sans aucune clé API payante. Conçu comme socle réutilisable pour GPS 3D, jeux, géocaching, pèlerinages et trails.
 
-## Sources et limites
-EOxCloudless by EOX IT Services GmbH (modified Copernicus Sentinel data 2016), CC BY 4.0, https://cloudless.eox.at/license-non-commercial. Source mondiale zoom natif 14 (environ 10 m), pas d'IA de super-résolution. IGN BD ORTHO via Géoplateforme (France métropolitaine approximative), https://geoservices.ign.fr/bdortho ; acquisition généralement 20 cm, mais affichage au zoom 18 moins précis. USGS The National Map ImageryOnly, https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer, zoom 16 recadré ; résolution variable, pas de prétention à 20 cm. Relief : Mapzen/AWS Terrarium https://github.com/tilezen/joerd/blob/master/docs/attribution.md. © OpenStreetMap contributors (ODbL), https://www.openstreetmap.org/copyright. Panoramax https://api.panoramax.xyz, licence selon chaque image. Les demandes de tuiles et de géocodage transmettent les coordonnées aux fournisseurs. Pas de garantie de gratuité à toute échelle ni de SLA. Respecter les conditions de chaque fournisseur avant publication à grande échelle. Aucune donnée fictive utilisée pour remplacer des images manquantes : le terrain sans image est de couleur unie, et la source est indiquée.
+> ### Condition d'utilisation
+> Ce moteur est libre (MIT) **à une condition d'attribution** : toute réutilisation, tout dérivé
+> et toute mise en ligne doivent **citer le nom « RAUS »** et le site **www.lechasseur.art**
+> (avec un lien cliquable vers <https://www.lechasseur.art>).
 
-## Vérification
-`npm test` : huit tests géographiques (projections, antiméridien, recadrage, priorité, collisions, altitude et fournisseurs). `npm run check` : syntaxe JavaScript. Le test Playwright `tests/browser.py` tente un parcours du globe et un scénario de panne réseau ; dans l'environnement de développement, Chromium a bloqué l'accès à localhost (ERR_BLOCKED_BY_ADMINISTRATOR) et la résolution DNS externe a échoué. Le rendu Three.js, les FPS, le CORS et les réponses réelles des fournisseurs ne sont donc pas validés. À vérifier sur un navigateur connecté avant mise en production.
+## Captures d'écran
 
-## Avant publication
-Tester Paris, un village rural français, Miami, Tokyo et Sydney en piéton et survol. Vérifier les tuiles et leur attribution, le relief, les collisions, le changement de quartier et le retour après une perte réseau. Mesurer les FPS et temps d'affichage sur mobile/PC. Ne pas déclarer la version stable sans résultats de ces tests.
+**Écran d'accueil — LIVE MODEL : globe ASCII, logo RAUS et recherche mondiale**
+
+![Écran d'accueil RAUS](docs/screenshots/01-accueil.webp)
+
+| Survol — La Paz, Bolivie | Survol — Nantes et la Loire |
+| :---: | :---: |
+| ![Survol de La Paz](docs/screenshots/02-la-paz.webp) | ![Survol de Nantes](docs/screenshots/03-nantes.webp) |
+
+**À pied — Lisbonne, Calçada do Carmo (rues étroites, relief et façades à hauteur d'homme)**
+
+![Lisbonne à pied](docs/screenshots/04-lisbonne.webp)
+
+## Déploiement
+
+L'application tourne en ligne sur **<https://roadwalk-3d.vercel.app>** (Vercel, offre gratuite).
+Le dépôt est relié au projet : **chaque `git push` sur `main` redéploie automatiquement**.
+`vercel.json` décrit les deux services — le front statique `frontend/` et le backend FastAPI
+`backend/` — et route `/api/*` vers le backend. Le cache SQLite vit dans `/tmp` : en serverless
+il ne survit pas aux réveils, donc la première tuile d'une zone est plus lente.
+
+## Sources de données (100 % gratuites & monde entier)
+
+| Couche | Source | Clé API |
+| :--- | :--- | :--- |
+| Tuiles vectorielles (bâtiments, routes, eau, forêts, lieux) | [OpenFreeMap](https://openfreemap.org/) (OpenStreetMap) | Aucune |
+| Relief mondial (MNT 129×129 / tuile) | [AWS Terrain Tiles (Terrarium)](https://registry.opendata.aws/terrain-tiles/) | Aucune |
+| Météo & soleil en direct | [Open-Meteo](https://open-meteo.com/) | Aucune |
+| Géocodage | OSM Nominatim (+ BAN France) | Aucune |
+| Empreintes bâtiments de secours | Microsoft GlobalMLBuildingFootprints (ODbL) | Aucune |
+
+## Architecture
+
+- **Backend (`backend/`)** : FastAPI + cache SQLite local (`data/cache.sqlite3`) qui réduit chaque tuile vectorielle `z=14` en JSON compact et décode le relief Terrarium.
+- **Worker 3D (`frontend/src/viewer/tile.worker.ts`)** : construit la géométrie hors thread principal et peint routes au sol, trottoirs, chemins et rivières sur une texture `groundImage` (`1024×1024`, `round` caps/joins) pour éviter tout z-fighting et réduire le nombre de triangles. Seuls les vrais ponts (tablier + garde-corps) et portails de tunnels restent en géométrie 3D.
+- **Moteur (`frontend/src/viewer/Engine.ts`)** : rendu Three.js, marche/survol, météo/soleil live, éclairage nocturne instancié, et surcouche GPS (`overlays.ts`).
+- **Mini-plan GPS (`frontend/src/components/Plan2D.tsx`)** : boussole circulaire `160×160` orientée selon le cap, routes/chemins/rivières uniquement, thème automatique jour/nuit.
+
+## Démarrage rapide
+
+### Windows
+Double-cliquer sur `run.bat` (nettoie les ports `8001` et `5173`, prépare le venv Python et lance backend + frontend).
+
+### Manuel (Linux / macOS / Windows)
+```bash
+# 1. Backend (port 8001)
+cd backend
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn server:app --host 127.0.0.1 --port 8001
+
+# 2. Frontend (port 5173)
+cd frontend
+npm install
+npm run dev
+```
+
+## API Moteur (`frontend/src/viewer`)
+
+```ts
+import { Engine } from "@/viewer";
+
+const engine = new Engine(containerElement, {
+  onHud: (hud) => { /* état temps réel */ },
+  onTeleport: (phase, label) => { /* leaving | loading | arriving | done */ },
+  onError: (msg) => console.error(msg),
+  onLockChange: (locked) => {},
+}, { lat: 47.8861, lon: 7.2292 });
+
+// 1. Se déplacer vers n'importe quelles coordonnées
+await engine.goTo(48.8584, 2.2945, { label: "Tour Eiffel" });
+
+// 2. Poser un marqueur 3D ancré au relief
+const pin = engine.addPin({
+  lat: 48.8584,
+  lon: 2.2945,
+  color: "#ef4444",
+});
+// pin.remove();
+
+// 3. Tracer un itinéraire GeoJSON ou GPX sur le terrain
+const track = engine.addTrack({
+  type: "LineString",
+  coordinates: [
+    [7.228, 47.885],
+    [7.230, 47.887],
+  ],
+}, { color: "#06b6d4" });
+
+// Ou directement une chaîne GPX XML :
+engine.addTrack(gpxXmlString, { color: "#f59e0b" });
+// track.remove();
+
+// 4. Écouter les déplacements
+const unsubscribe = engine.onMove((pos) => {
+  console.log(pos.lat, pos.lon, pos.heading, pos.altitude);
+});
+```
+
+## Attribution des données
+
+Ce moteur affiche des données sous licence ; les mentions suivantes sont **obligatoires** et sont
+affichées en permanence dans l'interface (coin supérieur droit) ainsi que dans le menu *Commandes* :
+
+```
+OpenFreeMap · © OpenMapTiles · données © OpenStreetMap · relief Mapzen/AWS · météo Open-Meteo.com
+```
+
+- [OpenFreeMap](https://openfreemap.org/) — hébergement des tuiles vectorielles, licence MIT, instance publique gratuite sans limite de requêtes.
+- [© OpenMapTiles](https://www.openmaptiles.org/) — schéma des tuiles.
+- [© contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright) — données cartographiques (ODbL).
+- [Mapzen / AWS Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) — relief mondial (Terrarium).
+- [Open-Meteo.com](https://open-meteo.com/) — météo et soleil en direct (CC BY 4.0).
+- Microsoft Building Footprints (ODbL) — empreintes de secours là où OpenStreetMap est muet.
+
+Les requêtes sortantes sont plafonnées à **4 simultanées** vers OpenFreeMap, conformément à ses
+conditions d'utilisation.
+
+## Attribution
+
+Ce projet est **RAUS — Réseau Actif d'Utilité Sociale**, publié par **www.lechasseur.art**.
+
+Toute réutilisation du code, totale ou partielle, tout dérivé et toute mise en ligne doivent
+conserver une mention visible :
+
+```
+Basé sur RAUS — Réseau Actif d'Utilité Sociale — https://www.lechasseur.art
+```
+
+## Licence
+
+MIT — voir [`LICENSE`](./LICENSE). La condition d'attribution est décrite dans
+[`ATTRIBUTION.md`](./ATTRIBUTION.md) et fait partie des conditions de réutilisation.

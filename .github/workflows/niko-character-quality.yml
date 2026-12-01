@@ -1,0 +1,46 @@
+name: NIKO Character and cross-mode QA
+on:
+  push:
+    branches: ['upgrade/agentic-character-quality','upgrade/vehicle-wheel-detail']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: All specialist unit tests
+        run: node --experimental-strip-types --test photoreal/test-*.mts
+      - name: Fetch existing animated reference
+        run: python3 photoreal/fetch_avatar.py
+      - name: Browser visual QA
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/niko-character" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/niko-character/node_modules/.bin/playwright" install --with-deps chromium
+          cp photoreal/character-browser-qa.mjs "$RUNNER_TEMP/niko-character/test.mjs"
+          (cd frontend && npm run dev -- --host 127.0.0.1 --port 4175 --strictPort) > "$RUNNER_TEMP/character-vite.log" 2>&1 &
+          for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:4175/character-qa.html >/dev/null; then break; fi; sleep 1; done
+          QA_OUTPUT="$RUNNER_TEMP/character-evidence" node "$RUNNER_TEMP/niko-character/test.mjs"
+      - name: Preserve character rendering evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: niko-character-render-evidence
+          path: |
+            ${{ runner.temp }}/character-evidence/
+            ${{ runner.temp }}/character-vite.log
+          if-no-files-found: warn

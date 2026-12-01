@@ -1,0 +1,9 @@
+// Passive, authorized Wi-Fi signal samples in a declared local metric coordinate frame.
+export type RfSample={x:number;y:number;z:number;rssi:number};
+export type RfCell={x:number;y:number;z:number;rssi:number;count:number;spread:number};
+export const RF_LIMIT=1000;
+export function validRf(p:unknown):p is RfSample{if(!p||typeof p!=="object")return false;const a=p as RfSample;return [a.x,a.y,a.z,a.rssi].every(Number.isFinite)&&Math.abs(a.x)<=15&&Math.abs(a.z)<=15&&a.y>=0&&a.y<=6&&a.rssi>=-100&&a.rssi<=-10;}
+export function readRf(raw:unknown):RfSample[]{if(!raw||typeof raw!=="object")throw Error("Fichier radio invalide");const a=raw as {source?:string;unit?:string;samples?:unknown[]};if(a.source!=="niko-rf-rssi-v1"||a.unit!=="m"||!Array.isArray(a.samples)||!a.samples.length||a.samples.length>RF_LIMIT||!a.samples.every(validRf))throw Error("Relevé RSSI invalide ou trop volumineux");return a.samples.map(p=>({x:p.x,y:p.y,z:p.z,rssi:p.rssi}));}
+export function rfCells(samples:RfSample[],step=.5):RfCell[]{if(!Number.isFinite(step)||step<.25||step>2||samples.length>RF_LIMIT||!samples.every(validRf))throw Error("Mesures invalides");const m=new Map<string,{sum:number;sum2:number;n:number;x:number;y:number;z:number}>();for(const p of samples){const k=[p.x,p.y,p.z].map(v=>Math.floor(v/step)).join(":");const a=m.get(k)??{sum:0,sum2:0,n:0,x:0,y:0,z:0};a.sum+=p.rssi;a.sum2+=p.rssi*p.rssi;a.n++;a.x+=p.x;a.y+=p.y;a.z+=p.z;m.set(k,a);}return [...m.values()].map(a=>({x:a.x/a.n,y:a.y/a.n,z:a.z/a.n,rssi:a.sum/a.n,count:a.n,spread:Math.sqrt(Math.max(0,a.sum2/a.n-(a.sum/a.n)**2))}));}
+export function withinRoom(p:RfSample,w:number,d:number,h:number){return validRf(p)&&Math.abs(p.x)<=w/2&&Math.abs(p.z)<=d/2&&p.y<=h;}
+export function rssiColor(dbm:number):[number,number,number]{const t=Math.max(0,Math.min(1,(dbm+90)/50));return [1-t,.18+.72*t,.18];}

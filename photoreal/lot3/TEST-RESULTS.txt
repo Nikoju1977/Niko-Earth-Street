@@ -1,0 +1,1 @@
+PASS: parse, invalid payloads, fallback provider, lon/lat order, cancellation before and during fetch, coordinate bounds, visual profiles. Network mocked.

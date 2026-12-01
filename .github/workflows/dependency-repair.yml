@@ -1,0 +1,43 @@
+name: Reviewed dependency repair candidate
+on:
+  push:
+    branches: ['upgrade/all-mode-resilience']
+    paths: ['.github/workflows/dependency-repair.yml']
+permissions:
+  contents: read
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Generate exact patched dependency lock
+        working-directory: frontend
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-exact shadcn@4.23.1
+          npm install --package-lock-only --ignore-scripts --save-dev --save-exact vite@8.4.0
+          npm ci
+          npm audit --json > "$RUNNER_TEMP/audit.json" || true
+          node -e 'const a=require(process.env.RUNNER_TEMP+"/audit.json");console.log(JSON.stringify(a.metadata));if(!a.metadata||a.metadata.vulnerabilities.total!==0)process.exit(1)'
+          npm run build
+      - name: All existing web regression suites
+        run: node --experimental-strip-types --test --test-reporter=tap photoreal/test-*.mts
+      - name: Emit verified public lockfile for review
+        working-directory: frontend
+        run: |
+          git diff --stat
+          node -e 'const fs=require("fs");for(const name of ["package.json","package-lock.json"]){const data=fs.readFileSync(name,"utf8");console.log("NIKO_FILE_BEGIN "+name);for(const l of data.split("\n"))console.log("NIKO_FILE_LINE "+JSON.stringify(l));console.log("NIKO_FILE_END "+name)}'
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: dependency-repair-candidate
+          path: |
+            frontend/package.json
+            frontend/package-lock.json
+            ${{ runner.temp }}/audit.json
+          retention-days: 7

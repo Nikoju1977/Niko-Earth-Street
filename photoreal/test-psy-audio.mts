@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";import {spectrum,normalizeSpectrum,normalizePreset,quietSpectrum} from "../frontend/src/viewer/psyAudio.ts";
+test("silence is measured as silence",()=>assert.deepEqual(spectrum(new Uint8Array(1024),48000,2048),quietSpectrum()));
+test("physical frequency bands distinguish bass, mids and treble",()=>{const a=new Uint8Array(1024);a.fill(255,2,7);const low=spectrum(a,48000,2048);assert(low.bass>.8&&low.mids===0&&low.highs===0);a.fill(0);a.fill(255,100,300);const high=spectrum(a,48000,2048);assert(high.highs>0&&high.bass===0);});
+test("sanitize malformed audio and preset data",()=>{assert.equal(normalizePreset("x"),"cosmic-mandala");assert.deepEqual(normalizeSpectrum({bass:NaN,mids:2,highs:-1,energy:Infinity}),{bass:0,mids:1,highs:0,energy:0});});

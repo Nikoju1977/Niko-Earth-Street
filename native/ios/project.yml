@@ -1,0 +1,18 @@
+name: NikoReality
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  NikoReality:
+    type: application
+    platform: iOS
+    sources:
+      - NikoReality
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: design.studioniko.reality
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSCameraUsageDescription: "Capturer le maillage 3D du décor avec votre accord."
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
