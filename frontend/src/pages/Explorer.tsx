@@ -4,11 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GraphicsMode } from "@/viewer/motion";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Radar, Music2, Settings2, Search, Eye, X, House, Camera, Plane, Satellite, BookOpen } from "lucide-react";
+import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Music2, Settings2, Search, Eye, X, House, Camera, Plane, Satellite, BookOpen } from "lucide-react";
 import { Toaster, notifyEngineError } from "@/components/ui/sonner";
 import SearchBar from "@/components/hud/SearchBar";
 import Telemetry from "@/components/hud/Telemetry";
-import PrefetchRadar from "@/components/hud/PrefetchRadar";
 import ControlsBar from "@/components/hud/ControlsBar";
 import HelpDialog from "@/components/hud/HelpDialog";
 import AsciiGlobe from "@/components/AsciiGlobe";
@@ -18,7 +17,7 @@ import Plan2D from "@/components/Plan2D";
 import TouchPad from "@/components/hud/TouchPad";
 import RadioPanel from "@/components/hud/RadioPanel";
 import ConnectPanel from "@/components/hud/ConnectPanel";
-import RadarPanel from "@/components/hud/RadarPanel";
+import CameraScan from "@/components/hud/CameraScan";
 import HomePanel from "@/components/hud/HomePanel";
 import RealityDirect from "@/components/hud/RealityDirect";
 import AvatarEditor from "@/components/hud/AvatarEditor";
@@ -180,7 +179,7 @@ export default function Explorer() {
     engine.current?.setMode(m);
     setModeState(engine.current?.getMode()??m);
   };
-  const panelSelectors:Record<string,string>={social:".niko-connect",radar:".niko-radar",radio:".world-radio",settings:".world-options",destination:".niko-destination",home:".niko-home",capture:".niko-reality-direct",rave:".niko-rave-console"};
+  const panelSelectors:Record<string,string>={social:".niko-connect",interiorScan:".niko-interior-scan",radio:".world-radio",settings:".world-options",destination:".niko-destination",home:".niko-home",capture:".niko-reality-direct",rave:".niko-rave-console"};
   const togglePanel=(name:string)=>{setSatellite(null);setStreetPhotos(false);const all=Object.values(panelSelectors);const target=root.current?.querySelector<HTMLDetailsElement>(panelSelectors[name]);const next=!!target&&!target.open;for(const selector of all){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}if(target&&next){target.open=true;setQuickPanel(name);if(document.pointerLockElement)document.exitPointerLock();}else setQuickPanel("");};
   const closePanels=()=>{for(const selector of Object.values(panelSelectors)){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}setQuickPanel("");};
   useEffect(()=>{const el=root.current;if(!el)return;const changed=(event:Event)=>{const node=event.target;if(!(node instanceof HTMLDetailsElement))return;const entry=Object.entries(panelSelectors).find(([,selector])=>node.matches(selector));if(!entry)return;if(node.open){for(const [name,selector] of Object.entries(panelSelectors)){if(name===entry[0])continue;const other=el.querySelector<HTMLDetailsElement>(selector);if(other)other.open=false;}setQuickPanel(entry[0]);}else setQuickPanel(v=>v===entry[0]?"":v);};el.addEventListener("toggle",changed,true);const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){closePanels();setSatellite(null);setStreetPhotos(false);}};window.addEventListener("keydown",escape);return()=>{el.removeEventListener("toggle",changed,true);window.removeEventListener("keydown",escape);};},[]);
@@ -305,14 +304,6 @@ export default function Explorer() {
             </div>
           )}
         </div>
-        <div data-testid="world-radar" className="pointer-events-auto absolute right-4 bottom-4 flex flex-col items-end gap-3">
-          {panneaux.anticipation && (
-            <div className="hidden sm:block">
-              <PrefetchRadar hud={hud} />
-            </div>
-          )}
-        </div>
-
         {locked && !travel && (
           <p
             className="absolute top-1/2 left-1/2 mt-8 -translate-x-1/2 rounded-full bg-slate-950/60 px-3 py-1 font-mono text-[10px] tracking-[0.15em] text-slate-300 uppercase backdrop-blur-sm"
@@ -347,7 +338,6 @@ export default function Explorer() {
           <button type="button" aria-label={t("Propriété privée")} aria-expanded={quickPanel==="home"} onClick={()=>togglePanel("home")}><House/><span>{t("Privé")}</span></button>
           <i aria-hidden="true"/>
           <button type="button" aria-label={t("Amis")} aria-expanded={quickPanel==="social"} onClick={()=>togglePanel("social")}><Users/><span>{t("Amis")}{socialToken?` (${roomPlayers.length+1})`:""}</span></button>
-          <button type="button" aria-label={t("Radar")} aria-expanded={quickPanel==="radar"} onClick={()=>togglePanel("radar")}><Radar/><span>{t("Radar")}</span></button>
           <button type="button" aria-label={t("Radio")} aria-expanded={quickPanel==="radio"} onClick={()=>togglePanel("radio")}><Music2/><span>{t("Radio")}</span></button>
           <button type="button" aria-label={t("Destination")} aria-expanded={quickPanel==="destination"} onClick={()=>togglePanel("destination")}><Search/><span>{t("Lieu")}</span></button>
           <button type="button" aria-label={t("Réglages")} aria-expanded={quickPanel==="settings"} onClick={()=>togglePanel("settings")}><Settings2/><span>{t("Options")}</span></button>
@@ -369,8 +359,8 @@ export default function Explorer() {
       </>}
 
       {!splash && <RadioPanel hud={hud} immersive={immersive} chassis={garageProfile.chassis}/>}
-      {!splash && <RadarPanel hud={hud} players={roomPlayers} engine={engine}/>}
-      {!splash && hud?.indoors && <div className="niko-interior-notice" data-testid="interior-notice">{hud.depthRoom?(hud.scanPhotoIncomplete?"Relevé partiel · placement bloqué":"Relevé de profondeur · données mesurées"):hud.photoRoom?"Projection photo locale · géométrie approximative":hud.privateHome?"Reconstruction privée · mesures déclarées":"Intérieur fictif · non relevé"} {!hud.privateHome&&<button type="button" onClick={()=>togglePanel("radar")}>{t("Scanner")}</button>}{hud.depthRoom&&!hud.scanPhotoIncomplete&&<button type="button" data-testid="place-world-scan" onClick={()=>{if(!engine.current?.placeMeasuredAroundPlayer())toast.error("Attendez le chargement du terrain et passez à pied.");}}>Placer autour de moi</button>}<button type="button" onClick={()=>engine.current?.leaveInterior()}>{t("Sortir")}</button></div>}
+      {!splash && <details className="niko-interior-scan" data-testid="interior-scanner" style={{display:quickPanel==="interiorScan"?"block":"none",position:"fixed",right:12,top:80,maxWidth:"min(360px, 90vw)",maxHeight:"70vh",overflow:"auto",zIndex:80,background:"#111e",color:"white",padding:12}}><summary>Scanner intérieur</summary><button type="button" disabled={!hud?.indoors} onClick={()=>{const data=engine.current?.scanInterior();if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="niko-interieur-simule.json";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),2000);}}>Scanner l’intérieur (nuage de points JSON)</button><small>Mesure du décor 3D fictif, pas des murs réels.</small><CameraScan/></details>}
+      {!splash && hud?.indoors && <div className="niko-interior-notice" data-testid="interior-notice">{hud.depthRoom?(hud.scanPhotoIncomplete?"Relevé partiel · placement bloqué":"Relevé de profondeur · données mesurées"):hud.photoRoom?"Projection photo locale · géométrie approximative":hud.privateHome?"Reconstruction privée · mesures déclarées":"Intérieur fictif · non relevé"} {!hud.privateHome&&<button type="button" onClick={()=>togglePanel("interiorScan")}>{t("Scanner")}</button>}{hud.depthRoom&&!hud.scanPhotoIncomplete&&<button type="button" data-testid="place-world-scan" onClick={()=>{if(!engine.current?.placeMeasuredAroundPlayer())toast.error("Attendez le chargement du terrain et passez à pied.");}}>Placer autour de moi</button>}<button type="button" onClick={()=>engine.current?.leaveInterior()}>{t("Sortir")}</button></div>}
       {!splash&&!hud?.indoors&&hud?.worldScan&&<div className="niko-world-scan-control"><small>{hud.worldScanGeoreferenced?"Relevé privé · recalage estimé ±"+(hud.worldScanAccuracy??0).toFixed(1)+" m":"Relevé privé · placement virtuel, sans recalage GPS"}</small><button type="button" onClick={()=>engine.current?.eraseMeasuredScan()}>{t("Retirer")}</button></div>}
       {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers} onSession={setSocialToken} onEnterStadium={closePanels} onOpenRave={()=>togglePanel("rave")} onOpenSocial={()=>togglePanel("social")} onWorldMap={()=>{closePanels();setSatellite("world");}}/>}
       {!splash && <HomePanel engine={engine} session={socialToken}/>}
