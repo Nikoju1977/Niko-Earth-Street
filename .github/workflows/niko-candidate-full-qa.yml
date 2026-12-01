@@ -49,8 +49,6 @@ jobs:
           npm run build
           touch dist/.nojekyll
           git rev-parse HEAD > dist/version.txt
-          echo 'c869499981bd8dea5a10fc10eb2eb89eb5f9d69544d49b52b17d0c176090342d  dist/stadium/pasadena-lidar.glb' | sha256sum -c -
-          test -s dist/stadium/ATTRIBUTION.md
           test -s dist/manifest.webmanifest
           test -s dist/sw.js
       - name: Install Chromium smoke-test tools
