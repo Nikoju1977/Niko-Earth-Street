@@ -1,12 +1,11 @@
 import {useEffect,useRef,useState} from "react";
 import VoicePanel from "./VoicePanel";
-import RavePanel from "./RavePanel";
 import {decodeRave} from "@/viewer/raveProtocol";
 import {decodeVideo} from "@/viewer/stadiumVideoProtocol";
 import type {Engine,HudState} from "@/viewer/Engine";
 import {remotePlayers,remoteMessages} from "@/viewer/networkPose";
 import {connectRequest,type RoomSession,type RemotePlayer,type RoomMessage} from "@/viewer/connect";
-export default function ConnectPanel({engine,hud,onPlayers,onSession,onWorldMap,onEnterStadium,onOpenRave,onOpenSocial}:{engine:{current:Engine|null};hud:HudState|null;onPlayers?:(players:RemotePlayer[])=>void;onSession?:(token:string|null)=>void;onWorldMap?:()=>void;onEnterStadium?:()=>void;onOpenRave?:()=>void;onOpenSocial?:()=>void}){
+export default function ConnectPanel({engine,hud,onPlayers,onSession,onWorldMap}:{engine:{current:Engine|null};hud:HudState|null;onPlayers?:(players:RemotePlayer[])=>void;onSession?:(token:string|null)=>void;onWorldMap?:()=>void}){
  const [nick,setNick]=useState(""),[invite,setInvite]=useState(""),[consent,setConsent]=useState(false),[session,setSession]=useState<RoomSession|null>(null),[people,setPeople]=useState<RemotePlayer[]>([]),[messages,setMessages]=useState<RoomMessage[]>([]),[draft,setDraft]=useState(""),[status,setStatus]=useState(""),[busy,setBusy]=useState(false);
  const latest=useRef(hud);latest.current=hud;const current=useRef<RoomSession|null>(null);const active=useRef(true);
  useEffect(()=>{active.current=true;return()=>{active.current=false;const s=current.current;current.current=null;engine.current?.setRemotePlayers([]);if(s)void connectRequest("/leave",{},s.token).catch(()=>{});};},[engine]);
@@ -36,9 +35,9 @@ export default function ConnectPanel({engine,hud,onPlayers,onSession,onWorldMap,
  <div className="niko-room-code"><span>Invitation privée</span><input readOnly value={session.room} aria-label="Code du salon" onFocus={e=>e.target.select()}/><button onClick={()=>{void navigator.clipboard.writeText(session.room).then(()=>setStatus("Invitation copiée")).catch(()=>setStatus("Sélectionne et copie le code."));}}>Copier</button></div>
  <div data-testid="room-player-count">{people.length+1}/8 joueurs visibles · salon temporaire</div><button type="button" onClick={onWorldMap}>Carte du monde · joueurs</button>
  <div className="niko-players">{people.map(p=><div key={p.id}><span>{p.nick} · {p.mode==="car"?"voiture":p.mode==="fly"?"survol":"à pied"}</span><button onClick={()=>{void engine.current?.goTo(p.lat,p.lon,{label:"Rejoindre "+p.nick});}}>Rejoindre</button><button onClick={()=>void block(p.id)}>Masquer</button></div>)}</div>
- {hud?.mode==="walk"&&<><VoicePanel key={session.id} session={session} people={people}/><button type="button" onClick={onOpenRave}>Ouvrir la régie Rave</button></>}<div className="niko-chat" role="log" aria-label="Messages du salon">{messages.filter(m=>!decodeRave(m.body)&&!decodeVideo(m.body)).map(m=><p key={m.id}><strong>{m.nick}</strong> : {m.body}</p>)}</div>
+ {hud?.mode==="walk"&&<><VoicePanel key={session.id} session={session} people={people}/></>}<div className="niko-chat" role="log" aria-label="Messages du salon">{messages.filter(m=>!decodeRave(m.body)&&!decodeVideo(m.body)).map(m=><p key={m.id}><strong>{m.nick}</strong> : {m.body}</p>)}</div>
  <form onSubmit={e=>{e.preventDefault();void send();}}><input aria-label="Message" value={draft} maxLength={300} onChange={e=>setDraft(e.target.value)} placeholder="Écrire un message"/><button disabled={!draft.trim()||busy}>Envoyer</button></form>
  <button onClick={()=>void leave()}>Quitter</button>{session.owner&&<button onClick={()=>void leave(true)}>Fermer le salon</button>}</>}
  <small role="status">{status}</small><small>Messages non chiffrés de bout en bout ; ne partage pas d’informations sensibles. La présence expire après 90 s. Le serveur efface les salons expirés lors des nouvelles connexions.</small>
- </div></details><details className="niko-rave-console" data-testid="rave-console"><summary>Régie Rave · son, vidéo et lumières</summary><div className="niko-rave-console-body">{hud?.mode==="walk"?<><RavePanel engine={engine} session={session} people={people} messages={messages} stadium={!!hud?.raveStadium} onEnterStadium={onEnterStadium}/>{!session&&<button type="button" onClick={onOpenSocial}>Créer ou rejoindre un salon pour partager le live</button>}</>:<p>Passez en mode Rave ou à pied.</p>}</div></details></>;
+ </div></details></>;
 }
