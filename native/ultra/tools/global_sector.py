@@ -16,6 +16,7 @@ from pyproj import CRS, Transformer
 from PIL import Image
 from dem_to_glb import convert
 from vegetation import mapped_trees
+from osm_extract import read_extract
 
 TERRAIN="https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
 ATTR="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
@@ -79,8 +80,8 @@ def pixel(lat,lon,zoom):
     return int(x),min(n-1,max(0,int(y)))
 
 class Elevation:
-    def __init__(self,cache,zoom=14):
-        self.cache=cache; self.zoom=zoom; self.tiles={}; self.sources={}
+    def __init__(self,cache,zoom=14,offline=False):
+        self.cache=cache; self.zoom=zoom; self.tiles={}; self.sources={}; self.offline=offline
     def sample(self,lat,lon):
         x,y=pixel(lat,lon,self.zoom); key=(x//256,y//256)
         if key not in self.tiles:
@@ -88,6 +89,7 @@ class Elevation:
             url=f"{TERRAIN}/{self.zoom}/{key[0]}/{key[1]}.png"
             p=self.cache/f"{self.zoom}-{key[0]}-{key[1]}.png"
             if p.exists(): raw=p.read_bytes()
+            elif self.offline:raise ValueError(f"offline elevation tile missing: {p.name}")
             else: raw=fetch(url,max_bytes=2_000_000)
             with Image.open(io.BytesIO(raw)) as im:
                 if im.size!=(256,256): raise ValueError("invalid tile size")
@@ -135,11 +137,13 @@ def map_features(data,fwd,half):
                 if seg and math.dist(*seg)>.1:emit("LineString",seg,tags)
     return dict(type="FeatureCollection",features=features)
 
-def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset=(0,0),cache=None):
+def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset=(0,0),cache=None,osm_extract=None,osm_provenance=None,offline=False):
     if not (200<=size<=2000 and 5<=step<=50 and size%step==0 and 10<=zoom<=15):
         raise ValueError("size 200..2000m; step 5..50m dividing size; zoom 10..15")
     synthetic=sampler is not None
     if synthetic!=(osm_data is not None):raise ValueError("offline fixtures must provide both sources")
+    if osm_extract is not None and (synthetic or not osm_provenance or not osm_provenance.strip()):raise ValueError("local extract needs declared provenance and no fixture")
+    if offline and not synthetic and osm_extract is None:raise ValueError("offline mode requires a local OSM extract")
     out.mkdir(parents=True,exist_ok=True)
     crs,fwd,inv=projection(lat,lon)
     class Shift:
@@ -151,7 +155,7 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
             return a-offset[0],b-offset[1]
     fwd,inv=Shift(fwd,False),Shift(inv,True)
     half=size/2; n=size//step+1
-    elevation=Elevation(cache or out/"tile-cache",zoom)
+    elevation=Elevation(cache or out/"tile-cache",zoom,offline)
     sample=sampler or elevation.sample
     rows=[]
     for j in range(n):
@@ -164,8 +168,12 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
         rows.append(row)
     dem=out/"terrain.asc"
     dem.write_text(f"ncols {n}\nnrows {n}\nxllcenter {-half}\nyllcenter {-half}\ncellsize {step}\nNODATA_value -99999\n"+"\n".join(" ".join(map(str,row)) for row in rows)+"\n")
-    osm_endpoint="synthetic fixture"; osm_cached=False
-    if osm_data is None:
+    osm_endpoint="synthetic fixture"; osm_cached=False; extract_sha=None
+    if osm_extract is not None:
+        osm_data,extract_sha=read_extract(osm_extract)
+        raw=json.dumps(osm_data,allow_nan=False).encode()
+        osm_endpoint=osm_provenance
+    elif osm_data is None:
         boxes=bbox_parts(inv,half)
         query="[out:json][timeout:35];("+"".join(f'way["highway"]({s},{w},{n},{e});way["building"]({s},{w},{n},{e});node["natural"="tree"]({s},{w},{n},{e});' for s,w,n,e in boxes)+");out geom;"
         raw,osm_data,osm_endpoint,osm_cached=fetch_osm(query,cache or out/"tile-cache")
@@ -182,7 +190,7 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
     meta["vegetation"]["sha256"]=hashlib.sha256((out/"vegetation.json").read_bytes()).hexdigest()
     center_lon,center_lat=(lon,lat) if offset==(0,0) else inv.transform(0,0)
     meta.update(center_wgs84={"lat":center_lat,"lon":center_lon},frame_wgs84={"lat":lat,"lon":lon},frame_offset_m=list(offset),extent_m=[size,size],sample_grid_m=step,terrain_zoom=zoom,
-                tile_sha256=elevation.sources,osm_endpoint=osm_endpoint,osm_cached=osm_cached,osm_raw_sha256=hashlib.sha256(raw).hexdigest(),
+                tile_sha256=elevation.sources,osm_endpoint=osm_endpoint,osm_cached=osm_cached,osm_extract_sha256=extract_sha,offline=offline,osm_raw_sha256=hashlib.sha256(raw).hexdigest(),
                 generated_utc=datetime.now(timezone.utc).isoformat(),
                 note="DEM sample spacing is not native source accuracy; geometry and estimates are not photographic; roads may be absent.")
     target.with_suffix(".source.json").write_text(json.dumps(meta,indent=2)+"\n")
@@ -192,4 +200,5 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("out",type=Path);p.add_argument("--lat",required=True,type=float);p.add_argument("--lon",required=True,type=float)
     p.add_argument("--size",type=int,default=600);p.add_argument("--step",type=int,default=10);p.add_argument("--zoom",type=int,default=14)
-    a=p.parse_args();print(json.dumps(build(a.out,a.lat,a.lon,a.size,a.step,a.zoom),indent=2))
+    p.add_argument("--osm-extract",type=Path);p.add_argument("--osm-source");p.add_argument("--cache",type=Path);p.add_argument("--offline",action="store_true")
+    a=p.parse_args();print(json.dumps(build(a.out,a.lat,a.lon,a.size,a.step,a.zoom,cache=a.cache,osm_extract=a.osm_extract,osm_provenance=a.osm_source,offline=a.offline),indent=2))

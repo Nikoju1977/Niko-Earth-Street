@@ -75,3 +75,11 @@ Le générateur mondial tente un départ sur une route effectivement générée:
 
 ### Acquisition OSM résiliente
 Le premier test réel a échoué HTTP 502 au POST Overpass principal. Le nouveau client utilise GET avec requête encodée, au maximum deux instances documentées, FOSSGIS et Private.coffee, et un cache par empreinte de requête de 24h. Les réponses incomplètes sont rejetées; aucune bascule sur 429/403. Le manifeste conserve l'instance effectivement utilisée et l'indication de cache. Ne pas utiliser ces serveurs publics pour une collecte mondiale massive: employer les extraits régionaux ou un service auto-hébergé. Les tests simulent les erreurs de transport; la CI réelle reste nécessaire.
+
+## Données cartographiques locales (lot 16)
+Préparer un extrait régional OSM PBF (par exemple Geofabrik), puis découper localement avec osmium-tool:
+```sh
+osmium extract -b -1.41,47.55,-1.39,47.57 -s complete_ways regional.osm.pbf -o local.osm
+python tools/global_sector.py assets --lat 47.56 --lon -1.40 --osm-extract local.osm --osm-source "Geofabrik / OSM, URL et date de l'extrait" --cache /chemin/cache
+```
+Le parseur XML borné accepte les voies complètes et arbres individuels, refuse les références manquantes, conserve l'empreinte du fichier source. Après mise en cache des tuiles d'altitude, ajouter --offline pour interdire toute récupération réseau du secteur. Les coordonnées de l'extrait doivent couvrir le secteur demandé; le programme ne certifie pas l'exhaustivité cartographique ni la provenance déclarée. Les relations multipolygones ne sont pas reconstruites. Aucun téléchargement massif automatique. La CI teste le parseur sur un extrait synthétique et l'interdiction de réseau en cas de tuile manquante; elle ne prouve pas encore la conduite issue d'un PBF réel.
