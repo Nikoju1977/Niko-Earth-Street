@@ -160,6 +160,7 @@ func _ready() -> void:
 	car.set("automatic_test",smoke)
 	car.set("damage_enabled",vehicle_damage)
 	car.set("door_preview_enabled","--door-preview" in OS.get_cmdline_user_args() or "--driver-preview" in OS.get_cmdline_user_args())
+	car.set("cabin_preview_enabled","--cabin-preview" in OS.get_cmdline_user_args() or "--driver-preview" in OS.get_cmdline_user_args())
 	add_child(car)
 	initial = car.position
 	cam = Camera3D.new()
@@ -404,9 +405,11 @@ func _process(delta: float) -> void:
 		if walk_camera_position.distance_squared_to(walk_camera_focus)>.001:
 			cam.look_at(walk_camera_focus,Vector3.UP)
 	else:
-		var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
+		var eye: Vector3=car.call("cockpit_eye")
+		var target := car.global_position + car.global_basis * (eye if cockpit else Vector3(0,3,-7))
 		cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
-		cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
+		var aim:=Vector3(eye.x,eye.y,10) if cockpit else Vector3(0,.9,10)
+		cam.look_at(car.global_position+car.global_basis*aim,Vector3.UP)
 	lamp_timer+=delta
 	if lamp_timer>=0.5:
 		lamp_timer=0.0

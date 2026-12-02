@@ -28,6 +28,7 @@ func run_test() -> void:
 	var car:=Car.new()
 	car.gravity_scale=0.0
 	car.door_preview_enabled=true
+	car.cabin_preview_enabled=true
 	car.position=Vector3(0,.8,0)
 	scene.add_child(car)
 	var session:=Walk.new()
@@ -36,6 +37,14 @@ func run_test() -> void:
 	await physics_frame
 	car.linear_velocity=Vector3(0,0,3)
 	var ok:=not session.exit_car(car)
+	ok=ok and car.has_preview_cabin()
+	if car.cabin==null:
+		quit(1)
+		return
+	car.cabin.update_instruments(.1,Vector3(0,0,10),.3,true)
+	ok=ok and is_equal_approx(car.cabin.speed_kmh,36.) and car.cabin.speed_display.text=="036 km/h" and car.cabin.brake_display.text=="BRAKE" and car.cabin.wheel.rotation.z<0.0
+	for i in range(10):car.cabin.update_instruments(.1,Vector3.ZERO,0.,false)
+	ok=ok and car.cabin.speed_display.text=="000 km/h" and car.cabin.brake_display.text.is_empty() and is_zero_approx(car.cabin.wheel.rotation.z)
 	car.linear_velocity=Vector3.ZERO
 	var left:=barrier(scene,-1.5)
 	var right:=barrier(scene,1.5)

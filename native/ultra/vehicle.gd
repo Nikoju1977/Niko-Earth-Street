@@ -16,6 +16,9 @@ var visual: Node3D
 const Doors=preload("res://vehicle_doors.gd")
 var doors: Doors
 var door_preview_enabled:=false
+const Cabin=preload("res://vehicle_cabin.gd")
+var cabin: Cabin
+var cabin_preview_enabled:=false
 var wheels: Array[VehicleWheel3D] = []
 
 func material(color: Color, roughness: float, metallic: float = 0.0) -> StandardMaterial3D:
@@ -53,9 +56,15 @@ func _ready() -> void:
 	var glass := material(Color(0.08,0.15,0.2),0.16,0.25)
 	var chrome := material(Color(0.66,0.68,0.7),0.22,0.9)
 	var rubber := material(Color(0.025,0.025,0.025),0.95)
+	if cabin_preview_enabled:
+		door_preview_enabled=true
 	if door_preview_enabled:
 		# Recess the central sill and split the outside into front/rear body sections.
-		box(visual,Vector3(1.67,.63,4.55),Vector3(0,.49,0),paint)
+		if cabin_preview_enabled:
+			box(visual,Vector3(1.67,.23,4.55),Vector3(0,.285,0),paint)
+			box(visual,Vector3(1.67,.40,1.625),Vector3(0,.60,1.4625),paint)
+			box(visual,Vector3(1.67,.40,1.545),Vector3(0,.60,-1.5025),paint)
+		else:box(visual,Vector3(1.67,.63,4.55),Vector3(0,.49,0),paint)
 		for side in [-1.,1.]:
 			box(visual,Vector3(.095,.63,1.625),Vector3(side*.8825,.49,1.4625),paint)
 			box(visual,Vector3(.095,.63,1.545),Vector3(side*.8825,.49,-1.5025),paint)
@@ -63,7 +72,10 @@ func _ready() -> void:
 		doors.configure(visual,paint)
 	else:
 		box(visual,Vector3(1.86,0.63,4.55),Vector3(0,0.49,0),paint)
-	box(visual,Vector3(1.57,0.52,1.8),Vector3(0,1.05,-0.15),glass)
+	if cabin_preview_enabled:
+		cabin=Cabin.new()
+		cabin.configure(visual,paint)
+	else:box(visual,Vector3(1.57,0.52,1.8),Vector3(0,1.05,-0.15),glass)
 	box(visual,Vector3(1.62,0.08,1.65),Vector3(0,1.33,-0.15),paint)
 	for z in [-2.26,2.26]:
 		box(visual,Vector3(1.78,0.12,0.12),Vector3(0,0.43,z),chrome)
@@ -165,6 +177,7 @@ func repair_damage() -> bool:
 
 func _process(_delta: float) -> void:
 	if doors!=null:doors.advance(_delta,linear_velocity.length()>1.0)
+	if cabin!=null and visual.visible:cabin.update_instruments(_delta,linear_velocity,steering,brake>0.0)
 	if damage_enabled and previous_crush!=damage.crush:
 		crumple.update(damage.crush)
 		previous_crush=damage.crush
@@ -195,3 +208,9 @@ func pulse_door(side: int) -> void:
 
 func close_doors() -> void:
 	if doors!=null:doors.reset()
+
+func has_preview_cabin() -> bool:
+	return cabin!=null and visual.visible
+
+func cockpit_eye() -> Vector3:
+	return Cabin.EYE if has_preview_cabin() else Vector3(0,1.15,.4)
