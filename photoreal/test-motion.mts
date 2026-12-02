@@ -6,3 +6,24 @@ test("reverse and joystick",()=>{const s=driveCar(initial,{...go,throttle:-1},.0
 test("pixel budget",()=>{const b=renderBudget(1920,1080,3,"detail",0,true);assert(1920*1080*b.ratio*b.ratio<=1600001);assert(renderBudget(800,600,2,"auto",3,false).ratio<renderBudget(800,600,2,"auto",0,false).ratio);});
 
 test("V8 torque curve and automatic transmission",()=>{assert.equal(engineTorque(4500),850);assert(engineTorque(6500)<850);let s=initial;const gears=new Set();for(let i=0;i<3600;i++){s=driveCar(s,go,1/60,free);gears.add(s.gear);assert(s.rpm>=850&&s.rpm<=6500);assert(Number.isFinite(s.speed));}assert(gears.size>=3);assert(s.speed<=61.1);});
+
+import {buildGlobeProjection} from "../frontend/src/viewer/globeProjection.ts";
+test("ASCII globe caches bounded projected cells and invariant lighting",()=>{
+ for(const size of [320,640,1040]){
+  const p=buildGlobeProjection(size),cols=Math.max(36,Math.min(96,Math.round(size/9)));
+  const rows=Math.floor(size/(size/cols*1.45));
+  assert(p.cells.length>0&&p.cells.length<=cols*rows);
+  assert(p.cells.every(c=>Object.values(c).filter(v=>typeof v==="number").every(Number.isFinite)));
+  assert(p.cells.every(c=>c.lat>=-Math.PI/2&&c.lat<=Math.PI/2&&c.light>=0&&c.light<=1.0001));
+  assert.deepEqual(buildGlobeProjection(size),p);
+ }
+ assert.throws(()=>buildGlobeProjection(0));assert.throws(()=>buildGlobeProjection(Infinity));
+});
+test("cached globe projection matches the original per-frame equations",()=>{
+ const p=buildGlobeProjection(640),R=Math.min(p.width,p.height)/2;
+ for(const c of p.cells){
+  const dx=(c.px-p.width/2)/R,dy=(p.height-c.py-p.height/2)/R,dz=Math.sqrt(Math.max(0,1-dx*dx-dy*dy));
+  assert(Math.abs(c.v1z-(-dy*Math.sin(.42)+dz*Math.cos(.42)))<1e-10);
+  assert(Math.abs(c.lat-Math.asin(Math.max(-1,Math.min(1,dy*Math.cos(.42)+dz*Math.sin(.42)))))<1e-10);
+ }
+});

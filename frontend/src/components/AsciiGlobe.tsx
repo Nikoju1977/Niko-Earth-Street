@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import {buildGlobeProjection} from "@/viewer/globeProjection";
 
 /** Masque terre/mer 240×120 (Natural Earth 110 m, domaine public), 1 bit par case, MSB d'abord.
  *  4,8 ko en base64 : le globe ne fait aucune requête réseau et ne dépend d'aucun service. */
@@ -41,64 +42,30 @@ export default function AsciiGlobe({ className = "" }: { className?: string }) {
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     let raf = 0;
     let last = 0;
+    let projection:ReturnType<typeof buildGlobeProjection>|null=null;
 
     const draw = (time: number) => {
       const S = cv.clientWidth;
       if (!S) return;
-      const cols = Math.max(36, Math.min(96, Math.round(S / 9)));
-      const cellW = S / cols;
-      const cellH = cellW * 1.45;
-      const rows = Math.floor(S / cellH);
-      const H = rows * cellH;
-
+      if(!projection||projection.width!==S)projection=buildGlobeProjection(S);
+      const {height:H,cellW,cells,threshold:thr}=projection;
       if (cv.width !== S || cv.height !== Math.round(H)) {
         cv.width = S;
         cv.height = Math.round(H);
       }
       ctx.clearRect(0, 0, cv.width, cv.height);
-
-      const cx = S / 2;
-      const cy = H / 2;
-      const R = Math.min(S, H) / 2;
-
       const spin = reduce ? 0.6 : time * 0.00016;
-      const ct = Math.cos(0.42), st = Math.sin(0.42); // inclinaison de l'axe
-      const cs = Math.cos(spin), ss = Math.sin(spin);
-
-      // Soleil fixe dans la scène : la nuit tombe sur le bord droit du globe
-      const Lx = -0.62, Ly = 0.42, Lz = 0.66;
+      const cs=Math.cos(spin),ss=Math.sin(spin);
 
       ctx.font = `${Math.round(cellW * 1.02)}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      for (let row = 0; row < rows; row++) {
-        for (let col = 0; col < cols; col++) {
-          const px = (col + 0.5) * cellW;
-          const py = H - (row + 0.5) * cellH;
-          const dx = (px - cx) / R;
-          const dy = (py - cy) / R;
-          const r2 = dx * dx + dy * dy;
-          if (r2 > 1) continue; // hors du disque
-          const dz = Math.sqrt(1 - r2);
-
-          // Vecteur de vue → vecteur du monde (rotation inverse : lacet puis inclinaison)
-          const v1y = dy * ct + dz * st;
-          const v1z = -dy * st + dz * ct;
-          const wx = dx * cs - v1z * ss;
-          const wy = v1y;
-          const wz = dx * ss + v1z * cs;
-
-          const lat = Math.asin(Math.max(-1, Math.min(1, wy)));
-          const lon = Math.atan2(wx, wz);
-          const land = isLand(lon, lat);
-          const lonDeg = (lon * 180) / Math.PI;
-          const latDeg = (lat * 180) / Math.PI;
-
-          // Soleil presque face à nous : toute la face visible est éclairée, le bord s'assombrit
-          const lum = Math.max(0, dx * 0.38 + dy * 0.30 + dz * 0.88);
-          const limb = 0.45 + 0.55 * dz;
-          const light = Math.pow(lum, 0.55) * limb;
+      for (const {px,py,dx,v1z,lat,latDeg,light,even} of cells) {
+          const wx=dx*cs-v1z*ss,wz=dx*ss+v1z*cs;
+          const lon=Math.atan2(wx,wz);
+          const land=isLand(lon,lat);
+          const lonDeg=(lon*180)/Math.PI;
 
           let ch: string;
           let alpha: number;
@@ -116,43 +83,47 @@ export default function AsciiGlobe({ className = "" }: { className?: string }) {
             }
           } else {
             // Mer : un point très discret une case sur deux, juste pour lire la sphère.
-            const thr = (cellW / R) * (180 / Math.PI) * 0.55;
             const dm = Math.abs((((lonDeg % 20) + 30) % 20) - 10);
             const dp = Math.abs((((latDeg % 20) + 30) % 20) - 10);
             const onM = Math.abs(dm - 10) < thr;
             const onP = Math.abs(dp - 10) < thr;
             if (onM && onP) { ch = "·"; alpha = 0.3 * light; }
             else if (onM || onP) { ch = onP ? "-" : ":"; alpha = 0.17 * light; }
-            else if ((col + row) % 2 === 0) { ch = "."; alpha = 0.09 * light; }
+            else if (even) { ch = "."; alpha = 0.09 * light; }
             else continue;
           }
 
           if (ch === " ") continue;
           ctx.fillStyle = `rgba(46, 230, 122, ${alpha.toFixed(3)})`;
-          ctx.fillText(ch, px, H - py);
-        }
+          ctx.fillText(ch, px, py);
       }
     };
 
     const loop = (t: number) => {
-      raf = requestAnimationFrame(loop);
-      if (t - last < 40) return; // 25 images/s : largement assez pour un globe qui tourne
-      last = t;
+      raf=0;
+      if(document.hidden||reduce)return;
+      raf=requestAnimationFrame(loop);
+      if(t-last<40)return;
+      last=t;
       draw(t);
     };
-
-    if (reduce) {
-      draw(0);
-      const ro = new ResizeObserver(() => draw(0));
-      ro.observe(cv);
-      return () => ro.disconnect();
-    }
-    raf = requestAnimationFrame(loop);
-    const ro = new ResizeObserver(() => draw(performance.now()));
+    const sync=()=>{
+      if(raf)cancelAnimationFrame(raf);
+      raf=0;
+      if(document.hidden)return;
+      draw(reduce?0:performance.now());
+      last=performance.now();
+      if(!reduce)raf=requestAnimationFrame(loop);
+    };
+    const ro=new ResizeObserver(()=>{if(!document.hidden)draw(reduce?0:performance.now());});
     ro.observe(cv);
-    return () => {
-      cancelAnimationFrame(raf);
+    document.addEventListener("visibilitychange",sync);
+    sync();
+    return ()=>{
+      if(raf)cancelAnimationFrame(raf);
       ro.disconnect();
+      document.removeEventListener("visibilitychange",sync);
+      projection=null;
     };
   }, []);
 
