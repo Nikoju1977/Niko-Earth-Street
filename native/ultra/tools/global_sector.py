@@ -143,7 +143,7 @@ def map_features(data,fwd,half):
                     emit("LineString",[a,b],tags,ids[i:i+2] if len(ids)==len(pts) else None)
     return dict(type="FeatureCollection",features=features)
 
-def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset=(0,0),cache=None,osm_extract=None,osm_provenance=None,offline=False):
+def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset=(0,0),cache=None,osm_extract=None,osm_provenance=None,offline=False,drive_side=None):
     if not (200<=size<=2000 and 5<=step<=50 and size%step==0 and 10<=zoom<=15):
         raise ValueError("size 200..2000m; step 5..50m dividing size; zoom 10..15")
     synthetic=sampler is not None
@@ -200,8 +200,8 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
     fp=out/"furniture.json";fp.write_text(json.dumps(furniture,allow_nan=False)+"\n")
     meta["furniture"]={k:v for k,v in furniture.items() if k!="objects"}
     meta["furniture"]["sha256"]=hashlib.sha256(fp.read_bytes()).hexdigest()
-    traffic=traffic_routes(features,half,step,rows,meta["origin_elevation"])
-    traffic.update(synthetic=synthetic,license="CC0" if synthetic else "ODbL-1.0")
+    traffic=traffic_routes(features,half,step,rows,meta["origin_elevation"],drive_side=drive_side)
+    traffic.update(driving_side=drive_side,synthetic=synthetic,license="CC0" if synthetic else "ODbL-1.0")
     tp=out/"traffic.json";tp.write_text(json.dumps(traffic,allow_nan=False)+"\n")
     meta["traffic"]={"route_count":len(traffic["routes"]),"sha256":hashlib.sha256(tp.read_bytes()).hexdigest()}
     center_lon,center_lat=(lon,lat) if offset==(0,0) else inv.transform(0,0)
@@ -217,4 +217,5 @@ if __name__=="__main__":
     p.add_argument("out",type=Path);p.add_argument("--lat",required=True,type=float);p.add_argument("--lon",required=True,type=float)
     p.add_argument("--size",type=int,default=600);p.add_argument("--step",type=int,default=10);p.add_argument("--zoom",type=int,default=14)
     p.add_argument("--osm-extract",type=Path);p.add_argument("--osm-source");p.add_argument("--cache",type=Path);p.add_argument("--offline",action="store_true")
-    a=p.parse_args();print(json.dumps(build(a.out,a.lat,a.lon,a.size,a.step,a.zoom,cache=a.cache,osm_extract=a.osm_extract,osm_provenance=a.osm_source,offline=a.offline),indent=2))
+    p.add_argument("--drive-side",choices=("left","right"))
+    a=p.parse_args();print(json.dumps(build(a.out,a.lat,a.lon,a.size,a.step,a.zoom,cache=a.cache,osm_extract=a.osm_extract,osm_provenance=a.osm_source,offline=a.offline,drive_side=a.drive_side),indent=2))
