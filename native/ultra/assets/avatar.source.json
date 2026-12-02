@@ -4,8 +4,8 @@
   "license": "original-authorized",
   "attribution": "Studio Niko",
   "synthetic": false,
-  "sha256": "f3ceb0e66dd539caa8fcaa693c1a30e659f5dfadbac0862ef2f4d06f5af6fede",
-  "bytes": 1560152,
+  "sha256": "eccd6e5668017d4acdc2ca327398f4387c6e97f1efbd46890eb14dfbfdc28e13",
+  "bytes": 1602952,
   "vertices": 19522,
   "triangles": 30904,
   "skinned_primitives": 13,
@@ -16,17 +16,21 @@
     "run",
     "walk"
   ],
-  "note": "V3 original stylized reference-inspired avatar; 20 finger/thumb bones, two eye bones, head movement, stylized eye closure by scale. No facial scan, eyelid mesh or validated Godot render.",
+  "note": "V3 seated driver preview with sixth authored animation. Seat alignment approximate, no steering IK or door animation. Stylized original geometry.",
   "quality_audit": {
     "vertices": 19522,
     "triangles": 30904,
     "joints": 41,
-    "clips": 5,
+    "clips": 6,
     "textures": 4,
     "flipped": 0,
     "degenerate": 0,
-    "fingerTracks": 100,
-    "blinkTracks": 2,
-    "headTracks": 5
-  }
+    "fingerTracks": 120,
+    "blinkTracks": 4,
+    "headTracks": 6,
+    "seatTracks": 1
+  },
+  "optional_clips": [
+    "drive"
+  ]
 }

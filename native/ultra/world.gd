@@ -2,6 +2,8 @@ extends Node3D
 const Car = preload("res://vehicle.gd")
 const Walk = preload("res://walk_session.gd")
 var walk: Walk
+const DriverRig=preload("res://avatar_rig.gd")
+var driver_preview: DriverRig
 var walk_requested:=false
 var walk_notice:=0.0
 var walk_camera_position:=Vector3.ZERO
@@ -177,6 +179,13 @@ func _ready() -> void:
 		add_child(garage)
 		walk=Walk.new()
 		add_child(walk)
+		if "--driver-preview" in OS.get_cmdline_user_args():
+			driver_preview=DriverRig.new()
+			car.add_child(driver_preview)
+			driver_preview.position=Vector3(-.38,-.04,-.35)
+			if not driver_preview.play_driver_pose():
+				driver_preview.queue_free()
+				driver_preview=null
 
 func lighting() -> void:
 	environment = Environment.new()
@@ -326,6 +335,8 @@ func _physics_process(delta: float) -> void:
 		walk_requested=false
 		var switched:=walk.enter_car() if walk.active() else walk.exit_car(car)
 		if not switched:walk_notice=3.0
+	if driver_preview!=null:
+		driver_preview.visible=not cockpit and (walk==null or not walk.active())
 	if walk!=null and walk.active():
 		var input:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),float(Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)))
 		walk.walker.walk_step(input,Input.is_physical_key_pressed(KEY_SHIFT),Input.is_physical_key_pressed(KEY_SPACE),delta,car.global_position,walk_position_allowed)
