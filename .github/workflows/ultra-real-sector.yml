@@ -1,0 +1,48 @@
+name: Ultra Reality real geographic sector
+on:
+  push:
+    branches: ['feature/ultra-reality-native']
+    paths: ['.github/workflows/ultra-real-sector.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-sector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Acquire one actual 600m sector (public map center)
+        working-directory: native/ultra/tools
+        run: |
+          python3 -m pip install --disable-pip-version-check -r requirements-global.txt
+          python3 -m unittest -v test_map_geometry
+          python3 global_sector.py ../assets --lat 47.56 --lon -1.40 --size 600 --step 10
+          python3 -c 'import json;from pathlib import Path;m=json.loads(Path("../assets/survey.source.json").read_text());assert m["synthetic"] is False and m["tile_sha256"] and m["map_features"]["roads"]>0 and m["spawn_kind"]=="mapped_road",m;print("ULTRA_REAL_SECTOR",m["map_features"])'
+          python3 prepare_pbr.py
+      - name: Install reference Godot
+        run: |
+          curl --fail --location --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - name: Import and drive on real terrain
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/real-sector-import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Error importing' "$RUNNER_TEMP/real-sector-import.log"; then exit 1; fi
+          timeout 90s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy -- --smoke-real-sector 2>&1 | tee "$RUNNER_TEMP/real-sector-drive.log"
+          grep -E 'ULTRA_REAL_DRIVE progress=.*pass=true' "$RUNNER_TEMP/real-sector-drive.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/real-sector-drive.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ultra-real-sector-evidence
+          path: |
+            native/ultra/assets/survey.source.json
+            native/ultra/assets/vegetation.json
+            ${{ runner.temp }}/real-sector-import.log
+            ${{ runner.temp }}/real-sector-drive.log

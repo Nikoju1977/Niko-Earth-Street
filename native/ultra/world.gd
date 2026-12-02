@@ -30,6 +30,8 @@ var smoke := false
 var smoke_survey := false
 var elapsed := 0.0
 var initial := Vector3.ZERO
+var spawn_yaw := 0.0
+var smoke_real_sector := false
 var spawn := Vector3(0,0.8,-150)
 var rng := RandomNumberGenerator.new()
 
@@ -40,7 +42,8 @@ func _ready() -> void:
 	smoke_pbr = "--smoke-pbr" in OS.get_cmdline_user_args()
 	smoke_geo_trees = "--smoke-geo-trees" in OS.get_cmdline_user_args()
 	smoke_pack = "--smoke-pack" in OS.get_cmdline_user_args() or smoke_geo_trees
-	smoke_survey = "--smoke-survey" in OS.get_cmdline_user_args() or smoke_pbr
+	smoke_real_sector = "--smoke-real-sector" in OS.get_cmdline_user_args()
+	smoke_survey = "--smoke-survey" in OS.get_cmdline_user_args() or smoke_pbr or smoke_real_sector
 	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey or smoke_pack or smoke_assets or smoke_scan
 	rng.seed = 12345
 	lighting()
@@ -70,6 +73,7 @@ func _ready() -> void:
 		if candidate.configure():
 			stream = candidate
 			spawn = candidate.spawn
+			spawn_yaw = candidate.spawn_yaw
 			surveyed = true
 			if smoke_pack:
 				spawn.z = candidate.size_m/2-8
@@ -83,10 +87,12 @@ func _ready() -> void:
 	if smoke_survey and not surveyed:
 		push_error("ULTRA_SURVEY failed import")
 		get_tree().quit(1)
+		return
 	if not surveyed:
 		test_world()
 	car = Car.new()
 	car.position = spawn
+	car.rotation.y = spawn_yaw
 	car.set("automatic_test",smoke)
 	add_child(car)
 	initial = car.position
@@ -197,6 +203,7 @@ func import_scene() -> bool:
 	var marker := root.find_child("VehicleSpawn",true,false) as Node3D
 	if marker:
 		spawn = marker.global_position
+		spawn_yaw = marker.global_rotation.y
 	else:
 		remove_child(root)
 		root.queue_free()
@@ -225,7 +232,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func reset_car() -> void:
 	car.position = spawn
-	car.rotation = Vector3.ZERO
+	car.rotation = Vector3(0,spawn_yaw,0)
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
 
@@ -246,6 +253,12 @@ func _physics_process(delta: float) -> void:
 	if smoke and elapsed > 7.0:
 		var distance := car.position.distance_to(initial)
 		var passed := distance > 2.0 and car.position.y > spawn.y-10.0 and car.position.is_finite()
+		if smoke_real_sector:
+			var forward := Vector3(sin(spawn_yaw),0,cos(spawn_yaw))
+			var delta_pos := car.position-initial
+			var progress := delta_pos.dot(forward)
+			passed = passed and progress > 5.0
+			print("ULTRA_REAL_DRIVE progress=",progress," pass=",passed)
 		if smoke_splat:
 			passed = passed and splat_points == 100
 			print("ULTRA_SPLAT points=",splat_points," pass=",passed)

@@ -12,6 +12,7 @@ var pending: Dictionary = {}
 var failed: Dictionary = {}
 var center := Vector2i.ZERO
 var spawn := Vector3.ZERO
+var spawn_yaw := 0.0
 
 func configure() -> bool:
 	if not FileAccess.file_exists(MANIFEST):
@@ -39,6 +40,7 @@ func configure() -> bool:
 	if marker == null:
 		return false
 	spawn = marker.global_position
+	spawn_yaw = marker.global_rotation.y
 	return true
 
 func path_for(key: Vector2i) -> String:

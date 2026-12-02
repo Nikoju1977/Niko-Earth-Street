@@ -14,7 +14,7 @@ def build_features(data,nx,ny,d,east,north,rows,base):
     if data.get("type")!="FeatureCollection":
         raise ValueError("expected FeatureCollection")
     groups={"Roads":[], "BuildingWalls":[], "BuildingRoofs":[]}
-    counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0,gabled_roofs=0,estimated_roof_heights=0,unsupported_roof_shapes=0,estimated_windows=0,estimated_doors=0,facade_budget_omissions=0)
+    counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0,gabled_roofs=0,estimated_roof_heights=0,unsupported_roof_shapes=0,estimated_windows=0,estimated_doors=0,facade_budget_omissions=0,road_spawn=None)
     def local(q):
         x,z=float(q[0])-east,north-float(q[1])
         if not (0<=x<=(nx-1)*d and 0<=z<=(ny-1)*d):
@@ -61,9 +61,17 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                 width=width if width is not None else (3.5 if p.get("highway") in ("service","track") else 6.0)
                 if width>30: raise ValueError("unsupported width")
                 points=[local(q) for q in coords]; tris=[]
+                spawn_candidates=[]
                 for a,b in zip(points,points[1:]):
                     dx,dz=b[0]-a[0],b[1]-a[1]; length=math.hypot(dx,dz)
                     if length<.01: continue
+                    if length>=35 and width>=3.0:
+                        t0=5/length
+                        x,z=a[0]+dx*t0,a[1]+dz*t0
+                        ahead=min(30,length-5)
+                        slope=abs(h(x+dx/length*ahead,z+dz/length*ahead)-h(x,z))/ahead
+                        if slope<=.15:
+                            spawn_candidates.append(dict(position=[x,h(x,z)+.96,z],yaw=math.atan2(dx,dz),segment_m=length,slope=slope))
                     steps=max(1,math.ceil(length/max(.5,d/2)))
                     ox,oz=-dz/length*width/2,dx/length*width/2
                     def edge(t,side):
@@ -78,6 +86,9 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                             tris.append(tri if normal>0 else (x,z,y))
                 if not tris: raise ValueError("empty road")
                 groups["Roads"].extend(tris);counts["roads"]+=1;counts["estimated_widths"]+=int(estimated)
+                for candidate in spawn_candidates:
+                    if counts["road_spawn"] is None or candidate["segment_m"]>counts["road_spawn"]["segment_m"]:
+                        counts["road_spawn"]=candidate
             elif g.get("type")=="Polygon" and p.get("building") not in (None,"no",False):
                 if len(coords)!=1 or len(coords[0])<4 or coords[0][0]!=coords[0][-1]:
                     raise ValueError("holes or open ring unsupported")

@@ -66,5 +66,13 @@ class TestMap(unittest.TestCase):
                 for x,y,z in tri:
                     self.assertTrue(0<y<6)
                     self.assertTrue(x<20 or x>40 or z<20 or z>30)
+    def test_road_spawn(self):
+        data={"type":"FeatureCollection","features":[{"geometry":{"type":"LineString","coordinates":[[20,80],[80,80]]},"properties":{"highway":"residential","width":6}}]}
+        groups,counts=build_features(data,11,11,10,0,100,[[0]*11 for _ in range(11)],0)
+        candidate=counts["road_spawn"]
+        self.assertAlmostEqual(candidate["position"][0],25)
+        self.assertAlmostEqual(candidate["position"][2],20)
+        self.assertAlmostEqual(candidate["yaw"],1.57079632679)
+        self.assertEqual(candidate["segment_m"],60)
 if __name__=="__main__":
     unittest.main()

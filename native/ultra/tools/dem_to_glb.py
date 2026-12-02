@@ -34,7 +34,7 @@ def read_grid(path):
             raise ValueError("invalid coordinates")
         return nx,ny,step,east,north,rows
 
-def convert(source, output, crs, provenance, license_id, synthetic=False, features=None, feature_source=None, feature_license=None):
+def convert(source, output, crs, provenance, license_id, synthetic=False, features=None, feature_source=None, feature_license=None,road_spawn=False):
     if crs != "EPSG:2154" and not (crs.startswith("+proj=aeqd ") and "+units=m" in crs and "+datum=WGS84" in crs):
         raise ValueError("requires metric Lambert-93 or local WGS84 azimuthal equidistant CRS")
     if not provenance.strip() or not license_id.strip():
@@ -90,6 +90,13 @@ def convert(source, output, crs, provenance, license_id, synthetic=False, featur
         groups,counts=build_features(data,nx,ny,d,east,north,rows,base)
         meta["map_features"]=dict(counts,source=feature_source,license=feature_license,
                                   input_sha256=hashlib.sha256(features.read_bytes()).hexdigest())
+        if road_spawn and counts.get("road_spawn") is not None:
+            candidate=counts["road_spawn"]
+            yaw=candidate["yaw"]
+            gltf["nodes"][1]["translation"]=candidate["position"]
+            gltf["nodes"][1]["rotation"]=[0,math.sin(yaw/2),0,math.cos(yaw/2)]
+            meta["spawn_kind"]="mapped_road"
+        else:meta["spawn_kind"]="terrain_default"
         colors={"Roads":[.075,.078,.082,1],"BuildingWalls":[.57,.51,.43,1],"BuildingRoofs":[.24,.15,.12,1],"FacadeFrames":[.72,.69,.62,1],"FacadeGlazing":[.065,.13,.19,1],"FacadeDoors":[.16,.09,.055,1]}
         for name,tris in groups.items():
             pos_data,nor_data,uv_data=mesh_data(tris)

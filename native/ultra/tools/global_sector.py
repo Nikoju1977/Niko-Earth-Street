@@ -135,7 +135,7 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
     (out/"osm.json").write_bytes(raw)
     fmap=out/"map.json";fmap.write_text(json.dumps(map_features(osm_data,fwd,half)))
     target=out/"survey.glb"
-    meta=convert(dem,target,crs,"synthetic fixture" if synthetic else TERRAIN,"CC0" if synthetic else ATTR,synthetic,fmap,"synthetic fixture" if synthetic else OVERPASS,"CC0" if synthetic else "ODbL-1.0")
+    meta=convert(dem,target,crs,"synthetic fixture" if synthetic else TERRAIN,"CC0" if synthetic else ATTR,synthetic,fmap,"synthetic fixture" if synthetic else OVERPASS,"CC0" if synthetic else "ODbL-1.0",road_spawn=not synthetic)
     vegetation=mapped_trees(osm_data,fwd,half,step,rows,meta["origin_elevation"])
     vegetation["synthetic"]=synthetic
     vegetation["license"]="CC0" if synthetic else "ODbL-1.0"
