@@ -1,6 +1,7 @@
 extends Node3D
 # Lightweight articulated fallback, with optional authored skinned GLB.
 const MODEL="res://assets/avatar.glb"
+const Style=preload("res://avatar_reference_style.gd")
 const CLIPS=["idle","walk","run","jump","fall"]
 var hips: Node3D
 var thighs: Array[Node3D]=[]
@@ -37,20 +38,18 @@ static func piece(parent: Node3D,radius: float,height: float,pos: Vector3,color:
 func _ready() -> void:
 	fallback=pivot(self,Vector3.ZERO)
 	hips=pivot(fallback,Vector3(0,.88,0))
-	var skin:=Color(.44,.28,.19)
-	var jacket:=Color(.12,.17,.22)
-	var pants:=Color(.12,.13,.15)
-	var shoes:=Color(.045,.045,.05)
+	var skin:=Style.SKIN
+	var jacket:=Style.COAT
+	var pants:=Style.DENIM
 	piece(hips,.17,.30,Vector3.ZERO,pants)
 	piece(hips,.19,.53,Vector3(0,.30,0),jacket)
-	piece(hips,.135,.29,Vector3(0,.67,0),skin)
+	Style.head_and_jacket(hips)
 	for sign in [-1.,1.]:
 		var thigh:=pivot(hips,Vector3(sign*.12,-.05,0))
 		piece(thigh,.095,.43,Vector3(0,-.20,0),pants)
 		var knee:=pivot(thigh,Vector3(0,-.40,0))
 		piece(knee,.078,.36,Vector3(0,-.17,0),pants)
-		var foot:=piece(knee,.085,.24,Vector3(0,-.345,.045),shoes)
-		foot.rotation.x=PI/2.
+		Style.footwear(knee)
 		thighs.append(thigh)
 		knees.append(knee)
 		var shoulder:=pivot(hips,Vector3(sign*.23,.47,0))
