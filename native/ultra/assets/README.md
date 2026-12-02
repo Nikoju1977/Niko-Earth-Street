@@ -46,3 +46,11 @@ Les empreintes rectangulaires avec roof:shape=gabled produisent quatre triangles
 
 ## Détails de façade (lot 10)
 Les bâtiments résidentiels, bureaux et quelques types commerciaux génèrent des panneaux 3D de fenêtres, encadrements et portes estimés selon la longueur des murs et le nombre d'étages. La géométrie est décalée de quelques centimètres pour éviter le z-fighting, sans perforer les murs ni prétendre connaître les ouvertures réelles. Matériaux différenciés pour vitrage et menuiserie; pas de façade photographique. Les panneaux sont exclus des collisions et le budget est limité à 512 fenêtres par bâtiment et 12000 par secteur. Un compteur indique le caractère estimé des ouvertures. Les types non pris en charge conservent leurs volumes. Les tests existants de toitures et de conduite restent actifs.
+
+## Photogrammétrie : scène et collisions distinctes (lot 11)
+Reconstituer les photos autorisées avec COLMAP (https://github.com/colmap/colmap), texturer/éditer dans Blender, exporter un GLB autonome statique, puis un second GLB décimé de collision dans le même repère. Recaler échelle et orientation sur des points de contrôle avant export. Le format est local métrique, +X est, +Y haut, +Z sud. Depuis native/ultra :
+```sh
+python tools/scan_bundle.py /path/visual.glb /path/proxy.glb assets/scan --source "source des photographies et reconstruction" --license "licence vérifiée" --spawn 10 2 20
+godot --path . -- --scan
+```
+Le script vérifie les budgets (1M triangles visuels, 100k collisions, 100MiB par GLB), empreintes et absence de dépendances externes. Le moteur vérifie les empreintes des fichiers bruts et crée les collisions du proxy invisible, pas du visuel. Mode destiné au projet source importé dans l'éditeur; pour export binaire, inclure explicitement les GLB bruts et JSON ou adapter la vérification. La CI utilise une paire de terrains synthétiques, pas une scène reconstruite à partir de photos. Aucun entraînement Gaussian Splatting, rendu splat ni acquisition automatique de photos n'est livré. La reconstruction, le recalage et la décimation restent des étapes externes.

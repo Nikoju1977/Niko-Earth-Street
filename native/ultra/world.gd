@@ -1,5 +1,8 @@
 extends Node3D
 const Car = preload("res://vehicle.gd")
+const Scan = preload("res://scan_scene.gd")
+var scan: Scan
+var smoke_scan := false
 const Models = preload("res://detailed_models.gd")
 var smoke_assets := false
 var detailed_trees := 0
@@ -26,15 +29,29 @@ var spawn := Vector3(0,0.8,-150)
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
+	smoke_scan = "--smoke-scan" in OS.get_cmdline_user_args()
 	smoke_assets = "--smoke-assets" in OS.get_cmdline_user_args()
 	smoke_pbr = "--smoke-pbr" in OS.get_cmdline_user_args()
 	smoke_geo_trees = "--smoke-geo-trees" in OS.get_cmdline_user_args()
 	smoke_pack = "--smoke-pack" in OS.get_cmdline_user_args() or smoke_geo_trees
 	smoke_survey = "--smoke-survey" in OS.get_cmdline_user_args() or smoke_pbr
-	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey or smoke_pack or smoke_assets
+	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey or smoke_pack or smoke_assets or smoke_scan
 	rng.seed = 12345
 	lighting()
-	if not smoke or smoke_pack:
+	if smoke_scan or (not smoke and "--scan" in OS.get_cmdline_user_args()):
+		var scan_candidate := Scan.new()
+		add_child(scan_candidate)
+		if scan_candidate.configure():
+			scan = scan_candidate
+			spawn = scan.spawn
+			surveyed = true
+		else:
+			remove_child(scan_candidate)
+			scan_candidate.queue_free()
+			push_error("ULTRA_SCAN invalid bundle")
+			get_tree().quit(1)
+			return
+	if not surveyed and (not smoke or smoke_pack):
 		var candidate := Streamer.new()
 		add_child(candidate)
 		if candidate.configure():
@@ -200,6 +217,8 @@ func reset_car() -> void:
 	car.angular_velocity = Vector3.ZERO
 
 func _physics_process(delta: float) -> void:
+	if car == null:
+		return
 	elapsed += delta
 	if stream != null:
 		stream.tick(car.position)
@@ -214,6 +233,9 @@ func _physics_process(delta: float) -> void:
 	if smoke and elapsed > 7.0:
 		var distance := car.position.distance_to(initial)
 		var passed := distance > 2.0 and car.position.y > spawn.y-10.0 and car.position.is_finite()
+		if smoke_scan:
+			passed = passed and scan != null and scan.visual_meshes > 0 and scan.collision_meshes > 0
+			print("ULTRA_SCAN visual=",scan.visual_meshes," proxy=",scan.collision_meshes," pass=",passed)
 		if smoke_assets:
 			passed = passed and bool(car.get("detailed_model")) and detailed_trees > 0
 			print("ULTRA_MODELS car=",car.get("detailed_model")," trees=",detailed_trees," pass=",passed)
@@ -231,7 +253,9 @@ func _physics_process(delta: float) -> void:
 		get_tree().quit(0 if passed else 1)
 
 func _process(delta: float) -> void:
+	if car == null:
+		return
 	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
 	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
 	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
-	hud.text = "NIKO / ULTRA REALITY   %03d km/h\n%s\nZQSD / WASD / flèches · ESPACE frein · C caméra · N nuit · R reset" % [int(car.linear_velocity.length()*3.6),("PACK SYNTHÉTIQUE" if stream.synthetic else "PACK GÉOGRAPHIQUE · détails estimés") if stream != null else "SCÈNE IMPORTÉE — origine à vérifier" if surveyed else "ZONE DE TEST PROCÉDURALE — PAS UNE CARTE RÉELLE"]
+	hud.text = "NIKO / ULTRA REALITY   %03d km/h\n%s\nZQSD / WASD / flèches · ESPACE frein · C caméra · N nuit · R reset" % [int(car.linear_velocity.length()*3.6),("SCAN SYNTHÉTIQUE" if scan.synthetic else "SCAN IMPORTÉ · provenance déclarée") if scan != null else ("PACK SYNTHÉTIQUE" if stream.synthetic else "PACK GÉOGRAPHIQUE · détails estimés") if stream != null else "SCÈNE IMPORTÉE — origine à vérifier" if surveyed else "ZONE DE TEST PROCÉDURALE — PAS UNE CARTE RÉELLE"]

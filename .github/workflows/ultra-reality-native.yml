@@ -35,6 +35,11 @@ jobs:
           python3 -c 'from pathlib import Path; from test_dem_to_glb import fixture; fixture(Path("fixture.asc"))'
           python3 -c 'from pathlib import Path; from test_map_geometry import map_fixture; map_fixture(Path("map.json"))'
           python3 dem_to_glb.py fixture.asc ../assets/survey.glb --crs EPSG:2154 --source-url "synthetic CI fixture" --license CC0 --synthetic --features map.json --feature-source "synthetic map fixture" --feature-license CC0
+      - name: Test independent scan proxy and prepare fixture
+        working-directory: native/ultra/tools
+        run: |
+          python3 -m unittest -v test_scan_bundle
+          python3 -c 'from pathlib import Path; from test_scan_bundle import fixture; fixture(Path("../assets/scan"))'
       - name: Prepare offline PBR test textures
         working-directory: native/ultra/tools
         run: python3 prepare_pbr.py --fixture
@@ -65,6 +70,13 @@ jobs:
           Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-pbr 2>&1 | tee "$RUNNER_TEMP/pbr.log"
           grep -E 'ULTRA_PBR applied=[3-9][0-9]* pass=true' "$RUNNER_TEMP/pbr.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/pbr.log"; then exit 1; fi
+      - name: Validate driving on independent scan collision proxy
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-scan 2>&1 | tee "$RUNNER_TEMP/scan.log"
+          grep -E 'ULTRA_SCAN visual=[1-9][0-9]* proxy=[1-9][0-9]* pass=true' "$RUNNER_TEMP/scan.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/scan.log"; then exit 1; fi
       - name: Validate physical crossing of adjacent sectors
         shell: bash
         run: |
@@ -82,6 +94,7 @@ jobs:
             ${{ runner.temp }}/survey.log
             ${{ runner.temp }}/pack.log
             ${{ runner.temp }}/pbr.log
+            ${{ runner.temp }}/scan.log
 
   cc0-materials:
     runs-on: ubuntu-latest
