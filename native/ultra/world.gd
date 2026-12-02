@@ -1,5 +1,9 @@
 extends Node3D
 const Car = preload("res://vehicle.gd")
+const Walk = preload("res://walk_session.gd")
+var walk: Walk
+var walk_requested:=false
+var walk_notice:=0.0
 const Garage = preload("res://garage_ui.gd")
 var garage: Garage
 var garage_notice := 0.0
@@ -169,6 +173,8 @@ func _ready() -> void:
 	if not smoke:
 		garage=Garage.new()
 		add_child(garage)
+		walk=Walk.new()
+		add_child(walk)
 
 func lighting() -> void:
 	environment = Environment.new()
@@ -286,7 +292,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.physical_keycode:
+		KEY_F:
+			if walk!=null:walk_requested=true
 		KEY_G:
+			if walk!=null and walk.active():return
 			if garage!=null and not garage.show_garage(car,cam):garage_notice=3.0
 		KEY_C: cockpit = not cockpit
 		KEY_F6:
@@ -296,9 +305,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			night = not night
 			sun.light_energy = 0.08 if night else 1.2
 			sun.rotation_degrees.x = 18 if night else -35
-		KEY_R: reset_car()
+		KEY_R:
+			if walk!=null:walk.clear()
+			reset_car()
 		KEY_P:
-			if vehicle_damage:car.call("repair_damage")
+			if vehicle_damage and (walk==null or not walk.active()):car.call("repair_damage")
 
 func reset_car() -> void:
 	car.position = spawn
@@ -309,9 +320,17 @@ func reset_car() -> void:
 func _physics_process(delta: float) -> void:
 	if car == null:
 		return
+	if walk!=null and walk_requested:
+		walk_requested=false
+		var switched:=walk.enter_car() if walk.active() else walk.exit_car(car)
+		if not switched:walk_notice=3.0
+	if walk!=null and walk.active():
+		var input:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),float(Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)))
+		walk.walker.walk_step(input,Input.is_physical_key_pressed(KEY_SHIFT),Input.is_physical_key_pressed(KEY_SPACE),delta,car.global_position,walk_position_allowed)
+		if walk.walker.global_position.y<car.global_position.y-12.:walk.clear()
 	if traffic_collisions:
 		car.collision_mask = car.collision_mask | 2
-	traffic_active=Traffic.tick(get_tree(),car.global_position,delta,night,traffic_collisions)
+	traffic_active=Traffic.tick(get_tree(),walk.walker.global_position if walk!=null and walk.active() else car.global_position,delta,night,traffic_collisions)
 	elapsed += delta
 	if stream != null:
 		stream.tick(car.position)
@@ -363,9 +382,19 @@ func _process(delta: float) -> void:
 	if (smoke_splat or smoke_registered) and elapsed > 2.0 and not capture_done and OS.has_environment("ULTRA_SPLAT_CAPTURE"):
 		capture_done = true
 		capture_frame()
-	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
-	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
-	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
+	if walk!=null and walk.active():
+		var player:=walk.walker
+		var focus:=player.global_position+Vector3.UP*1.35
+		var desired:=focus+Basis(Vector3.UP,player.facing)*Vector3(0,1.2,-4.5)
+		var ray:=PhysicsRayQueryParameters3D.create(focus,desired,3,[player.get_rid()])
+		var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty():desired=Vector3(hit.position)+Vector3(hit.normal)*.2
+		cam.global_position=desired
+		cam.look_at(focus,Vector3.UP)
+	else:
+		var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
+		cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
+		cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
 	lamp_timer+=delta
 	if lamp_timer>=0.5:
 		lamp_timer=0.0
@@ -389,6 +418,12 @@ func _process(delta: float) -> void:
 		hud.text += "\n%s · F6 %s · %d captures · %d gaussiennes" % ["STREAM SYNTHÉTIQUE" if photo_stream.synthetic else "STREAM PHOTO RECALÉ",Quality.NAMES[photo_quality.level],photo_stream.loaded.size(),photo_stream.total_points]
 
 	hud.text += "\nSol : %s · Trafic simulé : %d" % [str(car.get("road_surface")),traffic_active]
+	if walk!=null:
+		walk_notice=maxf(0.,walk_notice-delta)
+		if walk.active():
+			hud.text += "\nWORLD WALK · ZQSD / flèches · Maj courir · Espace sauter · F remonter · 80 m max"
+		else:hud.text += "\nF sortir du véhicule à l’arrêt"
+		if walk_notice>0.:hud.text += "\nTransition impossible : arrêtez-vous ou rapprochez-vous du véhicule."
 	if garage!=null:
 		hud.text += " · G garage"
 		garage_notice=maxf(0.0,garage_notice-delta)
@@ -407,3 +442,6 @@ func capture_frame() -> void:
 		return
 	var result := image.save_png(OS.get_environment("ULTRA_SPLAT_CAPTURE"))
 	print("ULTRA_CAPTURE result=",result," size=",image.get_size())
+
+func walk_position_allowed(p: Vector3) -> bool:
+	return stream==null or stream.loaded.has(stream.key_at(p))
