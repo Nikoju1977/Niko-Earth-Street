@@ -54,7 +54,7 @@ def fixture(out):
     p=out/"fixture.ply"
     fields=["x","y","z","nx","ny","nz","f_dc_0","f_dc_1","f_dc_2","opacity","scale_0","scale_1","scale_2","rot_0","rot_1","rot_2","rot_3"]
     rows=[(i*.2,j*.2,0.,0.,0.,1.,.6,-.3,-.4,3.,-2.,-2.,-2.,1.,0.,0.,0.) for i in range(10) for j in range(10)]
-    p.write_bytes(("ply\nformat binary_little_endian 1.0\nelement vertex 100\n"+"".join("property float "+k+"\n" for k in fields)+"end_header\n").encode()+b"".join(struct.pack("<16f",*r) for r in rows))
+    p.write_bytes(("ply\nformat binary_little_endian 1.0\nelement vertex 100\n"+"".join("property float "+k+"\n" for k in fields)+"end_header\n").encode()+b"".join(struct.pack("<"+"f"*len(fields),*r) for r in rows))
     result=prepare(p,out,[105,4,65],[0,0,180],1.,"synthetic Gaussian fixture","CC0",True)
     p.unlink()
     return result

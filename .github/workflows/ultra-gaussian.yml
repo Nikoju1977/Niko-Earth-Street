@@ -19,6 +19,7 @@ jobs:
       - name: Install pinned GDGS and prepare synthetic data
         working-directory: native/ultra/tools
         run: |
+          python3 -m unittest -v test_splat_bundle
           python3 install_gdgs.py
           python3 -c 'from pathlib import Path; from splat_bundle import fixture; fixture(Path("../assets/splat")); from test_scan_bundle import fixture as scan; scan(Path("../assets/scan"))'
       - name: Install Godot reference version
@@ -37,7 +38,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          timeout 90s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy -- --smoke-splat 2>&1 | tee "$RUNNER_TEMP/splat-drive.log"
+          timeout 90s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ULTRA_SPLAT_CAPTURE="$RUNNER_TEMP/splat-preview.png" Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy -- --smoke-splat 2>&1 | tee "$RUNNER_TEMP/splat-drive.log"
+          test -s "$RUNNER_TEMP/splat-preview.png"
+          grep 'ULTRA_CAPTURE result=0' "$RUNNER_TEMP/splat-drive.log"
           grep 'ULTRA_SPLAT points=100 pass=true' "$RUNNER_TEMP/splat-drive.log"
           grep -E 'ULTRA_SCAN visual=.*proxy=.*pass=true' "$RUNNER_TEMP/splat-drive.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Shader compilation failed' "$RUNNER_TEMP/splat-drive.log"; then exit 1; fi
@@ -48,3 +51,4 @@ jobs:
           path: |
             ${{ runner.temp }}/splat-import.log
             ${{ runner.temp }}/splat-drive.log
+            ${{ runner.temp }}/splat-preview.png

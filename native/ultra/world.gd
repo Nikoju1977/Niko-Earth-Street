@@ -4,6 +4,7 @@ const Scan = preload("res://scan_scene.gd")
 const Splats = preload("res://splat_bridge.gd")
 var splat_points := 0
 var smoke_splat := false
+var capture_done := false
 var world_environment: WorldEnvironment
 var scan: Scan
 var smoke_scan := false
@@ -270,7 +271,19 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if car == null:
 		return
+	if smoke_splat and elapsed > 2.0 and not capture_done and OS.has_environment("ULTRA_SPLAT_CAPTURE"):
+		capture_done = true
+		capture_frame()
 	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
 	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
 	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
 	hud.text = "NIKO / ULTRA REALITY   %03d km/h\n%s\nZQSD / WASD / flèches · ESPACE frein · C caméra · N nuit · R reset" % [int(car.linear_velocity.length()*3.6),("SCAN SYNTHÉTIQUE" if scan.synthetic else "SCAN IMPORTÉ · provenance déclarée") if scan != null else ("PACK SYNTHÉTIQUE" if stream.synthetic else "PACK GÉOGRAPHIQUE · détails estimés") if stream != null else "SCÈNE IMPORTÉE — origine à vérifier" if surveyed else "ZONE DE TEST PROCÉDURALE — PAS UNE CARTE RÉELLE"]
+
+func capture_frame() -> void:
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	if image == null or image.is_empty():
+		push_error("ULTRA_CAPTURE empty")
+		return
+	var result := image.save_png(OS.get_environment("ULTRA_SPLAT_CAPTURE"))
+	print("ULTRA_CAPTURE result=",result," size=",image.get_size())

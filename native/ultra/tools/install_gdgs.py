@@ -18,7 +18,14 @@ def main():
         src=Path(d)/"addons/gdgs"
         if not (src/"LICENSE").is_file():raise ValueError("upstream license missing")
         shutil.copytree(src,dst)
-    (dst/"NIKO-UPSTREAM.txt").write_text(URL+"\n"+REV+"\n")
+    # NIKO uses the standard Godot importer for every GLB (including physics).
+    # Narrow the addon importer to Gaussian PLY only.
+    importer=dst/"importers/gaussian_import_plugin.gd"
+    original=importer.read_text()
+    old='return ["ply", "splat", "sog", "gltf", "glb", "usdz"]'
+    if original.count(old)!=1:raise ValueError("unexpected upstream importer")
+    importer.write_text(original.replace(old,'return ["ply"]'))
+    (dst/"NIKO-UPSTREAM.txt").write_text(URL+"\n"+REV+"\nLocal patch: restrict recognized extensions to PLY only.\n")
     project=ROOT/"project.godot"
     config=project.read_text()
     if "[editor_plugins]" in config:raise ValueError("enable plugin manually; existing section")
