@@ -177,23 +177,28 @@ jobs:
             await page.setViewportSize({width:640,height:480});
             console.log('Quick dock, mobile viewport, interior raycast and exit verified',cloud.points.length);
             // Explicit opt-in handoff from independent engine, without sending private scans.
+            // Keep the main world's GPU idle while checking the independent pages.
+            await page.evaluate(()=>window.__france3d.setScanPaused(true));
             const bridgePage=await browser.newPage({locale:'fr-FR',viewport:{width:390,height:844}});
             try {
+              await bridgePage.bringToFront();
               await bridgePage.goto('http://127.0.0.1:8080/Niko-Earth-Street/#niko=1&lat=47.559508&lon=-1.401836&area=120&height=5&alt=70',{waitUntil:'domcontentloaded'});
               const bridge=bridgePage.getByTestId('niko-reality-bridge');
               await bridge.getByText(/Emprise : 120.0 m²/).waitFor({timeout:15000});
               await bridge.getByRole('button',{name:'Ignorer',exact:true}).click();
               await bridge.waitFor({state:'hidden'});
               assert.equal(new URL(bridgePage.url()).hash,'');
-            }finally{await bridgePage.close();}
+            }finally{await bridgePage.close();await page.bringToFront();await page.evaluate(()=>window.__france3d.setScanPaused(false));}
             await page.getByRole('button',{name:'Métrologie NIKO',exact:true}).waitFor();
             const link=await page.evaluate(()=>{let received='';const original=window.open;try{window.open=(url)=>{received=String(url);return null;};document.querySelector('[aria-label="Métrologie NIKO"]').click();return received;}finally{window.open=original;}});
             assert.equal(new URL(link).pathname,'/Niko-Earth-Street/metrology/');
             assert.equal(new URLSearchParams(new URL(link).hash.slice(1)).get('niko'),'1');
             console.log('NIKO Reality Bridge handoff consent and outgoing map link verified');
             // Isolate map interaction from provider availability with a deterministic MapLibre module.
+            await page.evaluate(()=>window.__france3d.setScanPaused(true));
             const metro=await browser.newPage({locale:'fr-FR',viewport:{width:390,height:844}});
             try {
+              await metro.bringToFront();
               await metro.route('https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.mjs',route=>route.fulfill({contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:`
                 export class NavigationControl{}
                 export class Map{constructor(o){this.events={};this.map=document.getElementById(o.container);this.map.addEventListener('click',()=>this.events.click?.({point:{x:1,y:1},lngLat:{lat:47.55,lng:-1.4}}));}addControl(){}on(k,fn){this.events[k]=fn;if(k==='style.load'||k==='idle')queueMicrotask(fn)}isStyleLoaded(){return true}getStyle(){return{layers:[{id:'building-3d',type:'fill-extrusion','source-layer':'building'}]}}getSource(){return true}setTerrain(){}getTerrain(){return{source:'dem'}}queryTerrainElevation(){return -2}areTilesLoaded(){return true}queryRenderedFeatures(){return[{properties:{render_height:9,render_min_height:2},geometry:{type:'Polygon',coordinates:[[[-1.4,47.55],[-1.3999,47.55],[-1.3999,47.5501],[-1.4,47.5501],[-1.4,47.55]]]}}]}}
@@ -206,7 +211,7 @@ jobs:
               await metro.getByRole('button',{name:'Explorer la cible'}).click();
               await metro.getByTestId('niko-reality-bridge').getByText(/Hauteur : 7.0 m/).waitFor();
               console.log('Integrated metrology fixture selection, negative DEM and return to immersive game verified');
-            }finally{await metro.close();}
+            }finally{await metro.close();await page.bringToFront();await page.evaluate(()=>window.__france3d.setScanPaused(false));}
 
             // Test navigation and image rendering with deterministic provider fixtures.
             await page.setViewportSize({width:390,height:844});
