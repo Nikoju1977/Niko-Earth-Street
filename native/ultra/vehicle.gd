@@ -1,6 +1,9 @@
 extends VehicleBody3D
 const Models = preload("res://detailed_models.gd")
 const Contact = preload("res://road_contact.gd")
+const Damage = preload("res://vehicle_damage.gd")
+var damage_enabled := false
+var damage := Damage.new()
 var road_surface := "unknown"
 var detailed_model := false
 var automatic_test := false
@@ -25,6 +28,9 @@ func box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
 
 func _ready() -> void:
 	mass = 1450.0
+	if damage_enabled:
+		max_contacts_reported=16
+		contact_monitor=true
 	continuous_cd = true
 	var collider := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -93,8 +99,8 @@ func _physics_process(delta: float) -> void:
 	if automatic_test:
 		throttle = 1.0
 	var speed := linear_velocity.length()
-	steering = move_toward(steering,(left-right)*0.43/(1.0+speed*0.035),delta*2.5)
-	engine_force = 0.0 if speed > 52.0 else (throttle-reverse)*1050.0
+	steering = move_toward(steering,(left-right)*0.43/(1.0+speed*0.035)*(damage.steering_factor() if damage_enabled else 1.0),delta*2.5)
+	engine_force = 0.0 if speed > 52.0 else (throttle-reverse)*1050.0*(damage.engine_factor() if damage_enabled else 1.0)
 	brake = 42.0 if Input.is_physical_key_pressed(KEY_SPACE) else 0.0
 
 func update_surface(delta: float) -> void:
@@ -112,3 +118,15 @@ func update_surface(delta: float) -> void:
 		if int(counts[surface])>best:
 			best=int(counts[surface])
 			road_surface=surface
+
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if not damage_enabled:return
+	var impulse := Vector3.ZERO
+	for i in range(state.get_contact_count()):
+		var contact := state.get_contact_impulse(i)
+		if contact.is_finite():
+			impulse+=Vector3(contact.x,0.0,contact.z)
+	damage.advance(state.step,impulse.length(),mass)
+
+func repair_damage() -> bool:
+	return damage_enabled and damage.repair(linear_velocity.length())

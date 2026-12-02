@@ -5,6 +5,7 @@ const Furniture = preload("res://mapped_furniture.gd")
 const Traffic = preload("res://mapped_traffic.gd")
 var traffic_active := 0
 var traffic_collisions := false
+var vehicle_damage := false
 var lamp_timer := 0.0
 const Scan = preload("res://scan_scene.gd")
 const Splats = preload("res://splat_bridge.gd")
@@ -57,6 +58,7 @@ var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	traffic_collisions = "--traffic-collisions" in OS.get_cmdline_user_args()
+	vehicle_damage = "--vehicle-damage" in OS.get_cmdline_user_args()
 	smoke_registered = "--smoke-registered" in OS.get_cmdline_user_args()
 	want_registered = smoke_registered or "--registered" in OS.get_cmdline_user_args()
 	want_photo_pack = "--photo-pack" in OS.get_cmdline_user_args()
@@ -145,6 +147,7 @@ func _ready() -> void:
 	car.position = spawn
 	car.rotation.y = spawn_yaw
 	car.set("automatic_test",smoke)
+	car.set("damage_enabled",vehicle_damage)
 	add_child(car)
 	initial = car.position
 	cam = Camera3D.new()
@@ -286,6 +289,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			sun.light_energy = 0.08 if night else 1.2
 			sun.rotation_degrees.x = 18 if night else -35
 		KEY_R: reset_car()
+		KEY_P:
+			if vehicle_damage:car.call("repair_damage")
 
 func reset_car() -> void:
 	car.position = spawn
@@ -378,6 +383,9 @@ func _process(delta: float) -> void:
 	hud.text += "\nSol : %s · Trafic simulé : %d" % [str(car.get("road_surface")),traffic_active]
 	if traffic_collisions:
 		hud.text += " · collisions expérimentales"
+	if vehicle_damage:
+		var condition: Variant=car.get("damage")
+		hud.text += "\nIntégrité : %.0f %% · impacts : %d · P réparation à l’arrêt" % [condition.integrity,condition.impact_count]
 
 func capture_frame() -> void:
 	await RenderingServer.frame_post_draw
