@@ -1,0 +1,3 @@
+# Globe d'accueil — optimisation CPU
+
+Le globe ASCII conserve son masque Natural Earth, son nombre de colonnes, sa projection, son éclairage et sa cadence maximale de 25 images/s. La géométrie et les valeurs indépendantes de la rotation sont calculées à chaque changement de largeur, puis réutilisées. Les calculs de latitude et d'éclairage ne sont plus répétés à chaque image. La boucle est arrêtée quand la page est masquée, puis reprend à son retour ; le mode mouvements réduits conserve un globe fixe. Deux tests de projection sont ajoutés à test-motion.mts. Aucun gain chiffré de temps CPU, batterie ou FPS n'est revendiqué avant mesure sur appareils. Pas de nouvelle dépendance.
