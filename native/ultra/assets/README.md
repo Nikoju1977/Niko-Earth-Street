@@ -179,3 +179,6 @@ Corrections issues des journaux Actions 46924762589, 46925086088 et 46926215190 
 
 ## Stabilisation des transitions piéton (lot 45)
 Les deux sorties latérales sont refusées si une paroi bloque le trajet du torse, si le volume est occupé ou si le sol diffère de plus de 1.4 m de la hauteur du véhicule. Retour au volant soumis à une ligne de vue libre. Le véhicule gelé ne traite plus les commandes de conduite; les requêtes de caméra sont effectuées dans la boucle physique, la pose est réutilisée au rendu. Le test WORLD WALK ajoute deux barrières pour vérifier le refus de sortie, puis une barrière empêchant le retour. Les tests précédents restent obligatoires. Aucun résultat Godot disponible pour ce commit au moment de sa création.
+
+## Diagnostic complet des tests natifs (lot 46)
+Les seize tests indépendants post-import collectent désormais tous leurs résultats bruts dans le même job au lieu de s'arrêter au premier échec. La préparation, l'import et les contrôles du générateur restent bloquants. Le contrôle final exige strictement outcome=success pour chaque test; tout échec ou test ignoré empêche la validation. Le résumé et les logs (y compris avatar-import.log) sont conservés comme artefacts. Aucune assertion n'est supprimée. Vérification statique des seize identifiants, logs et entrées du contrôle final effectuée; exécution Actions encore requise.
