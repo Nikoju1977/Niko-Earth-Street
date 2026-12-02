@@ -17,6 +17,7 @@ from PIL import Image
 from dem_to_glb import convert
 from vegetation import mapped_trees
 from street_furniture import mapped_furniture
+from traffic_routes import traffic_routes
 from osm_extract import read_extract
 
 TERRAIN="https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
@@ -184,7 +185,8 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
         raw,osm_data,osm_endpoint,osm_cached=fetch_osm(query,cache or out/"tile-cache")
     else:raw=json.dumps(osm_data).encode()
     (out/"osm.json").write_bytes(raw)
-    fmap=out/"map.json";fmap.write_text(json.dumps(map_features(osm_data,fwd,half)))
+    features=map_features(osm_data,fwd,half)
+    fmap=out/"map.json";fmap.write_text(json.dumps(features))
     target=out/"survey.glb"
     meta=convert(dem,target,crs,"synthetic fixture" if synthetic else TERRAIN,"CC0" if synthetic else ATTR,synthetic,fmap,osm_endpoint,"CC0" if synthetic else "ODbL-1.0",road_spawn=not synthetic)
     vegetation=mapped_trees(osm_data,fwd,half,step,rows,meta["origin_elevation"])
@@ -198,6 +200,10 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
     fp=out/"furniture.json";fp.write_text(json.dumps(furniture,allow_nan=False)+"\n")
     meta["furniture"]={k:v for k,v in furniture.items() if k!="objects"}
     meta["furniture"]["sha256"]=hashlib.sha256(fp.read_bytes()).hexdigest()
+    traffic=traffic_routes(features,half,step,rows,meta["origin_elevation"])
+    traffic.update(synthetic=synthetic,license="CC0" if synthetic else "ODbL-1.0")
+    tp=out/"traffic.json";tp.write_text(json.dumps(traffic,allow_nan=False)+"\n")
+    meta["traffic"]={"route_count":len(traffic["routes"]),"sha256":hashlib.sha256(tp.read_bytes()).hexdigest()}
     center_lon,center_lat=(lon,lat) if offset==(0,0) else inv.transform(0,0)
     meta.update(center_wgs84={"lat":center_lat,"lon":center_lon},frame_wgs84={"lat":lat,"lon":lon},frame_offset_m=list(offset),extent_m=[size,size],sample_grid_m=step,terrain_zoom=zoom,
                 tile_sha256=elevation.sources,osm_endpoint=osm_endpoint,osm_cached=osm_cached,osm_extract_sha256=extract_sha,offline=offline,osm_raw_sha256=hashlib.sha256(raw).hexdigest(),

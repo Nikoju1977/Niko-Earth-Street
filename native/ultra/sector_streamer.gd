@@ -4,6 +4,7 @@ const PBR = preload("res://pbr_materials.gd")
 const Contact = preload("res://road_contact.gd")
 const Vegetation = preload("res://mapped_vegetation.gd")
 const Furniture = preload("res://mapped_furniture.gd")
+const Traffic = preload("res://mapped_traffic.gd")
 const MANIFEST = "res://assets/world/world.json"
 var size_m := 600.0
 var datum := 0.0
@@ -65,6 +66,7 @@ func instantiate_sector(key: Vector2i, packed: PackedScene) -> Node3D:
 		return null
 	Vegetation.apply(root,path_for(key).get_base_dir()+"/vegetation.json",size_m)
 	Furniture.apply(root,path_for(key).get_base_dir()+"/furniture.json",size_m)
+	Traffic.apply(root,path_for(key).get_base_dir()+"/traffic.json",size_m)
 	loaded[key] = root
 	return root
 

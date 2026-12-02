@@ -26,7 +26,7 @@ jobs:
         working-directory: native/ultra/tools
         run: |
           python3 -m pip install --disable-pip-version-check -r requirements-global.txt
-          python3 -m unittest -v test_global_sector test_world_pack test_vegetation test_osm_source test_osm_extract test_street_furniture
+          python3 -m unittest -v test_global_sector test_world_pack test_vegetation test_osm_source test_osm_extract test_street_furniture test_traffic_routes
           python3 world_pack.py ../assets/world --lat 35.68 --lon 139.76 --size 200 --step 10 --fixture
       - name: Validate terrain conversion and generate synthetic survey
         working-directory: native/ultra/tools
@@ -70,6 +70,13 @@ jobs:
           Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_furniture.gd 2>&1 | tee "$RUNNER_TEMP/furniture.log"
           grep 'ULTRA_FURNITURE objects=21 night=12 day=0 pass=true' "$RUNNER_TEMP/furniture.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/furniture.log"; then exit 1; fi
+      - name: Validate bounded visual traffic
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_traffic.gd 2>&1 | tee "$RUNNER_TEMP/traffic.log"
+          grep 'ULTRA_TRAFFIC routes=12 active=8 moving=8 pass=true' "$RUNNER_TEMP/traffic.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/traffic.log"; then exit 1; fi
       - name: Simulate physical driving
         shell: bash
         run: |
@@ -118,6 +125,7 @@ jobs:
             ${{ runner.temp }}/road-pbr.log
             ${{ runner.temp }}/road-contact.log
             ${{ runner.temp }}/furniture.log
+            ${{ runner.temp }}/traffic.log
             ${{ runner.temp }}/scan.log
 
   cc0-materials:

@@ -2,6 +2,8 @@ extends Node3D
 const Car = preload("res://vehicle.gd")
 const Contact = preload("res://road_contact.gd")
 const Furniture = preload("res://mapped_furniture.gd")
+const Traffic = preload("res://mapped_traffic.gd")
+var traffic_active := 0
 var lamp_timer := 0.0
 const Scan = preload("res://scan_scene.gd")
 const Splats = preload("res://splat_bridge.gd")
@@ -243,11 +245,13 @@ func import_scene() -> bool:
 		return false
 	add_child(root)
 	pbr_applied = PBR.apply(root)
-	Furniture.apply(root,"res://assets/furniture.json",2000.)
+	
 	var count := add_colliders(root)
 	if count == 0:
 		root.queue_free()
 		return false
+	Furniture.apply(root,"res://assets/furniture.json",2000.)
+	Traffic.apply(root,"res://assets/traffic.json",2000.)
 	var marker := root.find_child("VehicleSpawn",true,false) as Node3D
 	if marker:
 		spawn = marker.global_position
@@ -344,6 +348,7 @@ func _process(delta: float) -> void:
 	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
 	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
 	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
+	traffic_active=Traffic.tick(get_tree(),car.global_position,delta)
 	lamp_timer+=delta
 	if lamp_timer>=0.5:
 		lamp_timer=0.0
@@ -366,7 +371,7 @@ func _process(delta: float) -> void:
 	if photo_stream != null:
 		hud.text += "\n%s · F6 %s · %d captures · %d gaussiennes" % ["STREAM SYNTHÉTIQUE" if photo_stream.synthetic else "STREAM PHOTO RECALÉ",Quality.NAMES[photo_quality.level],photo_stream.loaded.size(),photo_stream.total_points]
 
-	hud.text += "\nSol : %s" % str(car.get("road_surface"))
+	hud.text += "\nSol : %s · Trafic simulé : %d" % [str(car.get("road_surface")),traffic_active]
 
 func capture_frame() -> void:
 	await RenderingServer.frame_post_draw
