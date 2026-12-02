@@ -14,6 +14,27 @@ MAX_VERTICES = 100_000
 MAX_TRIANGLES = 120_000
 ALLOWED_LICENSES = {"CC0-1.0", "CC-BY-4.0", "original-authorized"}
 
+def check_accessor_bounds(a, view):
+    """Validate byte layout of supported, non-sparse glTF accessors."""
+    sizes = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
+    counts = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+    size = sizes.get(a.get("componentType"))
+    components = counts.get(a.get("type"))
+    if size is None or components is None:
+        raise ValueError("unsupported accessor layout")
+    element = size * components
+    offset = a.get("byteOffset", 0)
+    stride = view.get("byteStride", element)
+    if type(offset) is not int or offset < 0 or offset % size or (view.get("byteOffset", 0) + offset) % size:
+        raise ValueError("invalid accessor offset")
+    if type(stride) is not int or stride < element or stride % size:
+        raise ValueError("invalid accessor stride")
+    if "byteStride" in view and (stride < 4 or stride > 252 or stride % 4):
+        raise ValueError("invalid interleaved byte stride")
+    if offset + (a["count"] - 1) * stride + element > view["byteLength"]:
+        raise ValueError("accessor exceeds buffer view")
+
+
 def inspect(path):
     if path.stat().st_size > MAX_BYTES:
         raise ValueError("GLB exceeds 48 MiB")
@@ -55,7 +76,11 @@ def inspect(path):
         a = acc[index]
         if "sparse" in a or not 0 <= a.get("bufferView",-1) < len(views) or type(a.get("count")) is not int or a["count"] <= 0:
             raise ValueError("unsupported accessor")
+        check_accessor_bounds(a, views[a["bufferView"]])
         return a
+    # Also validate unused accessors before Godot parses the asset.
+    for index in range(len(acc)):
+        accessor(index)
     vertices = triangles = skinned = 0
     for node in nodes:
         if "mesh" not in node:

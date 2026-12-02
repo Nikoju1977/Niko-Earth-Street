@@ -3,7 +3,7 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
-from avatar_preflight import manifest
+from avatar_preflight import manifest, check_accessor_bounds
 
 def fixture(path, bad=None):
     # Minimal structural fixture only, not a renderable production character.
@@ -23,6 +23,10 @@ def fixture(path, bad=None):
     if bad == "no_skin":data["nodes"][0].pop("skin")
     if bad == "no_clip":data["animations"].pop()
     if bad == "budget":data["accessors"][0]["count"]=100001
+    if bad == "overflow":data["accessors"][0]["byteOffset"]=1000
+    if bad == "misaligned":data["accessors"][0]["byteOffset"]=1
+    if bad == "stride":data["bufferViews"][0]["byteStride"]=8
+    if bad == "unused":data["accessors"].append({"bufferView":0,"componentType":5126,"count":2000,"type":"VEC3"})
     text=json.dumps(data).encode()
     text+=b" "*(-len(text)%4)
     raw=struct.pack("<I4s",len(text),b"JSON")+text+struct.pack("<I4s",len(buf),b"BIN\x00")+buf
@@ -45,3 +49,17 @@ class AvatarPreflight(unittest.TestCase):
             with self.assertRaises(ValueError):manifest(p,"fixture","CC-BY-4.0","")
             p.write_bytes(b"bad")
             with self.assertRaises(ValueError):manifest(p,"fixture","CC0-1.0","")
+
+    def test_corrupted_accessors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"avatar.glb"
+            for bad in ("overflow", "misaligned", "stride", "unused"):
+                with self.subTest(bad=bad):
+                    fixture(p,bad)
+                    with self.assertRaises(ValueError):manifest(p,"fixture","CC0-1.0","")
+
+    def test_interleaved_valid_boundary(self):
+        a={"componentType":5126,"type":"VEC3","count":3,"byteOffset":4}
+        view={"byteOffset":0,"byteLength":48,"byteStride":16}
+        check_accessor_bounds(a,view)
+        with self.assertRaises(ValueError):check_accessor_bounds(a,{**view,"byteLength":47})

@@ -188,3 +188,6 @@ Le lanceur Python 3.10+ `tools/run_native_qa.py` reproduit les seize commandes e
 
 ## Prévalidation sans moteur (lot 48)
 `python tools/run_native_qa.py --preflight-only --output qa-results` valide les ressources, les conversions et les tests Python sans exécutable Godot. Le statut distinct preflight_passed et native_validated=false empêchent de confondre ce résultat avec les seize tests du moteur. En mode natif, une absence de Godot produit désormais un rapport blocked au lieu de laisser un ancien rapport vert. Les sorties et liens symboliques sont exclus de la copie temporaire. Le workflow exécute aussi l'autotest du lanceur. Cette configuration nécessite encore une exécution réelle sur une copie complète du dépôt.
+
+## Contrôle binaire GLB (lot 49)
+Le prévalidateur vérifie les limites, l'alignement et le pas des accessors, y compris les accessors inutilisés. Formats pris en charge : SCALAR, VEC2, VEC3, VEC4, MAT4 non sparse. Les trois tests unittest ont réussi sur une copie locale du code modifié (fixtures synthétiques, pas un rendu Godot). Cas négatifs supplémentaires : dépassement, désalignement, stride insuffisant, accessor inutilisé hors limites; frontière interleaved testée. L'audit indépendant du générateur V3 a également réussi. Ce contrôle structurel ne remplace pas un validateur glTF complet ni les tests du moteur.
