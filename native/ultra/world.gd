@@ -256,7 +256,7 @@ func import_scene() -> bool:
 
 func add_colliders(node: Node) -> int:
 	var total := 0
-	if node is MeshInstance3D and node.mesh and not str(node.name).begins_with("Facade"):
+	if node is MeshInstance3D and node.mesh and not str(node.name).begins_with("Facade") and not str(node.name).begins_with("RoadMarkings"):
 		node.create_trimesh_collision()
 		total += 1
 	for child in node.get_children():

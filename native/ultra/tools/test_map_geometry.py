@@ -74,5 +74,35 @@ class TestMap(unittest.TestCase):
         self.assertAlmostEqual(candidate["position"][2],20)
         self.assertAlmostEqual(candidate["yaw"],1.57079632679)
         self.assertEqual(candidate["segment_m"],60)
+    def test_explicit_center_markings(self):
+        tags={"highway":"residential","width":6,"lanes":"2","lane_markings":"yes","oneway":"no"}
+        feature={"geometry":{"type":"LineString","coordinates":[[10,50],[90,50]]},"properties":tags}
+        data={"type":"FeatureCollection","features":[feature]}
+        args=(data,11,11,10,0,100,[[0]*11 for _ in range(11)],0)
+        groups,counts=build_features(*args)
+        self.assertEqual(counts["illustrative_marking_segments"],1)
+        self.assertTrue(groups["RoadMarkings"])
+        for tri in groups["RoadMarkings"]:
+            for x,y,z in tri:
+                self.assertTrue(15<=x<=85 and abs(z-50)<=.061)
+                self.assertAlmostEqual(y,.085)
+        for override in [{"lane_markings":"no"},{"lanes":"1"},{"oneway":"yes"},{"surface":"gravel"},{"junction":"roundabout"}]:
+            feature["properties"]=dict(tags,**override)
+            groups,counts=build_features(*args)
+            self.assertNotIn("RoadMarkings",groups)
+        feature["properties"]={"highway":"residential","width":6}
+        groups,counts=build_features(*args)
+        self.assertNotIn("RoadMarkings",groups)
+    def test_markings_seam(self):
+        from road_markings import center_marks
+        tags={"highway":"primary","lanes":"2","lane_markings":"yes"}
+        a,b=(-29.,50.),(431.,50.)
+        left=center_marks(a,b,6,tags,10,200,200,lambda x,z:0.)
+        right=center_marks((a[0]-200,a[1]),(b[0]-200,b[1]),6,tags,10,200,200,lambda x,z:0.)
+        self.assertTrue(left and right)
+        def boundary(tris,x):
+            return sorted({(round(p[1],6),round(p[2],6)) for tri in tris for p in tri if abs(p[0]-x)<1e-8})
+        self.assertTrue(boundary(left,200))
+        self.assertEqual(boundary(left,200),boundary(right,0))
 if __name__=="__main__":
     unittest.main()

@@ -67,7 +67,7 @@ func instantiate_sector(key: Vector2i, packed: PackedScene) -> Node3D:
 
 func add_colliders(node: Node) -> int:
 	var count := 0
-	if node is MeshInstance3D and node.mesh and not str(node.name).begins_with("Facade"):
+	if node is MeshInstance3D and node.mesh and not str(node.name).begins_with("Facade") and not str(node.name).begins_with("RoadMarkings"):
 		node.create_trimesh_collision()
 		count += 1
 	for child in node.get_children():
