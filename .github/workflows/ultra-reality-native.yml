@@ -26,7 +26,8 @@ jobs:
         working-directory: native/ultra/tools
         run: |
           python3 -m pip install --disable-pip-version-check -r requirements-global.txt
-          python3 -m unittest -v test_global_sector
+          python3 -m unittest -v test_global_sector test_world_pack
+          python3 world_pack.py ../assets/world --lat 35.68 --lon 139.76 --size 200 --step 10 --fixture
       - name: Validate terrain conversion and generate synthetic survey
         working-directory: native/ultra/tools
         run: |
@@ -54,6 +55,13 @@ jobs:
           Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-survey 2>&1 | tee "$RUNNER_TEMP/survey.log"
           grep -E 'ULTRA_SMOKE distance=.*pass=true surveyed=true' "$RUNNER_TEMP/survey.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/survey.log"; then exit 1; fi
+      - name: Validate physical crossing of adjacent sectors
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 35s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility -- --smoke-pack 2>&1 | tee "$RUNNER_TEMP/pack.log"
+          grep 'ULTRA_PACK crossed=true' "$RUNNER_TEMP/pack.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/pack.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -62,3 +70,4 @@ jobs:
             ${{ runner.temp }}/import.log
             ${{ runner.temp }}/drive.log
             ${{ runner.temp }}/survey.log
+            ${{ runner.temp }}/pack.log

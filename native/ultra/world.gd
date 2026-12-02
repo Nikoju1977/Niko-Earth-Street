@@ -1,5 +1,8 @@
 extends Node3D
 const Car = preload("res://vehicle.gd")
+const Streamer = preload("res://sector_streamer.gd")
+var stream: Node3D
+var smoke_pack := false
 var car: VehicleBody3D
 var cam: Camera3D
 var hud: Label
@@ -16,12 +19,27 @@ var spawn := Vector3(0,0.8,-150)
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
+	smoke_pack = "--smoke-pack" in OS.get_cmdline_user_args()
 	smoke_survey = "--smoke-survey" in OS.get_cmdline_user_args()
-	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey
+	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey or smoke_pack
 	rng.seed = 12345
 	lighting()
-	if not smoke or smoke_survey:
+	if not smoke or smoke_pack:
+		var candidate := Streamer.new()
+		add_child(candidate)
+		if candidate.configure():
+			stream = candidate
+			spawn = candidate.spawn
+			surveyed = true
+			if smoke_pack:
+				spawn.z = candidate.size_m/2-8
+		else:
+			candidate.queue_free()
+	if not surveyed and (not smoke or smoke_survey):
 		surveyed = import_scene()
+	if smoke_pack and stream == null:
+		push_error("ULTRA_PACK failed import")
+		get_tree().quit(1)
 	if smoke_survey and not surveyed:
 		push_error("ULTRA_SURVEY failed import")
 		get_tree().quit(1)
@@ -162,6 +180,10 @@ func reset_car() -> void:
 
 func _physics_process(delta: float) -> void:
 	elapsed += delta
+	if stream != null:
+		stream.tick(car.position)
+		if not stream.safe_ahead(car.position,car.linear_velocity):
+			car.linear_velocity *= maxf(0.0,1.0-delta*8.0)
 	if car.position.y < -10:
 		if smoke:
 			push_error("ULTRA_SMOKE fell below ground")
@@ -171,6 +193,9 @@ func _physics_process(delta: float) -> void:
 	if smoke and elapsed > 7.0:
 		var distance := car.position.distance_to(initial)
 		var passed := distance > 2.0 and car.position.y > spawn.y-10.0 and car.position.is_finite()
+		if smoke_pack:
+			passed = passed and stream != null and stream.key_at(car.position).y == 1
+			print("ULTRA_PACK crossed=",passed," loaded=",stream.loaded.size() if stream != null else 0)
 		print("ULTRA_SMOKE distance=",distance," pass=",passed," surveyed=",surveyed)
 		get_tree().quit(0 if passed else 1)
 
@@ -178,4 +203,4 @@ func _process(delta: float) -> void:
 	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
 	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
 	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
-	hud.text = "NIKO / ULTRA REALITY   %03d km/h\n%s\nZQSD / WASD / flèches · ESPACE frein · C caméra · N nuit · R reset" % [int(car.linear_velocity.length()*3.6),"SCÈNE IMPORTÉE — origine à vérifier" if surveyed else "ZONE DE TEST PROCÉDURALE — PAS UNE CARTE RÉELLE"]
+	hud.text = "NIKO / ULTRA REALITY   %03d km/h\n%s\nZQSD / WASD / flèches · ESPACE frein · C caméra · N nuit · R reset" % [int(car.linear_velocity.length()*3.6),("PACK SYNTHÉTIQUE" if stream.synthetic else "PACK GÉOGRAPHIQUE · détails estimés") if stream != null else "SCÈNE IMPORTÉE — origine à vérifier" if surveyed else "ZONE DE TEST PROCÉDURALE — PAS UNE CARTE RÉELLE"]

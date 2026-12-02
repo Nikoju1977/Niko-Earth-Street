@@ -96,15 +96,23 @@ def map_features(data,fwd,half):
                 if seg and math.dist(*seg)>.1:emit("LineString",seg,tags)
     return dict(type="FeatureCollection",features=features)
 
-def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None):
+def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset=(0,0),cache=None):
     if not (200<=size<=2000 and 5<=step<=50 and size%step==0 and 10<=zoom<=15):
         raise ValueError("size 200..2000m; step 5..50m dividing size; zoom 10..15")
     synthetic=sampler is not None
     if synthetic!=(osm_data is not None):raise ValueError("offline fixtures must provide both sources")
     out.mkdir(parents=True,exist_ok=True)
     crs,fwd,inv=projection(lat,lon)
+    class Shift:
+        def __init__(self, transformer, inverse):
+            self.transformer=transformer; self.inverse=inverse
+        def transform(self,x,y):
+            if self.inverse:return self.transformer.transform(x+offset[0],y+offset[1])
+            a,b=self.transformer.transform(x,y)
+            return a-offset[0],b-offset[1]
+    fwd,inv=Shift(fwd,False),Shift(inv,True)
     half=size/2; n=size//step+1
-    elevation=Elevation(out/"tile-cache",zoom)
+    elevation=Elevation(cache or out/"tile-cache",zoom)
     sample=sampler or elevation.sample
     rows=[]
     for j in range(n):
@@ -127,7 +135,8 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None):
     fmap=out/"map.json";fmap.write_text(json.dumps(map_features(osm_data,fwd,half)))
     target=out/"survey.glb"
     meta=convert(dem,target,crs,"synthetic fixture" if synthetic else TERRAIN,"CC0" if synthetic else ATTR,synthetic,fmap,"synthetic fixture" if synthetic else OVERPASS,"CC0" if synthetic else "ODbL-1.0")
-    meta.update(center_wgs84={"lat":lat,"lon":lon},extent_m=[size,size],sample_grid_m=step,terrain_zoom=zoom,
+    center_lon,center_lat=inv.transform(0,0)
+    meta.update(center_wgs84={"lat":center_lat,"lon":center_lon},frame_wgs84={"lat":lat,"lon":lon},frame_offset_m=list(offset),extent_m=[size,size],sample_grid_m=step,terrain_zoom=zoom,
                 tile_sha256=elevation.sources,osm_raw_sha256=hashlib.sha256(raw).hexdigest(),
                 generated_utc=datetime.now(timezone.utc).isoformat(),
                 note="DEM sample spacing is not native source accuracy; geometry and estimates are not photographic; roads may be absent.")
