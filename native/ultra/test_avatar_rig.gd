@@ -1,0 +1,21 @@
+extends SceneTree
+const Rig=preload("res://avatar_rig.gd")
+func _initialize() -> void:
+	call_deferred("run_test")
+func run_test() -> void:
+	var rig:=Rig.new()
+	root.add_child(rig)
+	var ok:=not rig.imported and rig.thighs.size()==2 and rig.knees.size()==2 and rig.shoulders.size()==2 and rig.elbows.size()==2
+	for i in range(20):rig.animate(1./60.,2.4,true,0.)
+	var pose:=absf(rig.thighs[0].rotation.x)+absf(rig.knees[0].rotation.x)+absf(rig.shoulders[0].rotation.x)
+	ok=ok and rig.current_clip==&"walk" and pose>.1
+	for i in range(20):rig.animate(1./60.,4.8,true,0.)
+	ok=ok and rig.current_clip==&"run"
+	rig.animate(.1,2.4,false,3.)
+	ok=ok and rig.current_clip==&"jump"
+	rig.animate(.1,2.4,false,-3.)
+	ok=ok and rig.current_clip==&"fall"
+	for i in range(90):rig.animate(1./60.,0.,true,0.)
+	ok=ok and rig.current_clip==&"idle" and absf(rig.thighs[0].rotation.x)<.01 and absf(rig.knees[0].rotation.x)<.01
+	print("ULTRA_AVATAR states=5 pose=",pose," pass=",ok)
+	quit(0 if ok else 1)

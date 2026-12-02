@@ -1,0 +1,117 @@
+extends Node3D
+# Lightweight articulated fallback, with optional authored skinned GLB.
+const MODEL="res://assets/avatar.glb"
+const CLIPS=["idle","walk","run","jump","fall"]
+var hips: Node3D
+var thighs: Array[Node3D]=[]
+var knees: Array[Node3D]=[]
+var shoulders: Array[Node3D]=[]
+var elbows: Array[Node3D]=[]
+var fallback: Node3D
+var animation_player: AnimationPlayer
+var imported:=false
+var phase:=0.0
+var blend:=0.0
+var current_clip: StringName=&""
+
+static func pivot(parent: Node3D,pos: Vector3) -> Node3D:
+	var node:=Node3D.new()
+	node.position=pos
+	parent.add_child(node)
+	return node
+
+static func piece(parent: Node3D,radius: float,height: float,pos: Vector3,color: Color) -> MeshInstance3D:
+	var mesh:=MeshInstance3D.new()
+	var shape:=CapsuleMesh.new()
+	shape.radius=radius
+	shape.height=maxf(height,radius*2.)
+	mesh.mesh=shape
+	var material:=StandardMaterial3D.new()
+	material.albedo_color=color
+	material.roughness=.85
+	mesh.material_override=material
+	mesh.position=pos
+	parent.add_child(mesh)
+	return mesh
+
+func _ready() -> void:
+	fallback=pivot(self,Vector3.ZERO)
+	hips=pivot(fallback,Vector3(0,.88,0))
+	var skin:=Color(.44,.28,.19)
+	var jacket:=Color(.12,.17,.22)
+	var pants:=Color(.12,.13,.15)
+	var shoes:=Color(.045,.045,.05)
+	piece(hips,.17,.30,Vector3.ZERO,pants)
+	piece(hips,.19,.53,Vector3(0,.30,0),jacket)
+	piece(hips,.135,.29,Vector3(0,.67,0),skin)
+	for sign in [-1.,1.]:
+		var thigh:=pivot(hips,Vector3(sign*.12,-.05,0))
+		piece(thigh,.095,.43,Vector3(0,-.20,0),pants)
+		var knee:=pivot(thigh,Vector3(0,-.40,0))
+		piece(knee,.078,.36,Vector3(0,-.17,0),pants)
+		var foot:=piece(knee,.085,.24,Vector3(0,-.345,.045),shoes)
+		foot.rotation.x=PI/2.
+		thighs.append(thigh)
+		knees.append(knee)
+		var shoulder:=pivot(hips,Vector3(sign*.23,.47,0))
+		piece(shoulder,.075,.29,Vector3(0,-.13,0),jacket)
+		var elbow:=pivot(shoulder,Vector3(0,-.27,0))
+		piece(elbow,.06,.24,Vector3(0,-.105,0),jacket)
+		piece(elbow,.055,.12,Vector3(0,-.255,0),skin)
+		shoulders.append(shoulder)
+		elbows.append(elbow)
+	try_import()
+
+func try_import() -> bool:
+	if not ResourceLoader.exists(MODEL):return false
+	var scene:=load(MODEL) as PackedScene
+	if scene==null:return false
+	var model:=scene.instantiate() as Node3D
+	if model==null:return false
+	add_child(model)
+	var rigs:=model.find_children("*","Skeleton3D",true,false)
+	var players:=model.find_children("*","AnimationPlayer",true,false)
+	if rigs.is_empty() or players.size()!=1:
+		model.free()
+		return false
+	var player:=players[0] as AnimationPlayer
+	for clip in CLIPS:
+		if not player.has_animation(clip):
+			model.free()
+			return false
+	animation_player=player
+	imported=true
+	fallback.hide()
+	return true
+
+func animate(dt: float,speed: float,grounded: bool,vertical_speed: float) -> void:
+	if not is_finite(dt) or dt<=0.0 or not is_finite(speed) or not is_finite(vertical_speed):return
+	var stride:=clampf(speed/2.4,0.,1.)
+	blend=move_toward(blend,stride,dt*5.)
+	var running:=speed>3.1
+	var clip: StringName=&"idle"
+	if not grounded:clip=&"jump" if vertical_speed>0.0 else &"fall"
+	elif speed>.15:clip=&"run" if running else &"walk"
+	if imported:
+		if current_clip!=clip:
+			animation_player.play(clip,.18)
+			current_clip=clip
+		return
+	phase=fposmod(phase+dt*TAU*(1.85 if running else 1.25)*blend,TAU)
+	var amplitude: float=.64 if running else .38
+	hips.position.y=.88+absf(sin(phase))*.035*blend if grounded else .88
+	for i in range(2):
+		var wave:=sin(phase+PI*i)
+		var thigh_angle:=wave*amplitude*blend
+		var knee_angle:=maxf(0.,-wave)*.65*blend
+		var arm_angle:=-wave*amplitude*.85*blend
+		if not grounded:
+			thigh_angle=-.28
+			knee_angle=.48
+			arm_angle=-.30
+		var rate:=minf(dt*12.,1.)
+		thighs[i].rotation.x=lerpf(thighs[i].rotation.x,thigh_angle,rate)
+		knees[i].rotation.x=lerpf(knees[i].rotation.x,knee_angle,rate)
+		shoulders[i].rotation.x=lerpf(shoulders[i].rotation.x,arm_angle,rate)
+		elbows[i].rotation.x=lerpf(elbows[i].rotation.x,-.16-.35*blend,rate)
+	current_clip=clip
