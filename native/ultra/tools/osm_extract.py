@@ -4,6 +4,7 @@ Crop a regional PBF with osmium extract before using this module.
 import hashlib
 import math
 import xml.etree.ElementTree as ET
+from street_furniture import kind
 
 MAX_BYTES=32*1024*1024
 MAX_OBJECTS=200000
@@ -22,7 +23,7 @@ def read_extract(path):
         if identifier in nodes or not (math.isfinite(lat) and math.isfinite(lon) and -90<=lat<=90 and -180<=lon<=180):raise ValueError("duplicate or invalid OSM node")
         nodes[identifier]={"lat":lat,"lon":lon}
         tags={t.attrib["k"]:t.attrib["v"] for t in obj.findall("tag")}
-        if tags.get("natural")=="tree":elements.append(dict(type="node",id=identifier,tags=tags,lat=lat,lon=lon))
+        if tags.get("natural")=="tree" or kind(tags):elements.append(dict(type="node",id=identifier,tags=tags,lat=lat,lon=lon))
     for obj in root:
         if obj.tag!="way":continue
         identifier=int(obj.attrib["id"])

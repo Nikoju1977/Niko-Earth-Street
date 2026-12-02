@@ -1,6 +1,8 @@
 extends Node3D
 const Car = preload("res://vehicle.gd")
 const Contact = preload("res://road_contact.gd")
+const Furniture = preload("res://mapped_furniture.gd")
+var lamp_timer := 0.0
 const Scan = preload("res://scan_scene.gd")
 const Splats = preload("res://splat_bridge.gd")
 const Registration = preload("res://geo_splat_scene.gd")
@@ -241,6 +243,7 @@ func import_scene() -> bool:
 		return false
 	add_child(root)
 	pbr_applied = PBR.apply(root)
+	Furniture.apply(root,"res://assets/furniture.json",2000.)
 	var count := add_colliders(root)
 	if count == 0:
 		root.queue_free()
@@ -341,6 +344,10 @@ func _process(delta: float) -> void:
 	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
 	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
 	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
+	lamp_timer+=delta
+	if lamp_timer>=0.5:
+		lamp_timer=0.0
+		Furniture.update_lights(get_tree(),cam.global_position,night)
 	if photo_stream != null:
 		photo_quality.observe(delta)
 		photo_tick += delta
