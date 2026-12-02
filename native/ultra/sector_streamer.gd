@@ -1,6 +1,7 @@
 extends Node3D
 # A bounded local pack. No network or procedural substitution.
 const PBR = preload("res://pbr_materials.gd")
+const Vegetation = preload("res://mapped_vegetation.gd")
 const MANIFEST = "res://assets/world/world.json"
 var size_m := 600.0
 var datum := 0.0
@@ -58,6 +59,7 @@ func instantiate_sector(key: Vector2i, packed: PackedScene) -> Node3D:
 	if add_colliders(root) == 0:
 		root.queue_free()
 		return null
+	Vegetation.apply(root,path_for(key).get_base_dir()+"/vegetation.json",size_m)
 	loaded[key] = root
 	return root
 

@@ -9,6 +9,7 @@ var pbr_applied := 0
 var smoke_pbr := false
 var stream: Streamer
 var smoke_pack := false
+var smoke_geo_trees := false
 var car: VehicleBody3D
 var cam: Camera3D
 var hud: Label
@@ -27,7 +28,8 @@ var rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	smoke_assets = "--smoke-assets" in OS.get_cmdline_user_args()
 	smoke_pbr = "--smoke-pbr" in OS.get_cmdline_user_args()
-	smoke_pack = "--smoke-pack" in OS.get_cmdline_user_args()
+	smoke_geo_trees = "--smoke-geo-trees" in OS.get_cmdline_user_args()
+	smoke_pack = "--smoke-pack" in OS.get_cmdline_user_args() or smoke_geo_trees
 	smoke_survey = "--smoke-survey" in OS.get_cmdline_user_args() or smoke_pbr
 	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey or smoke_pack or smoke_assets
 	rng.seed = 12345
@@ -221,6 +223,10 @@ func _physics_process(delta: float) -> void:
 		if smoke_pack:
 			passed = passed and stream != null and stream.key_at(car.position).y == 1
 			print("ULTRA_PACK crossed=",passed," loaded=",stream.loaded.size() if stream != null else 0)
+		if smoke_geo_trees:
+			var mapped_count := get_tree().get_nodes_in_group("mapped_tree").size()
+			passed = passed and mapped_count >= 2 and bool(car.get("detailed_model"))
+			print("ULTRA_GEO_TREES count=",mapped_count," pass=",passed)
 		print("ULTRA_SMOKE distance=",distance," pass=",passed," surveyed=",surveyed)
 		get_tree().quit(0 if passed else 1)
 

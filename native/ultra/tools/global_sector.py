@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pyproj import CRS, Transformer
 from PIL import Image
 from dem_to_glb import convert
+from vegetation import mapped_trees
 
 TERRAIN="https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
 ATTR="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
@@ -127,7 +128,7 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
     dem.write_text(f"ncols {n}\nnrows {n}\nxllcenter {-half}\nyllcenter {-half}\ncellsize {step}\nNODATA_value -99999\n"+"\n".join(" ".join(map(str,row)) for row in rows)+"\n")
     if osm_data is None:
         boxes=bbox_parts(inv,half)
-        query="[out:json][timeout:35];("+"".join(f'way["highway"]({s},{w},{n},{e});way["building"]({s},{w},{n},{e});' for s,w,n,e in boxes)+");out geom;"
+        query="[out:json][timeout:35];("+"".join(f'way["highway"]({s},{w},{n},{e});way["building"]({s},{w},{n},{e});node["natural"="tree"]({s},{w},{n},{e});' for s,w,n,e in boxes)+");out geom;"
         raw=fetch(OVERPASS,urlencode({"data":query}).encode())
         osm_data=json.loads(raw)
     else:raw=json.dumps(osm_data).encode()
@@ -135,6 +136,12 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
     fmap=out/"map.json";fmap.write_text(json.dumps(map_features(osm_data,fwd,half)))
     target=out/"survey.glb"
     meta=convert(dem,target,crs,"synthetic fixture" if synthetic else TERRAIN,"CC0" if synthetic else ATTR,synthetic,fmap,"synthetic fixture" if synthetic else OVERPASS,"CC0" if synthetic else "ODbL-1.0")
+    vegetation=mapped_trees(osm_data,fwd,half,step,rows,meta["origin_elevation"])
+    vegetation["synthetic"]=synthetic
+    vegetation["license"]="CC0" if synthetic else "ODbL-1.0"
+    (out/"vegetation.json").write_text(json.dumps(vegetation,allow_nan=False)+"\n")
+    meta["vegetation"]={k:v for k,v in vegetation.items() if k!="trees"}
+    meta["vegetation"]["sha256"]=hashlib.sha256((out/"vegetation.json").read_bytes()).hexdigest()
     center_lon,center_lat=(lon,lat) if offset==(0,0) else inv.transform(0,0)
     meta.update(center_wgs84={"lat":center_lat,"lon":center_lon},frame_wgs84={"lat":lat,"lon":lon},frame_offset_m=list(offset),extent_m=[size,size],sample_grid_m=step,terrain_zoom=zoom,
                 tile_sha256=elevation.sources,osm_raw_sha256=hashlib.sha256(raw).hexdigest(),
