@@ -138,11 +138,15 @@ export default function Explorer() {
             setModeState(s.mode);
           },
           onTeleport: (phase, label) => {
+            if(phase==="loading")toast.dismiss("niko-terrain-unavailable");
             window.clearTimeout(travelTimer);
             setTravel(phase === "done" ? null : { phase, label });
             if (phase !== "done") {
               travelTimer=window.setTimeout(() => setTravel((t) => (t && t.phase === phase ? null : t)), 30000);
             }
+          },
+          onMapUnavailable: ({lat,lon,label}) => {
+            toast.error("Terrain indisponible à cette destination.",{id:"niko-terrain-unavailable",duration:12000,action:{label:"Réessayer",onClick:()=>{void engine.current?.goTo(lat,lon,{label,instant:true});}}});
           },
           onError: (m) => {if(m.startsWith("Garage indisponible")){engine.current?.setGarageProfile(garageCommitted.current);setGarageEngine(null);}notifyEngineError(m);},
           onLockChange: setLocked,

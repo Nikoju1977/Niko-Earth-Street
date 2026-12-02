@@ -36,7 +36,7 @@ import { WORLD_LOOKS, nightReadability, withSceneExposure, type WorldLook } from
 import { createMaterials, type Materials } from "./materials";
 import { sweepWalk, stepJump, initialJump } from "./walkPhysics";
 import { TileManager, type TileStatus } from "./TileManager";
-import { lonLatToWorld, makeOrigin, tileKey, worldToLonLat } from "./geo";
+import { hasTileRow, lonLatToWorld, makeOrigin, tileKey, worldToLonLat } from "./geo";
 import { fallbackWeather, fetchLiveWeather, refreshSolar, weatherZoneKey, weatherRefreshDue, manualAtmosphere, normalizeManual, DEFAULT_MANUAL, type ManualAtmosphere, type LiveWeather } from "./weather";
 import { WeatherFx } from "./weatherFx";
 import { OverlayLayer, type GeoJSONInput, type PinHandle, type PinOptions, type TrackHandle, type TrackOptions } from "./overlays";
@@ -113,6 +113,7 @@ export interface HudState {
 export interface EngineCallbacks {
   onHud: (s: HudState) => void;
   onTeleport: (phase: TeleportPhase, label: string) => void;
+  onMapUnavailable?: (target:{lat:number;lon:number;label:string}) => void;
   onError: (msg: string) => void;
   onLockChange: (locked: boolean) => void;
 }
@@ -780,6 +781,7 @@ export class Engine {
   /** Fly to any French location. The view lifts off, the new area streams in, then you land on the nearest street. */
   async teleport(lat: number, lon: number, label: string, instant = false) {
     if (this.busy||this.disposed) return;
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){this.cb.onError("Coordonnées de destination invalides.");return;}
     this.leaveInterior();
     this.busy = true;
     // Stream destinations at a conservative budget; recover detail from measured FPS.
@@ -789,6 +791,7 @@ export class Engine {
     this.chaseReady=false;
     this.resetInput();
     const p = this.camera.position;
+    let missingGround=false;
     try {
       if (!instant) {
         this.cb.onTeleport("leaving", label);
@@ -810,11 +813,12 @@ export class Engine {
       const attente: Promise<void>[] = [];
       for (let ax = -1; ax <= 1; ax++) {
         for (let ay = -1; ay <= 1; ay++) {
-          attente.push(this.tiles.waitReady(tileKey(tx + ax, ty + ay), 26000));
+          if(hasTileRow(ty+ay))attente.push(this.tiles.waitReady(tileKey(tx + ax, ty + ay), 26000));
         }
       }
       const outcome=await waitForDestination(attente,this.lifetime.signal);
       if(this.disposed||outcome==="cancelled")return;
+      if(this.tiles.heightAt(0,0)===null){missingGround=true;return;}
       const target = lonLatToWorld(this.tiles.origin, lat, lon);
       const inside = this.tiles.buildingAt(target.x, target.z);
       const spot = inside
@@ -835,6 +839,10 @@ export class Engine {
       this.busy = false;
       if(!this.disposed){
         this.cb.onTeleport("done", label);
+        if(missingGround){
+          if(this.cb.onMapUnavailable)this.cb.onMapUnavailable({lat,lon,label});
+          else this.cb.onError("Carte indisponible à cette destination. Réessayez.");
+        }
         this.publish(true);
       }
     }

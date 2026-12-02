@@ -6,7 +6,7 @@ import * as THREE from "three";
 import type { MeshArrays, TileBuild, WorkerReply, WorldPlace, WorldPoi } from "./buildTypes";
 import { ROAD_MATS } from "./buildTypes";
 import type { Origin } from "./geo";
-import { tileKey, worldToGlobal, lonLatToWorld } from "./geo";
+import { hasTileRow, tileKey, worldToGlobal, lonLatToWorld } from "./geo";
 import { createGroundFacade,createResidentialFacade, type Materials } from "./materials";
 import {CONIFER_PROFILE,CONIFER_PROFILE_COARSE,canopyRadius} from "./landscapeDetail";
 import { sampleGrid } from "./terrain";
@@ -355,6 +355,7 @@ export class TileManager {
     const fx = -Math.sin(capSur), fz = -Math.cos(capSur);
     const g = worldToGlobal(this.origin, pos.x, pos.z);
     const consider = (x: number, y: number, anticipated: boolean, bias: number) => {
+      if(!hasTileRow(y))return;
       const k = tileKey(x, y);
       const dx = (x + 0.5 - g.gx) * mpt;
       const dz = (y + 0.5 - g.gy) * mpt;

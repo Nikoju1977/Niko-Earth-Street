@@ -727,3 +727,7 @@
 @media (max-height:480px) and (orientation:landscape) {
  .raus-world.niko-quick-ui[data-touch=true] .world-avatar-shortcut{right:128px;bottom:calc(var(--touch-bottom) + 62px)}
 }
+
+.niko-satellite-unavailable{position:absolute;z-index:3;inset:auto 10px 12px;max-width:520px;margin-inline:auto;padding:10px 12px;background:#0a1724f5;color:#f5fbff;border:1px solid #72899b;border-radius:10px;text-align:center;pointer-events:auto}
+.niko-satellite-unavailable>div{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:8px}
+.niko-satellite-unavailable button{min-height:44px;padding:4px 10px;background:#243c50;border:1px solid #8da1bf;border-radius:7px}
