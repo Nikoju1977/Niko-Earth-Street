@@ -26,6 +26,7 @@ jobs:
         working-directory: native/ultra/tools
         run: |
           python3 -m pip install --disable-pip-version-check -r requirements-global.txt
+          python3 -c 'from pathlib import Path; import json; from avatar_preflight import inspect; p=Path("../assets/avatar.glb"); a=inspect(p); m=json.loads(p.with_suffix(".source.json").read_text()); assert all(a[k]==m[k] for k in ("sha256","bytes","vertices","triangles","clips"))'
           python3 -m unittest -v test_avatar_preflight test_global_sector test_world_pack test_vegetation test_osm_source test_osm_extract test_street_furniture test_traffic_routes
           python3 world_pack.py ../assets/world --lat 35.68 --lon 139.76 --size 200 --step 10 --fixture
       - name: Validate terrain conversion and generate synthetic survey
@@ -112,6 +113,13 @@ jobs:
           timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_avatar_rig.gd 2>&1 | tee "$RUNNER_TEMP/avatar.log"
           grep -E 'ULTRA_AVATAR states=5 pose=.*pass=true' "$RUNNER_TEMP/avatar.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/avatar.log"; then exit 1; fi
+      - name: Validate actual skinned avatar import
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_avatar_import.gd 2>&1 | tee "$RUNNER_TEMP/avatar-import.log"
+          grep 'ULTRA_AVATAR_IMPORTED clips=5 pass=true' "$RUNNER_TEMP/avatar-import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/avatar-import.log"; then exit 1; fi
       - name: Validate physical walk and vehicle transitions
         shell: bash
         run: |

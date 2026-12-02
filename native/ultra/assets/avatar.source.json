@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "source": "Studio Niko original procedural avatar, visible outfit reference only",
+  "license": "original-authorized",
+  "attribution": "Studio Niko",
+  "synthetic": false,
+  "sha256": "a54bac47bfb319d5291022e81c03ff273813258224df0f4773315344d153d03e",
+  "bytes": 908604,
+  "vertices": 15093,
+  "triangles": 24320,
+  "skinned_primitives": 11,
+  "clips": [
+    "fall",
+    "idle",
+    "jump",
+    "run",
+    "walk"
+  ],
+  "note": "Original stylized geometry, not a facial scan or photographic textures. Runtime import and visual QA required."
+}

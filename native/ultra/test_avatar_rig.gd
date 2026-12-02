@@ -4,6 +4,7 @@ func _initialize() -> void:
 	call_deferred("run_test")
 func run_test() -> void:
 	var rig:=Rig.new()
+	rig.allow_import=false
 	root.add_child(rig)
 	var ok:=not rig.imported and rig.find_child("ShavedHead",true,false)!=null and rig.find_child("GlassesBridge",true,false)!=null and rig.find_children("CreamSole","MeshInstance3D",true,false).size()==2 and rig.thighs.size()==2 and rig.knees.size()==2 and rig.shoulders.size()==2 and rig.elbows.size()==2
 	for i in range(20):rig.animate(1./60.,2.4,true,0.)

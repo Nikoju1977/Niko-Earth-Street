@@ -11,6 +11,7 @@ var elbows: Array[Node3D]=[]
 var fallback: Node3D
 var animation_player: AnimationPlayer
 var imported:=false
+var allow_import:=true
 var phase:=0.0
 var blend:=0.0
 var current_clip: StringName=&""
@@ -59,7 +60,7 @@ func _ready() -> void:
 		piece(elbow,.055,.12,Vector3(0,-.255,0),skin)
 		shoulders.append(shoulder)
 		elbows.append(elbow)
-	try_import()
+	if allow_import:try_import()
 
 func try_import() -> bool:
 	if not ResourceLoader.exists(MODEL):return false
@@ -88,6 +89,8 @@ func try_import() -> bool:
 			model.free()
 			return false
 	animation_player=player
+	for clip in ["idle","walk","run"]:
+		animation_player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
 	imported=true
 	fallback.hide()
 	return true
