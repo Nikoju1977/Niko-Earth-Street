@@ -428,7 +428,9 @@ export class Engine {
   }
 
   toggleInterior(){
+    if(this.disposed)return false;
     if(this.interior){this.leaveInterior();return true;}
+    if(this.garageStage||this.scanPaused||this.contextLost||this.renderFailed){this.cb.onError("Fermez le panneau de capture ou le garage et rétablissez le rendu avant d’entrer.");return false;}
     if(this.busy||this.mode!=="walk"){this.cb.onError("Passez à pied et attendez la fin du chargement.");return false;}
     const p=this.camera.position;let near=false;
     for(const radius of [0,2,4,6,9,12]){for(let i=0;i<12;i++){const a=i*Math.PI/6;if(this.tiles.buildingAt(p.x+radius*Math.cos(a),p.z+radius*Math.sin(a))){near=true;break;}}if(near)break;}

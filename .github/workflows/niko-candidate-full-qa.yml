@@ -141,12 +141,21 @@ jobs:
             await page.getByRole('button',{name:'Fermer le panneau'}).click({timeout:90000});
             await page.waitForFunction(()=>!document.querySelector('[data-testid="niko-connect"]')?.open);
             assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),false);
+            // The CSS hides interior notices while a panel/overlay is active.
+            // Verify the actual React-controlled visibility state, not only the native details element.
+            await page.waitForFunction(()=>{const root=document.querySelector('[data-testid="france-3d-explorer-container"]');return root?.getAttribute('data-panel')===''&&root.getAttribute('data-overlay')==='';},null,{timeout:15000});
             // Wait for the real terrain load to finish, rather than entering during teleport.
             await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
             // Inject only a synthetic nearby building fixture; no real private interior is inferred.
             const interior=await page.evaluate(()=>{const e=window.__france3d,original=e.tiles.buildingAt;try{e.tiles.buildingAt=()=>({r:3,cx:0,cz:0});return e.toggleInterior();}finally{e.tiles.buildingAt=original;}});
             assert(interior);
-            await page.getByTestId('interior-notice').waitFor({timeout:15000});
+            try {
+              await page.getByTestId('interior-notice').waitFor({timeout:15000});
+            } catch(error) {
+              console.error('INTERIOR_NOTICE_DIAGNOSTICS',await page.evaluate(()=>{const root=document.querySelector('[data-testid="france-3d-explorer-container"]'),notice=document.querySelector('[data-testid="interior-notice"]'),e=window.__france3d;return {mode:root?.getAttribute('data-mode'),panel:root?.getAttribute('data-panel'),overlay:root?.getAttribute('data-overlay'),engineInterior:!!e?.interior,engineDisposed:e?.disposed,visibility:notice?getComputedStyle(notice).visibility:null,display:notice?getComputedStyle(notice).display:null,rect:notice?.getBoundingClientRect()?.toJSON(),diagnostics:e?.scanDiagnostics(),documentVisibility:document.visibilityState};}).catch(e=>String(e)));
+              await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-interior-notice-failure.png',timeout:15000}).catch(()=>{});
+              throw error;
+            }
             await page.waitForTimeout(500);
             const cloud=await page.evaluate(()=>window.__france3d.scanInterior());
             assert.equal(cloud.source,'synthetic-interior-raycast');assert(cloud.points.length>100);assert(cloud.points.every(p=>p.length===3&&p.every(Number.isFinite)));
