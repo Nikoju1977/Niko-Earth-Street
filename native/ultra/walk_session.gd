@@ -14,7 +14,7 @@ func exit_car(target: VehicleBody3D) -> bool:
 	right=right.normalized()
 	var space:=target.get_world_3d().direct_space_state
 	for side in [-1.,1.]:
-		var lateral:=target.global_position+right*2.2*side
+		var lateral: Vector3=target.global_position+right*2.2*float(side)
 		var ray:=PhysicsRayQueryParameters3D.create(lateral+Vector3.UP*2.,lateral-Vector3.UP*2.,1,[target.get_rid()])
 		var hit:=space.intersect_ray(ray)
 		if hit.is_empty() or Vector3(hit.normal).y<.7:continue

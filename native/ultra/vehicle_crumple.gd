@@ -11,7 +11,7 @@ func capture(car: Node3D,root: Node3D) -> void:
 		var mesh_node:=node as MeshInstance3D
 		if not mesh_node.is_visible_in_tree() or mesh_node.mesh==null or mesh_node.skin!=null:continue
 		var mesh: Mesh=mesh_node.mesh
-		if mesh.get_blend_shape_count()>0:continue
+		if mesh is ArrayMesh and (mesh as ArrayMesh).get_blend_shape_count()>0:continue
 		var count:=0
 		var supported:=true
 		for i in range(mesh.get_surface_count()):

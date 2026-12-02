@@ -173,3 +173,6 @@ Le fichier avatar.glb contient 15093 sommets, 24320 triangles, 19 os, cinq clips
 
 ## Avatar V3 (lot 43)
 19522 sommets, 30904 triangles, 41 os, cinq clips, quatre textures. Ajoute vingt os de doigts/pouces et deux os oculaires; rotation de tête et nuque, flexion des doigts; fermeture stylisée des yeux par échelle verticale au repos (pas une paupière anatomique). 61 échantillons par clip, sans root motion. Audit exécuté : 100 pistes de doigts, 2 pistes de fermeture, 5 pistes de tête, aucun triangle inversé ou dégénéré. Le contrôle Godot est renforcé à 41 os minimum. Aucun visage photoréaliste ni animation d'entrée dans le véhicule validée. La ressemblance et l'import restent à évaluer.
+
+## Stabilisation Godot 4.4 (lot 44)
+Corrections issues des journaux Actions 46924762589, 46925086088 et 46926215190 : vérification explicite des quatre composantes Color au lieu d'une méthode inexistante; typage Vector3 et conversion float pour le point latéral du piéton; contrôle des blend shapes seulement sur ArrayMesh, pas sur BoxMesh. Le choc précédent a mesuré 50.728 % d'intégrité et pass=true, mais le job échouait sur l'erreur BoxMesh. Les assertions existantes restent intactes. Nouvelle validation CI requise.

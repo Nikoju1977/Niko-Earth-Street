@@ -152,7 +152,7 @@ func _process(_delta: float) -> void:
 		previous_crush=damage.crush
 
 func set_paint(color: Color) -> bool:
-	if linear_velocity.length()>1.0 or not color.is_finite():return false
+	if linear_velocity.length()>1.0 or not (is_finite(color.r) and is_finite(color.g) and is_finite(color.b) and is_finite(color.a)):return false
 	if visual.visible and paint_material!=null:
 		paint_material.albedo_color=color
 		return true
