@@ -2,6 +2,7 @@
 import math
 from roof_geometry import gabled_roof
 from facade_geometry import details
+from road_seam import road_strip,center_interval
 
 def number(value, default):
     try:
@@ -60,30 +61,26 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                 estimated=width is None
                 width=width if width is not None else (3.5 if p.get("highway") in ("service","track") else 6.0)
                 if width>30: raise ValueError("unsupported width")
-                points=[local(q) for q in coords]; tris=[]
+                points=[(float(q[0])-east,north-float(q[1])) for q in coords]; tris=[]
+                if not all(math.isfinite(v) for pt in points for v in pt):raise ValueError("invalid road coordinates")
                 spawn_candidates=[]
                 for a,b in zip(points,points[1:]):
                     dx,dz=b[0]-a[0],b[1]-a[1]; length=math.hypot(dx,dz)
                     if length<.01: continue
-                    if length>=35 and width>=3.0:
-                        t0=5/length
-                        x,z=a[0]+dx*t0,a[1]+dz*t0
-                        ahead=min(30,length-5)
-                        slope=abs(h(x+dx/length*ahead,z+dz/length*ahead)-h(x,z))/ahead
-                        if slope<=.15:
-                            spawn_candidates.append(dict(position=[x,h(x,z)+.96,z],yaw=math.atan2(dx,dz),segment_m=length,slope=slope))
-                    steps=max(1,math.ceil(length/max(.5,d/2)))
-                    ox,oz=-dz/length*width/2,dx/length*width/2
-                    def edge(t,side):
-                        x,z=a[0]+dx*t+side*ox,a[1]+dz*t+side*oz
-                        return x,h(x,z)+.06,z
-                    for k in range(steps):
-                        A,B,C,D=edge(k/steps,-1),edge(k/steps,1),edge((k+1)/steps,-1),edge((k+1)/steps,1)
-                        # Choose top-facing winding in x/y/z.
-                        for tri in [(A,B,C),(B,D,C)]:
-                            x,y,z=tri
-                            normal=(y[2]-x[2])*(z[0]-x[0])-(y[0]-x[0])*(z[2]-x[2])
-                            tris.append(tri if normal>0 else (x,z,y))
+                    inside=center_interval(a,b,(nx-1)*d,(ny-1)*d)
+                    if inside is not None and width>=3.0:
+                        A,B=inside
+                        segment=math.dist(A,B)
+                        if segment>=35:
+                            t0=5/segment
+                            x,z=A[0]+(B[0]-A[0])*t0,A[1]+(B[1]-A[1])*t0
+                            ahead=min(30,segment-5)
+                            bx=min((nx-1)*d,max(0,x+dx/length*ahead))
+                            bz=min((ny-1)*d,max(0,z+dz/length*ahead))
+                            slope=abs(h(bx,bz)-h(x,z))/ahead
+                            if slope<=.15:
+                                spawn_candidates.append(dict(position=[x,h(x,z)+.96,z],yaw=math.atan2(dx,dz),segment_m=segment,slope=slope))
+                    tris.extend(road_strip(a,b,width,d,(nx-1)*d,(ny-1)*d,h))
                 if not tris: raise ValueError("empty road")
                 groups["Roads"].extend(tris);counts["roads"]+=1;counts["estimated_widths"]+=int(estimated)
                 for candidate in spawn_candidates:

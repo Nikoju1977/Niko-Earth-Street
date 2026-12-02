@@ -133,8 +133,8 @@ def map_features(data,fwd,half):
             emit("Polygon",[pts],tags)
         elif tags.get("highway") in ROADS:
             for a,b in zip(pts,pts[1:]):
-                seg=clip(a,b,half-16)
-                if seg and math.dist(*seg)>.1:emit("LineString",seg,tags)
+                seg=clip(a,b,half+16)
+                if seg and math.dist(*seg)>.1:emit("LineString",[a,b],tags)
     return dict(type="FeatureCollection",features=features)
 
 def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset=(0,0),cache=None,osm_extract=None,osm_provenance=None,offline=False):
@@ -174,7 +174,7 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
         raw=json.dumps(osm_data,allow_nan=False).encode()
         osm_endpoint=osm_provenance
     elif osm_data is None:
-        boxes=bbox_parts(inv,half)
+        boxes=bbox_parts(inv,half+16)
         query="[out:json][timeout:35];("+"".join(f'way["highway"]({s},{w},{n},{e});way["building"]({s},{w},{n},{e});node["natural"="tree"]({s},{w},{n},{e});' for s,w,n,e in boxes)+");out geom;"
         raw,osm_data,osm_endpoint,osm_cached=fetch_osm(query,cache or out/"tile-cache")
     else:raw=json.dumps(osm_data).encode()
