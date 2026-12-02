@@ -3,19 +3,19 @@ const ROOT = "res://assets/splat/"
 const NODE_SCRIPT = "res://addons/gdgs/runtime/nodes/gaussian_splat_node.gd"
 const EFFECT_SCRIPT = "res://addons/gdgs/runtime/compositor/gaussian_compositor_effect.gd"
 
-static func attach(parent: Node3D, env: WorldEnvironment, registered: bool = false) -> int:
-	if not FileAccess.file_exists(ROOT+"splat.json") or not ResourceLoader.exists(NODE_SCRIPT):
+static func attach(parent: Node3D, env: WorldEnvironment, registered: bool = false, directory: String = ROOT) -> int:
+	if not FileAccess.file_exists(directory+"splat.json") or not ResourceLoader.exists(NODE_SCRIPT):
 		return 0
-	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(ROOT+"splat.json"))
+	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory+"splat.json"))
 	if not meta is Dictionary or meta.get("version") != 1:
 		return 0
-	var raw := ROOT+"capture.ply"
+	var raw := directory+"capture.ply"
 	if not FileAccess.file_exists(raw) or FileAccess.get_sha256(raw)!=meta.get("sha256") or not ResourceLoader.exists(raw):
 		return 0
 	var expected := int(meta.get("points",0))
 	if expected<1 or expected>250000:
 		return 0
-	var gaussian := load(raw) as Resource
+	var gaussian := ResourceLoader.load(raw,"",ResourceLoader.CACHE_MODE_IGNORE) as Resource
 	if gaussian == null or int(gaussian.get("point_count"))!=expected:
 		return 0
 	var script := load(NODE_SCRIPT) as GDScript
@@ -35,7 +35,7 @@ static func attach(parent: Node3D, env: WorldEnvironment, registered: bool = fal
 	if not node.position.is_finite() or not node.rotation.is_finite() or not node.scale.is_finite() or node.scale.x<.001 or node.scale.x>1000:
 		node.free()
 		return 0
-	if RenderingServer.get_current_rendering_method()=="forward_plus":
+	if RenderingServer.get_current_rendering_method()=="forward_plus" and env.compositor == null:
 		var effect_script := load(EFFECT_SCRIPT) as GDScript
 		if effect_script==null or not effect_script.can_instantiate():
 			node.free()

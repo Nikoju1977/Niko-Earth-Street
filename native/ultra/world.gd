@@ -4,6 +4,10 @@ const Scan = preload("res://scan_scene.gd")
 const Splats = preload("res://splat_bridge.gd")
 const Registration = preload("res://geo_splat_scene.gd")
 const Quality = preload("res://photo_quality.gd")
+const PhotoStream = preload("res://photo_streamer.gd")
+var photo_stream: PhotoStream
+var want_photo_stream := false
+var photo_tick := 0.0
 var photo_quality := Quality.new()
 var quality_index := 1
 var photo_bounds := AABB()
@@ -47,6 +51,7 @@ var rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	smoke_registered = "--smoke-registered" in OS.get_cmdline_user_args()
 	want_registered = smoke_registered or "--registered" in OS.get_cmdline_user_args()
+	want_photo_stream = "--photo-stream" in OS.get_cmdline_user_args()
 	smoke_splat = "--smoke-splat" in OS.get_cmdline_user_args()
 	smoke_scan = "--smoke-scan" in OS.get_cmdline_user_args() or smoke_splat
 	smoke_assets = "--smoke-assets" in OS.get_cmdline_user_args()
@@ -78,7 +83,7 @@ func _ready() -> void:
 			push_error("ULTRA_SCAN invalid bundle")
 			get_tree().quit(1)
 			return
-	if not surveyed and not want_registered and (not smoke or smoke_pack):
+	if not surveyed and not want_registered and not want_photo_stream and (not smoke or smoke_pack):
 		var candidate := Streamer.new()
 		add_child(candidate)
 		if candidate.configure():
@@ -90,7 +95,7 @@ func _ready() -> void:
 				spawn.z = candidate.size_m/2-8
 		else:
 			candidate.queue_free()
-	if not surveyed and (not smoke or smoke_survey or want_registered):
+	if not surveyed and (not smoke or smoke_survey or want_registered or want_photo_stream):
 		surveyed = import_scene()
 	if smoke_pack and stream == null:
 		push_error("ULTRA_PACK failed import")
@@ -104,6 +109,17 @@ func _ready() -> void:
 			registered = Registration.attach(self,world_environment)
 		if registered == null:
 			push_error("ULTRA_REGISTRATION missing or invalid alignment")
+			get_tree().quit(1)
+			return
+	if want_photo_stream:
+		if not surveyed or want_registered:
+			push_error("ULTRA_PHOTO_STREAM requires single survey and exclusive mode")
+			get_tree().quit(1)
+			return
+		photo_stream = PhotoStream.new()
+		add_child(photo_stream)
+		if not photo_stream.configure(world_environment):
+			push_error("ULTRA_PHOTO_STREAM invalid index")
 			get_tree().quit(1)
 			return
 	if registered != null:
@@ -322,6 +338,12 @@ func _process(delta: float) -> void:
 	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
 	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
 	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
+	if photo_stream != null:
+		photo_quality.observe(delta)
+		photo_tick += delta
+		if photo_tick>=0.5:
+			photo_tick=0.0
+			photo_stream.tick(cam.global_position,photo_quality.level)
 	if registered != null and not smoke:
 		photo_quality.observe(delta)
 		var distance := Quality.distance_to_bounds(cam.global_position,photo_bounds) if photo_bounds_valid else cam.global_position.distance_to(registered.global_position)
@@ -330,6 +352,9 @@ func _process(delta: float) -> void:
 
 	if registered != null and not smoke:
 		hud.text += "\nF6 photo : %s · niveau %s · %.0f FPS · %s" % [photo_quality.profile,Quality.NAMES[photo_quality.level],photo_quality.fps,"visible" if registered.visible else "hors portée"]
+
+	if photo_stream != null:
+		hud.text += "\n%s · F6 %s · %d captures · %d gaussiennes" % ["STREAM SYNTHÉTIQUE" if photo_stream.synthetic else "STREAM PHOTO RECALÉ",Quality.NAMES[photo_quality.level],photo_stream.loaded.size(),photo_stream.total_points]
 
 func capture_frame() -> void:
 	await RenderingServer.frame_post_draw

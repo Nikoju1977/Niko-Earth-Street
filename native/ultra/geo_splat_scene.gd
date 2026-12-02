@@ -1,19 +1,19 @@
 extends RefCounted
 const Splats = preload("res://splat_bridge.gd")
 const ROOT = "res://assets/"
-static func attach(parent: Node3D, env: WorldEnvironment) -> Node3D:
-	var path := ROOT+"registration.json"
+static func attach(parent: Node3D, env: WorldEnvironment, directory: String = ROOT+"splat/", registration_path: String = ROOT+"registration.json") -> Node3D:
+	var path := registration_path
 	if not FileAccess.file_exists(path):
 		return null
 	var m: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not m is Dictionary or m.get("version")!=1:
 		return null
-	var pairs := {"survey.glb":"survey_sha256","survey.source.json":"survey_metadata_sha256","splat/capture.ply":"capture_sha256","splat/splat.json":"capture_metadata_sha256"}
+	var pairs := {ROOT+"survey.glb":"survey_sha256",ROOT+"survey.source.json":"survey_metadata_sha256",directory+"capture.ply":"capture_sha256",directory+"splat.json":"capture_metadata_sha256"}
 	for file in pairs:
-		if not FileAccess.file_exists(ROOT+file) or FileAccess.get_sha256(ROOT+file)!=m.get(pairs[file]):
+		if not FileAccess.file_exists(file) or FileAccess.get_sha256(file)!=m.get(pairs[file]):
 			return null
 	var sm: Variant = JSON.parse_string(FileAccess.get_file_as_string(ROOT+"survey.source.json"))
-	var gm: Variant = JSON.parse_string(FileAccess.get_file_as_string(ROOT+"splat/splat.json"))
+	var gm: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory+"splat.json"))
 	if not sm is Dictionary or not gm is Dictionary or not m.get("synthetic") is bool or sm.get("synthetic")!=m.synthetic or gm.get("synthetic")!=m.synthetic:
 		return null
 	var p: Variant = m.get("position")
@@ -33,7 +33,7 @@ static func attach(parent: Node3D, env: WorldEnvironment) -> Node3D:
 	holder.rotation_degrees.y = yaw
 	holder.scale = Vector3.ONE*scale_m
 	parent.add_child(holder)
-	var count := Splats.attach(holder,env,true)
+	var count := Splats.attach(holder,env,true,directory)
 	if count==0:
 		parent.remove_child(holder)
 		holder.queue_free()
