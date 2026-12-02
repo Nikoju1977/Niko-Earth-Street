@@ -104,5 +104,26 @@ class TestMap(unittest.TestCase):
             return sorted({(round(p[1],6),round(p[2],6)) for tri in tris for p in tri if abs(p[0]-x)<1e-8})
         self.assertTrue(boundary(left,200))
         self.assertEqual(boundary(left,200),boundary(right,0))
+    def test_surface_and_shared_node_junction(self):
+        def road(points,ids,surface="asphalt",**extra):
+            return {"geometry":{"type":"LineString","coordinates":points},"node_ids":ids,"properties":dict({"highway":"residential","width":6,"surface":surface},**extra)}
+        a=road([[10,50],[50,50]],[1,2])
+        b=road([[50,50],[50,90]],[2,3])
+        gravel=road([[10,20],[90,20]],[4,5],"gravel")
+        data={"type":"FeatureCollection","features":[a,b,gravel]}
+        args=(data,11,11,10,0,100,[[0]*11 for _ in range(11)],0)
+        groups,counts=build_features(*args)
+        self.assertEqual(counts["junction_fills"],1)
+        self.assertEqual(counts["surface_counts"],{"Roads":2,"RoadGravel":1})
+        self.assertTrue(groups["RoadGravel"])
+        b["node_ids"]=[20,3]
+        self.assertEqual(build_features(*args)[1]["junction_fills"],0)
+        b["node_ids"]=[2,3]
+        b["properties"]["layer"]="1"
+        self.assertEqual(build_features(*args)[1]["junction_fills"],0)
+        b["properties"]["layer"]="0"
+        b["properties"]["surface"]="concrete"
+        self.assertEqual(build_features(*args)[1]["junction_fills"],0)
+        self.assertTrue(build_features(*args)[0]["RoadConcrete"])
 if __name__=="__main__":
     unittest.main()

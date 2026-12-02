@@ -33,5 +33,5 @@ def read_extract(path):
         refs=[int(n.attrib["ref"]) for n in obj.findall("nd")]
         if len(refs)<2 or len(refs)>10000:raise ValueError("unsupported way size")
         if any(ref not in nodes for ref in refs):raise ValueError("incomplete OSM way: use osmium complete_ways")
-        elements.append(dict(type="way",id=identifier,tags=tags,geometry=[nodes[r] for r in refs]))
+        elements.append(dict(type="way",id=identifier,tags=tags,nodes=refs,geometry=[nodes[r] for r in refs]))
     return {"elements":elements},hashlib.sha256(raw).hexdigest()

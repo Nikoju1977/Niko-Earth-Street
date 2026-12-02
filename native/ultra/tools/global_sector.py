@@ -123,8 +123,10 @@ def clip(a,b,half):
 def map_features(data,fwd,half):
     if "remark" in data: raise ValueError("Overpass response contains warning/error")
     features=[]
-    def emit(kind,c,t):
-        features.append(dict(type="Feature",geometry=dict(type=kind,coordinates=c),properties=t))
+    def emit(kind,c,t,node_ids=None):
+        f=dict(type="Feature",geometry=dict(type=kind,coordinates=c),properties=t)
+        if node_ids is not None:f["node_ids"]=node_ids
+        features.append(f)
     for way in data["elements"]:
         tags=way.get("tags",{})
         pts=[list(fwd.transform(p["lon"],p["lat"])) for p in way.get("geometry",[])]
@@ -132,9 +134,11 @@ def map_features(data,fwd,half):
         if tags.get("building") not in (None,"no") and pts[0]==pts[-1] and all(abs(x)<=half and abs(y)<=half for x,y in pts):
             emit("Polygon",[pts],tags)
         elif tags.get("highway") in ROADS:
-            for a,b in zip(pts,pts[1:]):
+            for i,(a,b) in enumerate(zip(pts,pts[1:])):
                 seg=clip(a,b,half+16)
-                if seg and math.dist(*seg)>.1:emit("LineString",[a,b],tags)
+                if seg and math.dist(*seg)>.1:
+                    ids=way.get("nodes",[])
+                    emit("LineString",[a,b],tags,ids[i:i+2] if len(ids)==len(pts) else None)
     return dict(type="FeatureCollection",features=features)
 
 def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset=(0,0),cache=None,osm_extract=None,osm_provenance=None,offline=False):

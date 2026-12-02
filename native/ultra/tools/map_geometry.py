@@ -4,6 +4,7 @@ from roof_geometry import gabled_roof
 from facade_geometry import details
 from road_seam import road_strip,center_interval
 from road_markings import center_marks
+from road_junction import surface_group,join
 
 def number(value, default):
     try:
@@ -16,7 +17,8 @@ def build_features(data,nx,ny,d,east,north,rows,base):
     if data.get("type")!="FeatureCollection":
         raise ValueError("expected FeatureCollection")
     groups={"Roads":[], "BuildingWalls":[], "BuildingRoofs":[]}
-    counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0,gabled_roofs=0,estimated_roof_heights=0,unsupported_roof_shapes=0,estimated_windows=0,estimated_doors=0,facade_budget_omissions=0,road_spawn=None,illustrative_marking_segments=0,marking_budget_omissions=0)
+    counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0,gabled_roofs=0,estimated_roof_heights=0,unsupported_roof_shapes=0,estimated_windows=0,estimated_doors=0,facade_budget_omissions=0,road_spawn=None,illustrative_marking_segments=0,marking_budget_omissions=0,junction_fills=0,surface_counts={},unclassified_surface_segments=0)
+    junctions={}
     def local(q):
         x,z=float(q[0])-east,north-float(q[1])
         if not (0<=x<=(nx-1)*d and 0<=z<=(ny-1)*d):
@@ -64,8 +66,11 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                 if width>30: raise ValueError("unsupported width")
                 points=[(float(q[0])-east,north-float(q[1])) for q in coords]; tris=[]
                 if not all(math.isfinite(v) for pt in points for v in pt):raise ValueError("invalid road coordinates")
-                spawn_candidates=[]; marks=[]
-                for a,b in zip(points,points[1:]):
+                spawn_candidates=[]; marks=[]; arms=[]
+                group=surface_group(p)
+                node_ids=f.get("node_ids",[])
+                layer=str(p.get("layer","0"))
+                for k,(a,b) in enumerate(zip(points,points[1:])):
                     dx,dz=b[0]-a[0],b[1]-a[1]; length=math.hypot(dx,dz)
                     if length<.01: continue
                     inside=center_interval(a,b,(nx-1)*d,(ny-1)*d)
@@ -81,10 +86,17 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                             slope=abs(h(bx,bz)-h(x,z))/ahead
                             if slope<=.15:
                                 spawn_candidates.append(dict(position=[x,h(x,z)+.96,z],yaw=math.atan2(dx,dz),segment_m=segment,slope=slope))
-                    tris.extend(road_strip(a,b,width,d,(nx-1)*d,(ny-1)*d,h))
+                    strip=road_strip(a,b,width,d,(nx-1)*d,(ny-1)*d,h)
+                    tris.extend(strip)
+                    if strip and len(node_ids)==len(points) and layer=="0":
+                        for nid,start,end in [(node_ids[k],a,b),(node_ids[k+1],b,a)]:
+                            if isinstance(nid,int) and not isinstance(nid,bool):arms.append((nid,(start,end,width,group)))
                     marks.extend(center_marks(a,b,width,p,d,(nx-1)*d,(ny-1)*d,h))
                 if not tris: raise ValueError("empty road")
-                groups["Roads"].extend(tris);counts["roads"]+=1;counts["estimated_widths"]+=int(estimated)
+                groups.setdefault(group,[]).extend(tris);counts["roads"]+=1;counts["estimated_widths"]+=int(estimated)
+                counts["surface_counts"][group]=counts["surface_counts"].get(group,0)+1
+                if p.get("surface") not in ("asphalt","paved") and group=="Roads":counts["unclassified_surface_segments"]+=1
+                for nid,arm in arms:junctions.setdefault(nid,[]).append(arm)
                 if marks:
                     if len(groups.get("RoadMarkings",[]))+len(marks)<=20000:
                         groups.setdefault("RoadMarkings",[]).extend(marks)
@@ -134,6 +146,11 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                 counts["skipped"]+=1
         except (ValueError,TypeError,IndexError,OverflowError):
             counts["skipped"]+=1
+    for arms in junctions.values():
+        patch=join(arms,(nx-1)*d,(ny-1)*d,h)
+        if patch:
+            groups[arms[0][3]].extend(patch)
+            counts["junction_fills"]+=1
     return groups,counts
 
 def mesh_data(tris):
