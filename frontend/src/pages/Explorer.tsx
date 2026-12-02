@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { WORLD_LOOKS, type WorldLook } from "@/viewer/worldLook";
 import {DEFAULT_MANUAL,MANUAL_WEATHER,normalizeManual,type ManualAtmosphere,type ManualWeatherKind} from "@/viewer/weather";
 import { fetchWorldRoute } from "@/viewer/worldRoute";
+import EarthLivePanel from "@/components/hud/EarthLivePanel";
 
 export default function Explorer() {
   const {t}=useLanguage();
@@ -274,6 +275,7 @@ export default function Explorer() {
             <select aria-label="Profil graphique" value={look} onChange={(ev) => {const v = ev.target.value as WorldLook; setLook(v); engine.current?.setWorldLook(v);}}>
               {Object.entries(WORLD_LOOKS).map(([id, profile]) => <option value={id} key={id}>{profile.label}</option>)}
             </select>
+            <EarthLivePanel onGo={(lat,lon,label)=>{clearRoute();goTo(lat,lon,label);closePanels();}} />
             <button type="button" aria-pressed={routeMode} disabled={!hud} onClick={() => {setRouteMode(v=>!v);clearRoute();}}>{routeMode ? "Destination GPS" : "Tracer un trajet"}</button>
           </div></details>
           <p
