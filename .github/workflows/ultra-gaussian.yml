@@ -34,6 +34,13 @@ jobs:
           set -o pipefail
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/splat-import.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Error importing' "$RUNNER_TEMP/splat-import.log"; then exit 1; fi
+      - name: Validate adaptive photographic quality policy
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_photo_quality.gd 2>&1 | tee "$RUNNER_TEMP/quality.log"
+          grep 'ULTRA_QUALITY_POLICY pass=true' "$RUNNER_TEMP/quality.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/quality.log"; then exit 1; fi
       - name: Prove visible Gaussian raster contribution (fixed-camera A/B)
         shell: bash
         run: |
@@ -72,6 +79,7 @@ jobs:
             ${{ runner.temp }}/splat-probe.log
             ${{ runner.temp }}/splats-on.png
             ${{ runner.temp }}/splats-off.png
+            ${{ runner.temp }}/quality.log
             ${{ runner.temp }}/registered-drive.log
             ${{ runner.temp }}/registered-preview.png
             native/ultra/assets/registration.json

@@ -3,6 +3,11 @@ const Car = preload("res://vehicle.gd")
 const Scan = preload("res://scan_scene.gd")
 const Splats = preload("res://splat_bridge.gd")
 const Registration = preload("res://geo_splat_scene.gd")
+const Quality = preload("res://photo_quality.gd")
+var photo_quality := Quality.new()
+var quality_index := 1
+var photo_bounds := AABB()
+var photo_bounds_valid := false
 var registered: Node3D
 var smoke_registered := false
 var want_registered := false
@@ -101,6 +106,14 @@ func _ready() -> void:
 			push_error("ULTRA_REGISTRATION missing or invalid alignment")
 			get_tree().quit(1)
 			return
+	if registered != null:
+		var photo_node := registered.get_node_or_null("NikoGaussianCapture") as Node3D
+		if photo_node != null:
+			var gaussian: Resource = photo_node.get("gaussian")
+			if gaussian != null:
+				var local_bounds: AABB = gaussian.get("aabb")
+				photo_bounds = photo_node.global_transform * local_bounds
+				photo_bounds_valid = true
 	if not surveyed:
 		test_world()
 	car = Car.new()
@@ -237,6 +250,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	match event.physical_keycode:
 		KEY_C: cockpit = not cockpit
+		KEY_F6:
+			quality_index = (quality_index+1)%3
+			photo_quality.set_profile(Quality.NAMES[quality_index])
 		KEY_N:
 			night = not night
 			sun.light_energy = 0.08 if night else 1.2
@@ -306,7 +322,14 @@ func _process(delta: float) -> void:
 	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
 	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
 	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
+	if registered != null and not smoke:
+		photo_quality.observe(delta)
+		var distance := Quality.distance_to_bounds(cam.global_position,photo_bounds) if photo_bounds_valid else cam.global_position.distance_to(registered.global_position)
+		registered.visible = photo_quality.update_distance(distance)
 	hud.text = "NIKO / ULTRA REALITY   %03d km/h\n%s\nZQSD / WASD / flèches · ESPACE frein · C caméra · N nuit · R reset" % [int(car.linear_velocity.length()*3.6),("FUSION SYNTHÉTIQUE" if registered.get_meta("synthetic") else "CAPTURE RECALÉE · points de contrôle déclarés") if registered != null else ("SCAN SYNTHÉTIQUE" if scan.synthetic else "SCAN IMPORTÉ · provenance déclarée") if scan != null else ("PACK SYNTHÉTIQUE" if stream.synthetic else "PACK GÉOGRAPHIQUE · détails estimés") if stream != null else "SCÈNE IMPORTÉE — origine à vérifier" if surveyed else "ZONE DE TEST PROCÉDURALE — PAS UNE CARTE RÉELLE"]
+
+	if registered != null and not smoke:
+		hud.text += "\nF6 photo : %s · niveau %s · %.0f FPS · %s" % [photo_quality.profile,Quality.NAMES[photo_quality.level],photo_quality.fps,"visible" if registered.visible else "hors portée"]
 
 func capture_frame() -> void:
 	await RenderingServer.frame_post_draw
