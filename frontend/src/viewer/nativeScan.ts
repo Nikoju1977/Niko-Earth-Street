@@ -15,20 +15,55 @@ export function readObj(text:string):Raw{
  else if(a[0]==="f"){const ids=a.slice(1).map(v=>{const t=v.split("/")[0];if(!/^-?\d+$/.test(t))throw Error("Indice OBJ invalide");const n=Number(t);if(n===0)throw Error("Indice OBJ nul");return n<0?vertices.length+n:n-1;});face(faces,ids);}}
  return {vertices,faces,...(allColors&&colors.length===vertices.length?{colors}:{})};
 }
-// PLY ASCII and binary little endian, common scalar vertex properties and face vertex_indices only.
+// PLY ASCII and binary, including COLMAP/Blender mesh metadata. Splats and point clouds remain separate.
 const scalar:Record<string,[number,string]>={char:[1,"i8"],int8:[1,"i8"],uchar:[1,"u8"],uint8:[1,"u8"],short:[2,"i16"],int16:[2,"i16"],ushort:[2,"u16"],uint16:[2,"u16"],int:[4,"i32"],int32:[4,"i32"],uint:[4,"u32"],uint32:[4,"u32"],float:[4,"f32"],float32:[4,"f32"],double:[8,"f64"],float64:[8,"f64"]};
+type PlyScalar={type:string;name:string};
+type PlyFaceProp=PlyScalar|{count:string;index:string;name:string};
+const hasScalar=(type:string)=>Object.prototype.hasOwnProperty.call(scalar,type);
+const integerScalar=(type:string)=>hasScalar(type)&&!scalar[type][1].startsWith("f");
 export function readPly(buffer:ArrayBuffer):Raw{
- const bytes=new Uint8Array(buffer),prefix=new TextDecoder().decode(bytes.subarray(0,Math.min(65536,bytes.length)));const match=/^end_header\r?\n/m.exec(prefix);if(!match||!prefix.startsWith("ply\n")&&!prefix.startsWith("ply\r\n"))throw Error("En-tête PLY invalide");
- const header=prefix.slice(0,match.index+match[0].length);const offset=new TextEncoder().encode(header).length;let fmt="",nv=0,nf=0,element="";const props:{type:string;name:string}[]=[];let list:{count:string;index:string}|null=null;
- for(const l of header.split(/\r?\n/)){const a=l.trim().split(/\s+/);if(a[0]==="format")fmt=a[1];if(a[0]==="element"){element=a[1];const n=Number(a[2]);if(!Number.isInteger(n)||n<0)throw Error("Nombre PLY invalide");if(element==="vertex")nv=n;else if(element==="face")nf=n;else throw Error("Élément PLY non pris en charge");}if(a[0]==="property"){if(element==="vertex"&&a.length===3&&scalar[a[1]])props.push({type:a[1],name:a[2]});else if(element==="face"&&a[1]==="list"&&scalar[a[2]]&&scalar[a[3]]&&["vertex_indices","vertex_index"].includes(a[4])&&!list)list={count:a[2],index:a[3]};else throw Error("Propriété PLY non prise en charge");}}
- if(props.some(p=>p.name==="f_dc_0"||p.name==="opacity"||p.name==="scale_0"))throw Error("Gaussian splat PLY : format de rendu distinct, pas un maillage de collision");
- if(nf===0)throw Error("Nuage de points sans faces : exportez un maillage triangulé depuis RTAB-Map");
- if(nv<3||nv>maxV||nf>maxF||!list||props.length>32||!["x","y","z"].every(k=>props.some(p=>p.name===k)))throw Error("PLY triangulé : 60 000 sommets / 120 000 faces maximum");
- if(fmt!=="ascii"&&fmt!=="binary_little_endian")throw Error("Format PLY non pris en charge");
- const vertices:V[]=[],faces:number[][]=[],colors:V[]=[];const hasColors=["red","green","blue"].every(k=>props.some(p=>p.name===k));let at=offset,token=0;const ascii=fmt==="ascii"?new TextDecoder().decode(bytes.subarray(offset)).trim().split(/\s+/):[];const dv=new DataView(buffer);
- function read(type:string):number{let v:number;if(fmt==="ascii"){if(token>=ascii.length)throw Error("PLY tronqué");v=Number(ascii[token++]);}else{const [n,t]=scalar[type];if(at+n>bytes.length)throw Error("PLY tronqué");switch(t){case "i8":v=dv.getInt8(at);break;case "u8":v=dv.getUint8(at);break;case "i16":v=dv.getInt16(at,true);break;case "u16":v=dv.getUint16(at,true);break;case "i32":v=dv.getInt32(at,true);break;case "u32":v=dv.getUint32(at,true);break;case "f32":v=dv.getFloat32(at,true);break;default:v=dv.getFloat64(at,true);}at+=n;}if(!Number.isFinite(v))throw Error("Valeur PLY invalide");return v;}
- for(let i=0;i<nv;i++){const p:Record<string,number>={};for(const prop of props)p[prop.name]=read(prop.type);vertices.push([p.x,p.y,p.z]);if(hasColors){const c=[p.red,p.green,p.blue];if(c.some(v=>!Number.isInteger(v)||v<0||v>255))throw Error("Couleur PLY invalide");colors.push(c as V);}}
- for(let i=0;i<nf;i++){if(read(list.count)!==3)throw Error("Exportez un maillage triangulé");face(faces,[read(list.index),read(list.index),read(list.index)]);}
+ if(buffer.byteLength>8*1024*1024)throw Error("PLY limité à 8 Mio");
+ const bytes=new Uint8Array(buffer),prefix=new TextDecoder().decode(bytes.subarray(0,Math.min(65536,bytes.length)));
+ const match=/^end_header\r?\n/m.exec(prefix);
+ if(!match||!/^ply\r?\n/.test(prefix))throw Error("En-tête PLY invalide");
+ const header=prefix.slice(0,match.index+match[0].length),offset=new TextEncoder().encode(header).length;
+ let fmt="",nv=0,nf=0,element="",vertexSeen=false,faceSeen=false;
+ const props:PlyScalar[]=[],faceProps:PlyFaceProp[]=[];
+ for(const l of header.split(/\r?\n/)){
+  const a=l.trim().split(/\s+/);
+  if(a[0]==="format"){if(fmt||a.length!==3||a[2]!=="1.0")throw Error("Format PLY invalide");fmt=a[1];}
+  else if(a[0]==="element"){
+   element=a[1];const n=Number(a[2]);
+   if(a.length!==3||!Number.isSafeInteger(n)||n<0)throw Error("Nombre PLY invalide");
+   if(element==="vertex"&&!vertexSeen&&!faceSeen){vertexSeen=true;nv=n;}
+   else if(element==="face"&&vertexSeen&&!faceSeen){faceSeen=true;nf=n;}
+   else throw Error("Élément PLY non pris en charge");
+  }else if(a[0]==="property"){
+   if(element==="vertex"&&a.length===3&&hasScalar(a[1])&&props.length<64&&!props.some(p=>p.name===a[2]))props.push({type:a[1],name:a[2]});
+   else if(element==="face"&&faceProps.length<16){
+    const name=a[a.length-1];if(faceProps.some(p=>p.name===name))throw Error("Propriété PLY dupliquée");
+    if(a.length===3&&hasScalar(a[1]))faceProps.push({type:a[1],name});
+    else if(a.length===5&&a[1]==="list"&&integerScalar(a[2])&&integerScalar(a[3])&&["vertex_indices","vertex_index"].includes(name)&&!faceProps.some(p=>"count" in p))faceProps.push({count:a[2],index:a[3],name});
+    else throw Error("Propriété PLY non prise en charge");
+   }else throw Error("Propriété PLY non prise en charge");
+  }else if(!["","ply","comment","obj_info","end_header"].includes(a[0]))throw Error("En-tête PLY non pris en charge");
+ }
+ if(props.some(p=>p.name==="f_dc_0"||p.name==="opacity"||p.name==="scale_0"))throw Error("Gaussian splat PLY : optimisez dans SuperSplat ; un rendu splat distinct est nécessaire");
+ if(nf===0)throw Error("Nuage de points sans faces : exportez un maillage triangulé depuis COLMAP (Poisson/Delaunay) ou RTAB-Map");
+ if(nv<3||nv>maxV||nf>maxF||!faceProps.some(p=>"count" in p)||props.length>32||!["x","y","z"].every(k=>props.some(p=>p.name===k)))throw Error("PLY triangulé : 60 000 sommets / 120 000 faces maximum");
+ if(!["ascii","binary_little_endian","binary_big_endian"].includes(fmt))throw Error("Format PLY non pris en charge");
+ const little=fmt==="binary_little_endian",vertices:V[]=[],faces:number[][]=[],colors:V[]=[];
+ const hasColors=["red","green","blue"].every(k=>props.some(p=>p.name===k));
+ let at=offset,token=0;const ascii=fmt==="ascii"?new TextDecoder().decode(bytes.subarray(offset)).trim().split(/\s+/):[],dv=new DataView(buffer);
+ function read(type:string):number{
+  let v:number;const [n,t]=scalar[type];
+  if(fmt==="ascii"){if(token>=ascii.length||ascii[token]==="")throw Error("PLY tronqué");v=Number(ascii[token++]);if(integerScalar(type)){const unsigned=t.startsWith("u"),min=unsigned?0:-(2**(n*8-1)),max=unsigned?2**(n*8)-1:2**(n*8-1)-1;if(!Number.isInteger(v)||v<min||v>max)throw Error("Entier PLY invalide");}}
+  else{if(at+n>bytes.length)throw Error("PLY tronqué");switch(t){case "i8":v=dv.getInt8(at);break;case "u8":v=dv.getUint8(at);break;case "i16":v=dv.getInt16(at,little);break;case "u16":v=dv.getUint16(at,little);break;case "i32":v=dv.getInt32(at,little);break;case "u32":v=dv.getUint32(at,little);break;case "f32":v=dv.getFloat32(at,little);break;default:v=dv.getFloat64(at,little);}at+=n;}
+  if(!Number.isFinite(v))throw Error("Valeur PLY invalide");return v;
+ }
+ for(let i=0;i<nv;i++){const p:Record<string,number>=Object.create(null);for(const prop of props)p[prop.name]=read(prop.type);vertices.push([p.x,p.y,p.z]);if(hasColors){const c=[p.red,p.green,p.blue];if(c.some(v=>!Number.isInteger(v)||v<0||v>255))throw Error("Couleur PLY invalide");colors.push(c as V);}}
+ for(let i=0;i<nf;i++)for(const p of faceProps){if("count" in p){if(read(p.count)!==3)throw Error("Exportez un maillage triangulé");const ids=[read(p.index),read(p.index),read(p.index)];if(ids.some(v=>v<0||v>=nv))throw Error("Indice PLY hors limites");face(faces,ids);}else read(p.type);}
+ if(fmt==="ascii"?token!==ascii.length:at!==bytes.length)throw Error("Données PLY inattendues");
  return {vertices,faces,...(hasColors?{colors}:{})};
 }
 export function normalizeNative(raw:Raw,axis:"y"|"z",scale:number):NativeScan{

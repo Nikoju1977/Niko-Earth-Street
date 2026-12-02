@@ -20,3 +20,19 @@ test("vertex cap and triangle cap remain enforced",()=>{
  assert.throws(()=>readObj("v 0 0 0\n".repeat(60001)),/60 000 sommets/);
  assert.throws(()=>readObj("v 0 0 0\nv 1 0 0\nv 0 1 0\n"+"f 1 2 3\n".repeat(120001)),/120 000 triangles/);
 });
+
+test("COLMAP-style PLY with vertex normals and face confidence imports",()=>{
+ const h="ply\nformat ascii 1.0\ncomment COLMAP mesh\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nproperty float nx\nproperty float ny\nproperty float nz\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nelement face 1\nproperty float confidence\nproperty list uchar int vertex_indices\nend_header\n";
+ const data=h+"0 0 0 0 0 1 255 0 0\n1 0 0 0 0 1 0 255 0\n0 1 0 0 0 1 0 0 255\n0.9 3 0 1 2\n";
+ const r=normalizeNative(readPly(new TextEncoder().encode(data).buffer),"z",1);
+ assert(validLocalMesh(r.mesh,r.model));assert.deepEqual(r.mesh.faces,[[0,1,2]]);assert.deepEqual(r.mesh.colors?.[1],[0,255,0]);
+ assert.throws(()=>readPly(new TextEncoder().encode(data.replace("3 0 1 2","3 0 1 3")).buffer),/hors limites/);
+});
+test("PLY big endian supports trailing per-face scalar and rejects extra bytes",()=>{
+ const h=new TextEncoder().encode("ply\nformat binary_big_endian 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nproperty uchar quality\nend_header\n");
+ const b=new ArrayBuffer(h.length+36+14);new Uint8Array(b).set(h);const d=new DataView(b);
+ [0,0,0,1,0,0,0,1,0].forEach((v,i)=>d.setFloat32(h.length+i*4,v,false));d.setUint8(h.length+36,3);
+ [0,1,2].forEach((v,i)=>d.setInt32(h.length+37+i*4,v,false));d.setUint8(b.byteLength-1,200);
+ assert.deepEqual(readPly(b).faces,[[0,1,2]]);assert.throws(()=>readPly(b.slice(0,-1)),/tronqué/);
+ const extra=new Uint8Array(b.byteLength+1);extra.set(new Uint8Array(b));assert.throws(()=>readPly(extra.buffer),/inattendues/);
+});
