@@ -22,6 +22,12 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
           echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - name: Validate terrain conversion and generate synthetic survey
+        working-directory: native/ultra/tools
+        run: |
+          python3 -m unittest -v test_dem_to_glb
+          python3 -c 'from pathlib import Path; from test_dem_to_glb import fixture; fixture(Path("fixture.asc"))'
+          python3 dem_to_glb.py fixture.asc ../assets/survey.glb --crs EPSG:2154 --source-url "synthetic CI fixture" --license CC0 --synthetic
       - name: Import and parse project
         shell: bash
         run: |
@@ -35,6 +41,13 @@ jobs:
           Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke 2>&1 | tee "$RUNNER_TEMP/drive.log"
           grep -E 'ULTRA_SMOKE distance=.*pass=true' "$RUNNER_TEMP/drive.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/drive.log"; then exit 1; fi
+      - name: Validate imported terrain driving
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-survey 2>&1 | tee "$RUNNER_TEMP/survey.log"
+          grep -E 'ULTRA_SMOKE distance=.*pass=true surveyed=true' "$RUNNER_TEMP/survey.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/survey.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -42,3 +55,4 @@ jobs:
           path: |
             ${{ runner.temp }}/import.log
             ${{ runner.temp }}/drive.log
+            ${{ runner.temp }}/survey.log

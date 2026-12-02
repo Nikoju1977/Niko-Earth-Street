@@ -4,3 +4,11 @@ Ne pas committer de modèles sans licence vérifiée.
 - survey.glb : scène locale métrique, origine locale, Y haut; marqueur Node3D VehicleSpawn, position au-dessus d'une route.
 - Les collisions de la scène importée sont générées depuis les maillages. Pour une grande scène, fournir ultérieurement des proxies simplifiés, découpés en secteurs.
 - Accompagner chaque source d'une licence, auteur, URL, coordonnées, système géodésique et résolution. Pas de scènes Google/Apple propriétaires.
+
+## Importer un MNT mesuré (première version)
+Exporter un MNT IGN en grille ASCII ESRI avec GDAL, en Lambert-93 EPSG:2154 (mètres), maximum 512 x 512 points, sans NoData. Conserver la résolution réelle et l'URL de la donnée. Le script ne télécharge aucune donnée.
+Depuis native/ultra :
+```sh
+python3 tools/dem_to_glb.py /chemin/mnt.asc assets/survey.glb --crs EPSG:2154 --source-url "URL officielle du jeu de données" --license "Etalab-2.0"
+```
+Le GLB contient le relief triangulé, les normales, les UV et le marqueur de départ ; survey.source.json conserve origine, résolution, empreinte SHA256 et provenance déclarée. Réimporter dans Godot. Le départ est automatique au quart de la grille, pas garanti sur une route réelle. Aucun bâtiment ni chaussée n'est généré par ce convertisseur. Les tests utilisent une grille synthétique, pas une mesure IGN.

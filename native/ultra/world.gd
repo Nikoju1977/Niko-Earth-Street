@@ -9,17 +9,22 @@ var cockpit := false
 var night := false
 var surveyed := false
 var smoke := false
+var smoke_survey := false
 var elapsed := 0.0
 var initial := Vector3.ZERO
 var spawn := Vector3(0,0.8,-150)
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
-	smoke = "--smoke" in OS.get_cmdline_user_args()
+	smoke_survey = "--smoke-survey" in OS.get_cmdline_user_args()
+	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey
 	rng.seed = 12345
 	lighting()
-	if not smoke:
+	if not smoke or smoke_survey:
 		surveyed = import_scene()
+	if smoke_survey and not surveyed:
+		push_error("ULTRA_SURVEY failed import")
+		get_tree().quit(1)
 	if not surveyed:
 		test_world()
 	car = Car.new()
@@ -165,8 +170,8 @@ func _physics_process(delta: float) -> void:
 		reset_car()
 	if smoke and elapsed > 7.0:
 		var distance := car.position.distance_to(initial)
-		var passed := distance > 2.0 and car.position.y > -1.0 and car.position.is_finite()
-		print("ULTRA_SMOKE distance=",distance," pass=",passed)
+		var passed := distance > 2.0 and car.position.y > spawn.y-10.0 and car.position.is_finite()
+		print("ULTRA_SMOKE distance=",distance," pass=",passed," surveyed=",surveyed)
 		get_tree().quit(0 if passed else 1)
 
 func _process(delta: float) -> void:

@@ -1,0 +1,101 @@
+"""Convert a local metric ESRI ASCII elevation grid to a georeferenced GLB.
+No network, no dependencies. Does not infer roads, buildings or missing samples.
+"""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import struct
+
+def read_grid(path):
+    with path.open(encoding="utf-8") as f:
+        header = {}
+        for _ in range(6):
+            key, value = f.readline().split()
+            header[key.lower()] = float(value)
+        nx, ny = int(header["ncols"]), int(header["nrows"])
+        step = header["cellsize"]
+        if not (2 <= nx <= 512 and 2 <= ny <= 512 and math.isfinite(step) and step > 0):
+            raise ValueError("grid must be 2..512 cells each axis with positive metric spacing")
+        if "xllcorner" in header and "yllcorner" in header:
+            east, north = header["xllcorner"]+step/2, header["yllcorner"]+(ny-.5)*step
+        elif "xllcenter" in header and "yllcenter" in header:
+            east, north = header["xllcenter"], header["yllcenter"]+(ny-1)*step
+        else:
+            raise ValueError("invalid origin")
+        rows = [list(map(float, f.readline().split())) for _ in range(ny)]
+        if f.read().strip() or any(len(row)!=nx for row in rows):
+            raise ValueError("grid dimensions mismatch")
+        if not all(math.isfinite(v) and v != header["nodata_value"] for row in rows for v in row):
+            raise ValueError("NoData/nonfinite samples: crop or fill explicitly upstream")
+        if not all(map(math.isfinite,(east,north))):
+            raise ValueError("invalid coordinates")
+        return nx,ny,step,east,north,rows
+
+def convert(source, output, crs, provenance, license_id, synthetic=False):
+    if crs != "EPSG:2154":
+        raise ValueError("v1 requires Lambert-93 metric EPSG:2154; reproject upstream")
+    if not provenance.strip() or not license_id.strip():
+        raise ValueError("provenance and license required")
+    nx,ny,d,east,north,rows=read_grid(source)
+    base=min(map(min,rows))
+    vertices=[]; normals=[]; uv=[]; indices=[]
+    for j in range(ny):
+        for i in range(nx):
+            vertices.append((i*d,rows[j][i]-base,j*d))
+            il,ir=max(0,i-1),min(nx-1,i+1)
+            jt,jb=max(0,j-1),min(ny-1,j+1)
+            dx=(rows[j][ir]-rows[j][il])/((ir-il)*d)
+            dz=(rows[jb][i]-rows[jt][i])/((jb-jt)*d)
+            norm=math.sqrt(dx*dx+1+dz*dz)
+            normals.append((-dx/norm,1/norm,-dz/norm))
+            uv.append((i/(nx-1),j/(ny-1)))
+            if i<nx-1 and j<ny-1:
+                a=j*nx+i; b=a+1; c=a+nx; e=c+1
+                indices.extend((a,c,b,b,c,e))
+    blob=bytearray(); views=[]; accessors=[]
+    def add(data,fmt,typ,component,target):
+        offset=len(blob)
+        for v in data:
+            blob.extend(struct.pack("<"+fmt,*(v if isinstance(v,tuple) else (v,))))
+        length=len(blob)-offset
+        while len(blob)%4: blob.append(0)
+        views.append(dict(buffer=0,byteOffset=offset,byteLength=length,target=target))
+        a=dict(bufferView=len(views)-1,componentType=component,count=len(data),type=typ)
+        if not accessors:
+            a.update(min=[min(v[k] for v in data) for k in range(3)],max=[max(v[k] for v in data) for k in range(3)])
+        accessors.append(a)
+        return len(accessors)-1
+    pos=add(vertices,"fff","VEC3",5126,34962)
+    nor=add(normals,"fff","VEC3",5126,34962)
+    tex=add(uv,"ff","VEC2",5126,34962)
+    idx=add(indices,"I","SCALAR",5125,34963)
+    i,j=nx//2,ny//4
+    meta=dict(crs=crs,origin_east=east,origin_north=north,origin_elevation=base,
+              cellsize_m=d,columns=nx,rows=ny,axis="x east, y up, z south",
+              source=provenance,license=license_id,synthetic=synthetic,
+              input_sha256=hashlib.sha256(source.read_bytes()).hexdigest())
+    gltf=dict(asset=dict(version="2.0",generator="NIKO Ultra DEM"),scene=0,
+              scenes=[dict(nodes=[0,1])],nodes=[dict(name="Terrain",mesh=0),
+              dict(name="VehicleSpawn",translation=[i*d,rows[j][i]-base+0.9,j*d])],
+              meshes=[dict(primitives=[dict(attributes=dict(POSITION=pos,NORMAL=nor,TEXCOORD_0=tex),indices=idx,material=0)])],
+              materials=[dict(pbrMetallicRoughness=dict(baseColorFactor=[.19,.25,.13,1],metallicFactor=0,roughnessFactor=.94))],
+              buffers=[dict(byteLength=len(blob))],bufferViews=views,accessors=accessors,extras=meta)
+    raw=json.dumps(gltf,separators=(",",":"),allow_nan=False).encode()
+    raw+=b" "*((-len(raw))%4)
+    output.parent.mkdir(parents=True,exist_ok=True)
+    output.write_bytes(struct.pack("<4sII",b"glTF",2,12+8+len(raw)+8+len(blob))+
+        struct.pack("<I4s",len(raw),b"JSON")+raw+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
+    output.with_suffix(".source.json").write_text(json.dumps(meta,indent=2)+"\n")
+    return meta
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("source",type=Path); p.add_argument("output",type=Path)
+    p.add_argument("--crs",required=True); p.add_argument("--source-url",required=True)
+    p.add_argument("--license",required=True); p.add_argument("--synthetic",action="store_true")
+    args=p.parse_args()
+    print(json.dumps(convert(args.source,args.output,args.crs,args.source_url,args.license,args.synthetic)))
+if __name__=="__main__":
+    main()
