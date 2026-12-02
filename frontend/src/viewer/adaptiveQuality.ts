@@ -27,5 +27,12 @@ export function sampleFrame(state:FrameWindow,now:number,active:boolean):{window
 export function renderRestMs(costMs:number, menuOpen=false):number {
  if (!Number.isFinite(costMs)||costMs<0)return 0;
  const base=menuOpen?32:0;
+ // Exceptionally expensive software/GPU frames need an actual input window.
+ if(costMs>=250)return Math.max(base,Math.min(300,Math.ceil(costMs/2)));
  return Math.max(base,costMs>=40?Math.min(96,Math.ceil(costMs/3)):0);
+}
+
+/** Preserve the existing deadline while allowing the DOM to commit mode/menu changes. */
+export function interactionRenderDeadline(current:number,now:number):number {
+ return Math.max(current,now+120);
 }

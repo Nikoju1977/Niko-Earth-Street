@@ -29,7 +29,7 @@ import {validAppearance,type LocalAppearance} from "./photoMesh";
 import {validFix,validPhotos,type Fix,type Photos} from "./realityFix";
 import {footprint,validCalibration,horizontalDistance,verticalAnchor,verticalPlacement,type VerticalAnchor,type Calibration} from "./realityGeoref";
 import type { RemotePlayer } from "./connect";
-import { renderRestMs, nextQuality, sampleFrame, type FrameWindow } from "./adaptiveQuality";
+import { renderRestMs, interactionRenderDeadline, nextQuality, sampleFrame, type FrameWindow } from "./adaptiveQuality";
 import { SurveyLayer } from "./SurveyLayer";
 import { StreetLayer } from "./StreetLayer";
 import { WORLD_LOOKS, withSceneExposure, type WorldLook } from "./worldLook";
@@ -503,7 +503,7 @@ export class Engine {
   clearPrivateFootprint(){if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();this.geoOutline=null;}this.geoFootprint=null;this.geoOutlineKey="";}
   private updatePrivateFootprint(){const a=this.geoFootprint;if(!a)return;const p=this.camera.position,o=this.tiles.origin;if(horizontalDistance(a.fix,worldToLonLat(o,p.x,p.z))>200){if(this.geoOutline)this.geoOutline.visible=false;return;}const center=lonLatToWorld(o,a.fix.lat,a.fix.lon);const ground=this.tiles.heightAt(center.x,center.z);if(ground===null){if(this.geoOutline)this.geoOutline.visible=false;return;}const key=[o.gx0,o.gy0,ground.toFixed(2)].join(":");if(this.geoOutline&&this.geoOutlineKey===key){this.geoOutline.visible=true;return;}if(this.geoOutline){this.scene.remove(this.geoOutline);this.geoOutline.geometry.dispose();(this.geoOutline.material as THREE.Material).dispose();}const positions=footprint(a.fix,a.calibration,a.width,a.depth).flatMap(q=>{const v=lonLatToWorld(o,q.lat,q.lon);return[v.x,ground+a.calibration.floorOffset+.1,v.z]});const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));this.geoOutline=new THREE.LineLoop(geo,new THREE.LineBasicMaterial({color:0x70ffcb,transparent:true,opacity:.9,depthTest:false}));this.geoOutline.renderOrder=90;this.scene.add(this.geoOutline);this.geoOutlineKey=key;}
 
-  leaveInterior(){if(!this.interior)return;this.privateHome=false;this.photoRoom=false;this.depthRoom=false;this.photoFix=null;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.nextRenderAt=Math.max(this.nextRenderAt,performance.now()+120);this.publish(true);}
+  leaveInterior(){if(!this.interior)return;this.privateHome=false;this.photoRoom=false;this.depthRoom=false;this.photoFix=null;this.interior.dispose();this.interior=null;if(this.outsideLook){this.yaw=this.outsideLook.yaw;this.pitch=this.outsideLook.pitch;}this.outsideLook=null;this.resetInput();this.walkCameraReady=false;this.nextRenderAt=interactionRenderDeadline(this.nextRenderAt,performance.now());this.publish(true);}
   scanInterior(){return this.privateHome?null:this.interior?.scan()??null;}
   setRemotePlayers(players:RemotePlayer[]){this.remotes.set(players);}
   setTraffic(enabled:boolean){this.traffic.setEnabled(enabled);this.publish(true);}
@@ -574,7 +574,7 @@ export class Engine {
   private renderFailed=false;
   setScanPaused(paused:boolean){if(this.disposed)return;this.walkJump={...initialJump};this.scanPaused=paused;this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.clock.getDelta();}
   private menuOpen=false;
-  setMenuOpen(open:boolean){if(open===this.menuOpen)return;this.menuOpen=open;this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;if(!open)this.nextRenderAt=0;this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;if(open&&document.pointerLockElement===this.renderer.domElement)document.exitPointerLock();}
+  setMenuOpen(open:boolean){if(open===this.menuOpen)return;this.menuOpen=open;this.frameWindow={start:-1,frames:0};this.goodSeconds=0;this.slowSeconds=0;this.nextRenderAt=interactionRenderDeadline(this.nextRenderAt,performance.now());this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;if(open&&document.pointerLockElement===this.renderer.domElement)document.exitPointerLock();}
   private resetInput(){this.walkJump={...initialJump};this.keys.clear();this.analog={x:0,y:0};this.drag=null;this.vel.set(0,0,0);this.carSpeed=0;this.carSteer=0;this.drivetrain={...initialDrive};}
 
   setVirtualKey(code: string, down: boolean) {
@@ -628,6 +628,7 @@ export class Engine {
     if(this.flight&&mode!==this.mode){this.cb.onError("Atterrissez avant de changer de mode.");return;}
     if(this.interior&&mode!=="walk")this.leaveInterior();
     if (mode === this.mode) return;
+    this.nextRenderAt=interactionRenderDeadline(this.nextRenderAt,performance.now());
     this.mode = mode;
     this.walkCameraReady=false;
     this.chaseReady=false;
