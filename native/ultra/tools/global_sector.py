@@ -135,7 +135,7 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
     fmap=out/"map.json";fmap.write_text(json.dumps(map_features(osm_data,fwd,half)))
     target=out/"survey.glb"
     meta=convert(dem,target,crs,"synthetic fixture" if synthetic else TERRAIN,"CC0" if synthetic else ATTR,synthetic,fmap,"synthetic fixture" if synthetic else OVERPASS,"CC0" if synthetic else "ODbL-1.0")
-    center_lon,center_lat=inv.transform(0,0)
+    center_lon,center_lat=(lon,lat) if offset==(0,0) else inv.transform(0,0)
     meta.update(center_wgs84={"lat":center_lat,"lon":center_lon},frame_wgs84={"lat":lat,"lon":lon},frame_offset_m=list(offset),extent_m=[size,size],sample_grid_m=step,terrain_zoom=zoom,
                 tile_sha256=elevation.sources,osm_raw_sha256=hashlib.sha256(raw).hexdigest(),
                 generated_utc=datetime.now(timezone.utc).isoformat(),

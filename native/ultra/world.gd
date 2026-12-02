@@ -1,7 +1,7 @@
 extends Node3D
 const Car = preload("res://vehicle.gd")
 const Streamer = preload("res://sector_streamer.gd")
-var stream: Node3D
+var stream: Streamer
 var smoke_pack := false
 var car: VehicleBody3D
 var cam: Camera3D
