@@ -1,5 +1,9 @@
 extends RefCounted
 const LIMIT = 8
+const GAP = 6.0
+const BRAKE = 4.0
+const ACCEL = 2.0
+const CORRIDOR = 2.0
 static func box(parent: Node3D,size: Vector3,pos: Vector3,color: Color) -> void:
 	var mesh := MeshInstance3D.new()
 	var shape := BoxMesh.new()
@@ -41,6 +45,7 @@ static func apply(root: Node3D,path: String,size: float) -> int:
 		path_node.add_child(follower)
 		follower.add_to_group("niko_traffic")
 		follower.set_meta("speed",speed)
+		follower.set_meta("current_speed",0.0)
 		follower.visible=false
 		box(follower,Vector3(1.7,.6,3.8),Vector3(0,.5,0),Color(.25,.32,.4))
 		box(follower,Vector3(1.45,.45,1.8),Vector3(0,1.0,0),Color(.12,.17,.22))
@@ -50,24 +55,65 @@ static func apply(root: Node3D,path: String,size: float) -> int:
 		count+=1
 	return count
 
+# Project obstacles onto the local lane tangent.
+static func clearance(position: Vector3,forward: Vector3,obstacles: Array) -> float:
+	var nearest: float = INF
+	for obstacle: Vector3 in obstacles:
+		var rel := obstacle-position
+		if absf(rel.y)>2.0:continue
+		rel.y=0.0
+		var ahead := rel.dot(forward)
+		if ahead>=0.0 and (rel-forward*ahead).length()<CORRIDOR:
+			nearest=minf(nearest,ahead)
+	return maxf(0.0,nearest-GAP)
+
 static func tick(tree: SceneTree,observer: Vector3,delta: float) -> int:
+	if not observer.is_finite() or not is_finite(delta) or delta<=0.0:return 0
+	var dt := minf(delta,.1)
 	var cars:=tree.get_nodes_in_group("niko_traffic")
 	cars.sort_custom(func(a,b):return a.global_position.distance_squared_to(observer)<b.global_position.distance_squared_to(observer))
-	var active:=0
+	var active: Array[PathFollow3D]=[]
 	for car: PathFollow3D in cars:
-		var eligible:=active<LIMIT and car.global_position.distance_squared_to(observer)<22500.
+		var eligible:=active.size()<LIMIT and car.global_position.distance_squared_to(observer)<22500.
 		car.visible=eligible
-		if not eligible:continue
-		active+=1
-		# Visual-only agents: pause close to player; no traffic collision claims.
-		if car.global_position.distance_to(observer)<8.:continue
+		if eligible:
+			active.append(car)
+		else:
+			car.set_meta("current_speed",0.0)
+	var positions: Dictionary={}
+	for car in active:positions[car]=car.global_position
+	for car in active:
 		var route := car.get_parent() as Path3D
-		if route == null or route.curve == null:
-			continue
-		var length: float = route.curve.get_baked_length()
-		var next:=car.progress+float(car.get_meta("speed"))*delta
-		if next>=length:
+		if route==null or route.curve==null:continue
+		var length: float=route.curve.get_baked_length()
+		var p: Vector3=positions[car]
+		var obstacles: Array=[observer]
+		for other in active:
+			if other!=car:obstacles.append(positions[other])
+		if car.progress>=length-.01:
+			var start := route.to_global(route.curve.sample_baked(0.0))
+			var clear := true
+			for obstacle: Vector3 in obstacles:
+				if start.distance_to(obstacle)<GAP:clear=false
 			car.visible=false
-			car.progress=0.
-		else:car.progress=next
-	return active
+			car.set_meta("current_speed",0.0)
+			if clear:car.progress=0.0
+			continue
+		var ahead_point := route.to_global(route.curve.sample_baked(minf(length,car.progress+1.0)))
+		var forward := ahead_point-p
+		forward.y=0.0
+		if forward.length_squared()<.0001:continue
+		forward=forward.normalized()
+		var gap := clearance(p,forward,obstacles)
+		var target := minf(float(car.get_meta("speed")),sqrt(2.0*BRAKE*gap))
+		if p.distance_to(observer)<8.0:target=0.0
+		var speed := float(car.get_meta("current_speed",0.0))
+		speed=move_toward(speed,target,(BRAKE if target<speed else ACCEL)*dt)
+		var travel := minf(speed*dt,gap)
+		if travel<speed*dt:speed=travel/dt
+		if p.distance_to(observer)<8.0:
+			travel=0.0
+			speed=0.0
+		car.set_meta("current_speed",speed)
+		car.progress=minf(length,car.progress+travel)
+	return active.size()
