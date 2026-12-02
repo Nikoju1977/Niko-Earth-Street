@@ -1,0 +1,44 @@
+name: Ultra Reality native smoke
+on:
+  push:
+    branches: ['feature/ultra-reality-native']
+    paths: ['native/ultra/**', '.github/workflows/ultra-reality-native.yml']
+  pull_request:
+    paths: ['native/ultra/**', '.github/workflows/ultra-reality-native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  godot-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install reference Godot version
+        run: |
+          curl --fail --location --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - name: Import and parse project
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Simulate physical driving
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke 2>&1 | tee "$RUNNER_TEMP/drive.log"
+          grep -E 'ULTRA_SMOKE distance=.*pass=true' "$RUNNER_TEMP/drive.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/drive.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ultra-smoke-logs
+          path: |
+            ${{ runner.temp }}/import.log
+            ${{ runner.temp }}/drive.log
