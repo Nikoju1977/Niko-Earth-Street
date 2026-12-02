@@ -36,6 +36,7 @@ static func attach(car: Node3D, fallback: Node3D) -> bool:
 	for wheel in [fl,fr,rl,rr]:
 		wheel.visible = false
 	fallback.visible = false
+	car.set_meta("detail_visual_root",body)
 	return true
 
 static func tree_scene(index: int) -> PackedScene:

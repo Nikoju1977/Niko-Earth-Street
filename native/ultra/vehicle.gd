@@ -4,6 +4,9 @@ const Contact = preload("res://road_contact.gd")
 const Damage = preload("res://vehicle_damage.gd")
 var damage_enabled := false
 var damage := Damage.new()
+const Crumple = preload("res://vehicle_crumple.gd")
+var crumple := Crumple.new()
+var previous_crush := Vector4.ZERO
 var road_surface := "unknown"
 var detailed_model := false
 var automatic_test := false
@@ -88,7 +91,13 @@ func _ready() -> void:
 		var packed := load("res://assets/car.glb") as PackedScene
 		if packed:
 			visual.visible = false
-			add_child(packed.instantiate())
+			var imported:=packed.instantiate() as Node3D
+			if imported!=null:
+				add_child(imported)
+				set_meta("detail_visual_root",imported)
+			else:visual.visible=true
+	if damage_enabled:
+		crumple.capture(self,get_meta("detail_visual_root",visual) as Node3D)
 
 func _physics_process(delta: float) -> void:
 	update_surface(delta)
@@ -126,7 +135,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var contact := state.get_contact_impulse(i)
 		if contact.is_finite():
 			impulse+=Vector3(contact.x,0.0,contact.z)
-	damage.advance(state.step,impulse.length(),mass)
+	damage.advance(state.step,impulse.length(),mass,state.transform.basis.inverse()*impulse)
 
 func repair_damage() -> bool:
 	return damage_enabled and damage.repair(linear_velocity.length())
+
+func _process(_delta: float) -> void:
+	if damage_enabled and previous_crush!=damage.crush:
+		crumple.update(damage.crush)
+		previous_crush=damage.crush

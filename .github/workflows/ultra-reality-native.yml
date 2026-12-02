@@ -91,6 +91,13 @@ jobs:
           timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --script res://test_vehicle_damage.gd 2>&1 | tee "$RUNNER_TEMP/vehicle-damage.log"
           grep -E 'ULTRA_VEHICLE_DAMAGE physical=true .*pass=true' "$RUNNER_TEMP/vehicle-damage.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/vehicle-damage.log"; then exit 1; fi
+      - name: Validate reversible visual body deformation
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_vehicle_crumple.gd 2>&1 | tee "$RUNNER_TEMP/vehicle-crumple.log"
+          grep -E 'ULTRA_CRUMPLE shortened=.*restored=true pass=true' "$RUNNER_TEMP/vehicle-crumple.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/vehicle-crumple.log"; then exit 1; fi
       - name: Simulate physical driving
         shell: bash
         run: |
@@ -142,6 +149,7 @@ jobs:
             ${{ runner.temp }}/traffic.log
             ${{ runner.temp }}/traffic-collision.log
             ${{ runner.temp }}/vehicle-damage.log
+            ${{ runner.temp }}/vehicle-crumple.log
             ${{ runner.temp }}/scan.log
 
   cc0-materials:
