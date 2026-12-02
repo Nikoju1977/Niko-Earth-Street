@@ -1,6 +1,7 @@
 extends Node3D
 # A bounded local pack. No network or procedural substitution.
 const PBR = preload("res://pbr_materials.gd")
+const Contact = preload("res://road_contact.gd")
 const Vegetation = preload("res://mapped_vegetation.gd")
 const MANIFEST = "res://assets/world/world.json"
 var size_m := 600.0
@@ -68,7 +69,7 @@ func instantiate_sector(key: Vector2i, packed: PackedScene) -> Node3D:
 func add_colliders(node: Node) -> int:
 	var count := 0
 	if node is MeshInstance3D and node.mesh and not str(node.name).begins_with("Facade") and not str(node.name).begins_with("RoadMarkings"):
-		node.create_trimesh_collision()
+		Contact.add_collision(node)
 		count += 1
 	for child in node.get_children():
 		count += add_colliders(child)

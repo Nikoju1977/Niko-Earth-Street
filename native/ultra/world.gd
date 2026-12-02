@@ -1,5 +1,6 @@
 extends Node3D
 const Car = preload("res://vehicle.gd")
+const Contact = preload("res://road_contact.gd")
 const Scan = preload("res://scan_scene.gd")
 const Splats = preload("res://splat_bridge.gd")
 const Registration = preload("res://geo_splat_scene.gd")
@@ -257,7 +258,7 @@ func import_scene() -> bool:
 func add_colliders(node: Node) -> int:
 	var total := 0
 	if node is MeshInstance3D and node.mesh and not str(node.name).begins_with("Facade") and not str(node.name).begins_with("RoadMarkings"):
-		node.create_trimesh_collision()
+		Contact.add_collision(node)
 		total += 1
 	for child in node.get_children():
 		total += add_colliders(child)
@@ -357,6 +358,8 @@ func _process(delta: float) -> void:
 
 	if photo_stream != null:
 		hud.text += "\n%s · F6 %s · %d captures · %d gaussiennes" % ["STREAM SYNTHÉTIQUE" if photo_stream.synthetic else "STREAM PHOTO RECALÉ",Quality.NAMES[photo_quality.level],photo_stream.loaded.size(),photo_stream.total_points]
+
+	hud.text += "\nSol : %s" % str(car.get("road_surface"))
 
 func capture_frame() -> void:
 	await RenderingServer.frame_post_draw

@@ -1,5 +1,7 @@
 extends VehicleBody3D
 const Models = preload("res://detailed_models.gd")
+const Contact = preload("res://road_contact.gd")
+var road_surface := "unknown"
 var detailed_model := false
 var automatic_test := false
 var visual: Node3D
@@ -83,6 +85,7 @@ func _ready() -> void:
 			add_child(packed.instantiate())
 
 func _physics_process(delta: float) -> void:
+	update_surface(delta)
 	var throttle := float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_UP))
 	var reverse := float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN))
 	var left := float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_LEFT))
@@ -93,3 +96,19 @@ func _physics_process(delta: float) -> void:
 	steering = move_toward(steering,(left-right)*0.43/(1.0+speed*0.035),delta*2.5)
 	engine_force = 0.0 if speed > 52.0 else (throttle-reverse)*1050.0
 	brake = 42.0 if Input.is_physical_key_pressed(KEY_SPACE) else 0.0
+
+func update_surface(delta: float) -> void:
+	var counts: Dictionary = {}
+	for wheel in wheels:
+		if not wheel.is_in_contact():
+			continue
+		var body := wheel.get_contact_body()
+		var surface := Contact.label(body)
+		wheel.wheel_friction_slip = move_toward(wheel.wheel_friction_slip,Contact.slip(body),delta*8.0)
+		counts[surface] = int(counts.get(surface,0))+1
+	road_surface = "unknown"
+	var best := 0
+	for surface in counts:
+		if int(counts[surface])>best:
+			best=int(counts[surface])
+			road_surface=surface

@@ -56,6 +56,13 @@ jobs:
           Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_road_pbr.gd 2>&1 | tee "$RUNNER_TEMP/road-pbr.log"
           grep "ULTRA_ROAD_PBR materials=7 pass=true" "$RUNNER_TEMP/road-pbr.log"
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "$RUNNER_TEMP/road-pbr.log"; then exit 1; fi
+      - name: Validate physical wheel contact and road surface settings
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --script res://test_road_contact.gd 2>&1 | tee "$RUNNER_TEMP/road-contact.log"
+          grep -E 'ULTRA_SURFACE_CONTACT road=[2-4] gravel=[2-4] pass=true' "$RUNNER_TEMP/road-contact.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/road-contact.log"; then exit 1; fi
       - name: Simulate physical driving
         shell: bash
         run: |
@@ -102,6 +109,7 @@ jobs:
             ${{ runner.temp }}/pack.log
             ${{ runner.temp }}/pbr.log
             ${{ runner.temp }}/road-pbr.log
+            ${{ runner.temp }}/road-contact.log
             ${{ runner.temp }}/scan.log
 
   cc0-materials:
