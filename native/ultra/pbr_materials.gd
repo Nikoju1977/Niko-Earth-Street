@@ -1,7 +1,7 @@
 extends RefCounted
 # Shared triplanar PBR resources; scale is in world metres, independent of UVs.
 const ROOT = "res://assets/pbr/"
-const SURFACES = {"Terrain":"path","Roads":"asphalt","BuildingWalls":"plaster","RoadConcrete":"concrete","RoadPaving":"paving","RoadGravel":"gravel","RoadEarth":"earth"}
+const SURFACES = {"Terrain":"path","Roads":"asphalt","BuildingWalls":"plaster","RoadConcrete":"concrete","RoadPaving":"paving","RoadGravel":"gravel","RoadEarth":"earth","Sidewalks":"concrete","Kerbs":"concrete"}
 # Approximate physical tile repeats (world metres); not measured at each road.
 const UV_SCALE = {"asphalt":0.5,"concrete":0.5,"paving":0.43,"gravel":0.435,"earth":0.476,"path":0.33,"plaster":0.33}
 static var cache: Dictionary = {}

@@ -54,7 +54,7 @@ jobs:
         run: |
           set -o pipefail
           Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_road_pbr.gd 2>&1 | tee "$RUNNER_TEMP/road-pbr.log"
-          grep "ULTRA_ROAD_PBR materials=7 pass=true" "$RUNNER_TEMP/road-pbr.log"
+          grep "ULTRA_ROAD_PBR materials=9 pass=true" "$RUNNER_TEMP/road-pbr.log"
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "$RUNNER_TEMP/road-pbr.log"; then exit 1; fi
       - name: Validate physical wheel contact and road surface settings
         shell: bash

@@ -125,5 +125,34 @@ class TestMap(unittest.TestCase):
         b["properties"]["surface"]="concrete"
         self.assertEqual(build_features(*args)[1]["junction_fills"],0)
         self.assertTrue(build_features(*args)[0]["RoadConcrete"])
+    def test_explicit_sidewalks(self):
+        from sidewalk_geometry import sidewalks
+        a,b=(10.,50.),(90.,50.)
+        tags={"highway":"residential","sidewalk":"both","sidewalk:left:width":"2","sidewalk:width":"1.5","kerb:height":".1"}
+        tops,curbs,n,estimated=sidewalks(a,b,6,tags,10,100,100,lambda x,z:0.)
+        self.assertEqual((n,estimated),(2,0))
+        self.assertTrue(tops and curbs)
+        zs=[v[2] for tri in tops for v in tri]
+        self.assertAlmostEqual(min(zs),45.)
+        self.assertAlmostEqual(max(zs),54.5)
+        self.assertTrue(all(abs(v[1]-.16)<1e-8 for tri in tops for v in tri))
+        self.assertTrue(all(abs(v[2]-47.)<1e-8 or abs(v[2]-53.)<1e-8 for tri in curbs for v in tri))
+        self.assertAlmostEqual(min(v[1] for tri in curbs for v in tri),.06)
+        for tag in ("no","separate",None):
+            result=sidewalks(a,b,6,{"highway":"residential","sidewalk":tag},10,100,100,lambda x,z:0.)
+            self.assertEqual(result,([],[],0,0))
+        result=sidewalks(a,b,6,{"highway":"residential","sidewalk":"left"},10,100,100,lambda x,z:0.)
+        self.assertEqual(result[2:],(1,1))
+    def test_sidewalk_seam(self):
+        from sidewalk_geometry import sidewalks
+        a,b=(-30.,50.),(430.,50.)
+        tags={"highway":"residential","sidewalk":"both"}
+        left=sidewalks(a,b,6,tags,10,200,200,lambda x,z:0.)
+        right=sidewalks((a[0]-200,a[1]),(b[0]-200,b[1]),6,tags,10,200,200,lambda x,z:0.)
+        for k in (0,1):
+            def edge(tris,x):
+                return sorted({(round(p[1],6),round(p[2],6)) for tri in tris for p in tri if abs(p[0]-x)<1e-8})
+            self.assertTrue(edge(left[k],200))
+            self.assertEqual(edge(left[k],200),edge(right[k],0))
 if __name__=="__main__":
     unittest.main()

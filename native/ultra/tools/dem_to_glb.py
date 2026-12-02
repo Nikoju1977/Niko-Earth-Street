@@ -97,7 +97,7 @@ def convert(source, output, crs, provenance, license_id, synthetic=False, featur
             gltf["nodes"][1]["rotation"]=[0,math.sin(yaw/2),0,math.cos(yaw/2)]
             meta["spawn_kind"]="mapped_road"
         else:meta["spawn_kind"]="terrain_default"
-        colors={"RoadConcrete":[.38,.36,.33,1],"RoadPaving":[.30,.26,.23,1],"RoadGravel":[.39,.34,.27,1],"RoadEarth":[.28,.19,.12,1],"RoadMarkings":[.82,.82,.78,1],"Roads":[.075,.078,.082,1],"BuildingWalls":[.57,.51,.43,1],"BuildingRoofs":[.24,.15,.12,1],"FacadeFrames":[.72,.69,.62,1],"FacadeGlazing":[.065,.13,.19,1],"FacadeDoors":[.16,.09,.055,1]}
+        colors={"Sidewalks":[.42,.41,.38,1],"Kerbs":[.5,.49,.46,1],"RoadConcrete":[.38,.36,.33,1],"RoadPaving":[.30,.26,.23,1],"RoadGravel":[.39,.34,.27,1],"RoadEarth":[.28,.19,.12,1],"RoadMarkings":[.82,.82,.78,1],"Roads":[.075,.078,.082,1],"BuildingWalls":[.57,.51,.43,1],"BuildingRoofs":[.24,.15,.12,1],"FacadeFrames":[.72,.69,.62,1],"FacadeGlazing":[.065,.13,.19,1],"FacadeDoors":[.16,.09,.055,1]}
         for name,tris in groups.items():
             pos_data,nor_data,uv_data=mesh_data(tris)
             if not pos_data: continue

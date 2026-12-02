@@ -1,6 +1,6 @@
 extends RefCounted
 # Simulation tuning values, not measured tyre/road friction coefficients.
-const SURFACES = {"Roads":"road_generic","RoadConcrete":"concrete","RoadPaving":"paving","RoadGravel":"gravel","RoadEarth":"earth"}
+const SURFACES = {"Roads":"road_generic","RoadConcrete":"concrete","RoadPaving":"paving","RoadGravel":"gravel","RoadEarth":"earth","Sidewalks":"concrete","Kerbs":"concrete"}
 const SLIP = {"road_generic":2.4,"concrete":2.3,"paving":1.9,"gravel":1.45,"earth":1.2,"unknown":2.4}
 static func add_collision(mesh: MeshInstance3D) -> void:
 	var before := mesh.get_children()

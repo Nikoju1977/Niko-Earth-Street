@@ -5,6 +5,7 @@ from facade_geometry import details
 from road_seam import road_strip,center_interval
 from road_markings import center_marks
 from road_junction import surface_group,join
+from sidewalk_geometry import sidewalks
 
 def number(value, default):
     try:
@@ -17,7 +18,7 @@ def build_features(data,nx,ny,d,east,north,rows,base):
     if data.get("type")!="FeatureCollection":
         raise ValueError("expected FeatureCollection")
     groups={"Roads":[], "BuildingWalls":[], "BuildingRoofs":[]}
-    counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0,gabled_roofs=0,estimated_roof_heights=0,unsupported_roof_shapes=0,estimated_windows=0,estimated_doors=0,facade_budget_omissions=0,road_spawn=None,illustrative_marking_segments=0,marking_budget_omissions=0,junction_fills=0,surface_counts={},unclassified_surface_segments=0)
+    counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0,gabled_roofs=0,estimated_roof_heights=0,unsupported_roof_shapes=0,estimated_windows=0,estimated_doors=0,facade_budget_omissions=0,road_spawn=None,illustrative_marking_segments=0,marking_budget_omissions=0,junction_fills=0,surface_counts={},unclassified_surface_segments=0,sidewalk_sides=0,estimated_sidewalk_dimensions=0,sidewalk_budget_omissions=0)
     junctions={}
     def local(q):
         x,z=float(q[0])-east,north-float(q[1])
@@ -66,7 +67,7 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                 if width>30: raise ValueError("unsupported width")
                 points=[(float(q[0])-east,north-float(q[1])) for q in coords]; tris=[]
                 if not all(math.isfinite(v) for pt in points for v in pt):raise ValueError("invalid road coordinates")
-                spawn_candidates=[]; marks=[]; arms=[]
+                spawn_candidates=[]; marks=[]; arms=[]; walks=[]; curbs=[]; walk_count=walk_estimated=0
                 group=surface_group(p)
                 node_ids=f.get("node_ids",[])
                 layer=str(p.get("layer","0"))
@@ -92,6 +93,9 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                         for nid,start,end in [(node_ids[k],a,b),(node_ids[k+1],b,a)]:
                             if isinstance(nid,int) and not isinstance(nid,bool):arms.append((nid,(start,end,width,group)))
                     marks.extend(center_marks(a,b,width,p,d,(nx-1)*d,(ny-1)*d,h))
+                    walk,kerb,n,estimated_dims=sidewalks(a,b,width,p,d,(nx-1)*d,(ny-1)*d,h)
+                    walks.extend(walk);curbs.extend(kerb)
+                    walk_count+=n;walk_estimated+=estimated_dims
                 if not tris: raise ValueError("empty road")
                 groups.setdefault(group,[]).extend(tris);counts["roads"]+=1;counts["estimated_widths"]+=int(estimated)
                 counts["surface_counts"][group]=counts["surface_counts"].get(group,0)+1
@@ -102,6 +106,13 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                         groups.setdefault("RoadMarkings",[]).extend(marks)
                         counts["illustrative_marking_segments"]+=1
                     else:counts["marking_budget_omissions"]+=1
+                if walks:
+                    if len(groups.get("Sidewalks",[]))+len(groups.get("Kerbs",[]))+len(walks)+len(curbs)<=30000:
+                        groups.setdefault("Sidewalks",[]).extend(walks)
+                        groups.setdefault("Kerbs",[]).extend(curbs)
+                        counts["sidewalk_sides"]+=walk_count
+                        counts["estimated_sidewalk_dimensions"]+=walk_estimated
+                    else:counts["sidewalk_budget_omissions"]+=1
                 for candidate in spawn_candidates:
                     if counts["road_spawn"] is None or candidate["segment_m"]>counts["road_spawn"]["segment_m"]:
                         counts["road_spawn"]=candidate

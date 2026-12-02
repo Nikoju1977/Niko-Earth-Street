@@ -13,7 +13,7 @@ func run_test() -> void:
 		mesh.mesh=BoxMesh.new()
 		scene.add_child(mesh)
 	var applied := PBR.apply(scene)
-	ok = applied==7
+	ok = applied==9
 	for mesh: MeshInstance3D in scene.get_children():
 		var label: String = PBR.SURFACES[str(mesh.name)]
 		var material := mesh.material_override as StandardMaterial3D
