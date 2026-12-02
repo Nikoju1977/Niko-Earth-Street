@@ -25,6 +25,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Self-test independent native QA runner
+        working-directory: native/ultra/tools
+        run: python3 run_native_qa.py --self-test
       - name: Verify reproducible avatar geometry and skinning
         working-directory: native/ultra/tools
         run: node generate_avatar.mjs ../assets/avatar.glb --verify

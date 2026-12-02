@@ -25,6 +25,7 @@ def self_test():
     assert not result_for(0, "SCRIPT ERROR\nULTRA_OK pass=true", "ULTRA_OK pass=true")
     assert not result_for(0, "ULTRA_OK pass=false", "ULTRA_OK pass=true")
     assert not result_for(124, "", "ULTRA_OK pass=true")
+    assert not result_for(0, "SCRIPT ERROR\nULTRA_OK pass=true", "ULTRA_OK pass=true")
     print("ULTRA_QA_RUNNER cases=16 self_test=true")
 
 def run(args, cwd, log, timeout=120):
@@ -44,32 +45,48 @@ def main():
     p.add_argument("--godot", default=os.environ.get("GODOT_BIN", "godot"))
     p.add_argument("--output", type=Path, default=Path("native-qa-results"))
     p.add_argument("--self-test", action="store_true")
+    p.add_argument("--preflight-only", action="store_true", help="Validate assets and conversion without Godot; never report native tests passed.")
     args = p.parse_args()
     self_test()
     if args.self_test:
         return 0
     godot = shutil.which(args.godot)
-    if not godot:
-        p.error("Godot executable not found; supply --godot /path/to/Godot")
-    godot = str(Path(godot).resolve())
+    godot = str(Path(godot).resolve()) if godot else None
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     source = Path(__file__).resolve().parents[1]
     repo = source.parents[1]
     py = sys.executable
-    summary = {"status": "blocked", "tests": [], "preparation": []}
+    summary = {"status": "blocked", "mode": "preflight" if args.preflight_only else "native",
+               "tests": [], "preparation": [], "native_validated": False}
     try:
+        # Publish blocked status even when a previous run left a green report.
+        (output/"summary.json").write_text(json.dumps(summary,indent=2)+"\n",encoding="utf-8")
+        if not args.preflight_only and not godot:
+            summary["reason"] = "Godot 4.4.1 executable not found"
+            print("BLOCKED: install Godot 4.4.1 or use --preflight-only")
+            return 2
         with tempfile.TemporaryDirectory(prefix="niko-native-qa-") as temp:
             clone = Path(temp)/"repo"
             project = clone/"native"/"ultra"
-            shutil.copytree(source, project, ignore=shutil.ignore_patterns(
+            ignored = shutil.ignore_patterns(
                 ".godot", "__pycache__", "survey.glb", "survey.glb.import", "survey.source.json",
                 "world", "scan", "pbr", "models", "car.glb", "car.glb.import",
-                "splat", "registered"))
+                "splat", "registered", "native-qa-results", "qa-results")
+            def skip(directory, names):
+                excluded = set(ignored(directory, names))
+                for name in names:
+                    child = Path(directory)/name
+                    if child.resolve() == output or child.is_symlink():
+                        excluded.add(name)
+                return excluded
+            if output == source or output == source/"tools" or output == source/"assets":
+                summary["reason"] = "Use a dedicated results directory, not a project directory"
+                return 2
+            shutil.copytree(source, project, ignore=skip)
             shutil.copytree(repo/"photoreal", clone/"photoreal", ignore=shutil.ignore_patterns("__pycache__"))
             tools = project/"tools"
             steps = [
-                ("godot-version", [godot, "--version"], project, r"^4\.4\.1"),
                 ("avatar-reproducible", ["node","generate_avatar.mjs","../assets/avatar.glb","--verify"], tools, None),
                 ("avatar-manifest", [py,"-c",'from pathlib import Path; import json; from avatar_preflight import inspect; p=Path("../assets/avatar.glb"); a=inspect(p); m=json.loads(p.with_suffix(".source.json").read_text()); assert all(a[k]==m[k] for k in ("sha256","bytes","vertices","triangles","clips"))'], tools, None),
                 ("python-tests", [py,"-m","unittest","-v","test_avatar_preflight","test_global_sector","test_world_pack","test_vegetation","test_osm_source","test_osm_extract","test_street_furniture","test_traffic_routes","test_dem_to_glb","test_map_geometry","test_scan_bundle"], tools, None),
@@ -79,8 +96,10 @@ def main():
                 ("survey", [py,"dem_to_glb.py","fixture.asc","../assets/survey.glb","--crs","EPSG:2154","--source-url","synthetic CI fixture","--license","CC0","--synthetic","--features","map.json","--feature-source","synthetic map fixture","--feature-license","CC0"], tools, None),
                 ("scan-fixture", [py,"-c",'from pathlib import Path; from test_scan_bundle import fixture; fixture(Path("../assets/scan"))'], tools, None),
                 ("pbr-fixture", [py,"prepare_pbr.py","--fixture"], tools, None),
-                ("import", [godot,"--headless","--path",".","--rendering-method","gl_compatibility","--editor","--import","--quit"], project, None),
             ]
+            if not args.preflight_only:
+                steps.insert(0, ("godot-version", [godot, "--version"], project, r"^4\.4\.1(?:\.|$)"))
+                steps.append(("import", [godot,"--headless","--path",".","--rendering-method","gl_compatibility","--editor","--import","--quit"], project, None))
             for name, command, cwd, pattern in steps:
                 rc, log = run(command,cwd,output/f"prepare-{name}.log",180)
                 ok = rc == 0 and not SCRIPT_ERROR.search(log) and (pattern is None or re.search(pattern,log))
@@ -88,6 +107,10 @@ def main():
                 if not ok:
                     print(f"BLOCKED: {name}; see {output}")
                     return 2
+            if args.preflight_only:
+                summary["status"] = "preflight_passed"
+                print("Asset/conversion preflight passed. Native Godot tests NOT run.")
+                return 0
             for test in TESTS:
                 rc, log = run([godot,*test["args"]],project,output/test["log"],test["timeout"])
                 passed = result_for(rc,log,test["pattern"])
@@ -95,6 +118,7 @@ def main():
                 print(test["id"],"PASS" if passed else "FAIL",flush=True)
             passed = len(summary["tests"]) == 16 and all(t["passed"] for t in summary["tests"])
             summary["status"] = "passed" if passed else "failed"
+            summary["native_validated"] = passed
             return 0 if passed else 1
     finally:
         (output/"summary.json").write_text(json.dumps(summary,indent=2)+"\n",encoding="utf-8")
