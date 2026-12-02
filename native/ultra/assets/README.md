@@ -191,3 +191,6 @@ Le lanceur Python 3.10+ `tools/run_native_qa.py` reproduit les seize commandes e
 
 ## Contrôle binaire GLB (lot 49)
 Le prévalidateur vérifie les limites, l'alignement et le pas des accessors, y compris les accessors inutilisés. Formats pris en charge : SCALAR, VEC2, VEC3, VEC4, MAT4 non sparse. Les trois tests unittest ont réussi sur une copie locale du code modifié (fixtures synthétiques, pas un rendu Godot). Cas négatifs supplémentaires : dépassement, désalignement, stride insuffisant, accessor inutilisé hors limites; frontière interleaved testée. L'audit indépendant du générateur V3 a également réussi. Ce contrôle structurel ne remplace pas un validateur glTF complet ni les tests du moteur.
+
+## Locomotion adaptative (lot 50)
+Les transitions repos/marche et marche/course utilisent des seuils distincts pour limiter les oscillations. La cadence des clips s'adapte à la vitesse mesurée (marche référence 2,4 m/s, course 4,8 m/s), avec variation progressive et cadence normale en l'air. Le modèle de secours interpole également l'amplitude et la fréquence de marche/course. Les tests existants sont étendus aux seuils, à la cadence et au saut. Ce réglage n'est pas une synchronisation IK des pieds; glissement résiduel possible. Aucun résultat Godot disponible à la création du commit.

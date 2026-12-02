@@ -14,6 +14,8 @@ var imported:=false
 var allow_import:=true
 var phase:=0.0
 var blend:=0.0
+var gait_mix:=0.0
+var playback_rate:=1.0
 var current_clip: StringName=&""
 
 static func pivot(parent: Node3D,pos: Vector3) -> Node3D:
@@ -95,21 +97,37 @@ func try_import() -> bool:
 	fallback.hide()
 	return true
 
+# Separate enter/leave thresholds avoid flickering at walking/running boundaries.
+static func locomotion_clip(previous: StringName,speed: float,grounded: bool,vertical_speed: float) -> StringName:
+	if not grounded:return &"jump" if vertical_speed>0.0 else &"fall"
+	if speed<=.10 or (previous==&"idle" and speed<.20):return &"idle"
+	if speed>=3.4 or (previous==&"run" and speed>3.0):return &"run"
+	return &"walk"
+
+static func target_rate(clip: StringName,speed: float) -> float:
+	if clip==&"walk":return clampf(speed/2.4,.4,1.5)
+	if clip==&"run":return clampf(speed/4.8,.6,1.35)
+	return 1.0
+
 func animate(dt: float,speed: float,grounded: bool,vertical_speed: float) -> void:
 	if not is_finite(dt) or dt<=0.0 or not is_finite(speed) or not is_finite(vertical_speed):return
+	dt=minf(dt,.1)
+	speed=maxf(speed,0.)
+	var clip:=locomotion_clip(current_clip,speed,grounded,vertical_speed)
+	var running:=clip==&"run"
 	var stride:=clampf(speed/2.4,0.,1.)
 	blend=move_toward(blend,stride,dt*5.)
-	var running:=speed>3.1
-	var clip: StringName=&"idle"
-	if not grounded:clip=&"jump" if vertical_speed>0.0 else &"fall"
-	elif speed>.15:clip=&"run" if running else &"walk"
+	gait_mix=move_toward(gait_mix,1.0 if running else 0.0,dt*4.)
+	var rate_target:=target_rate(clip,speed)
+	playback_rate=move_toward(playback_rate,rate_target,dt*4.)
 	if imported:
 		if current_clip!=clip:
-			animation_player.play(clip,.18)
+			animation_player.play(clip,.18 if grounded else .10)
 			current_clip=clip
+		animation_player.speed_scale=playback_rate if grounded else 1.0
 		return
-	phase=fposmod(phase+dt*TAU*(1.85 if running else 1.25)*blend,TAU)
-	var amplitude: float=.64 if running else .38
+	phase=fposmod(phase+dt*TAU*lerpf(1.25,1.85,gait_mix)*playback_rate*blend,TAU)
+	var amplitude: float=lerpf(.38,.64,gait_mix)
 	hips.position.y=.88+absf(sin(phase))*.035*blend if grounded else .88
 	for i in range(2):
 		var wave:=sin(phase+PI*i)
