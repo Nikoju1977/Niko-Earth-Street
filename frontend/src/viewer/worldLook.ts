@@ -13,3 +13,9 @@ export function withSceneExposure<T>(renderer:{toneMappingExposure:number},scene
  renderer.toneMappingExposure=SCENE_EXPOSURE[scene];
  try{return render();}finally{renderer.toneMappingExposure=previous;}
 }
+
+// A small, cool fill preserves silhouettes under cloud and rain without turning night into day.
+export function nightReadability(lantern: number) {
+ const blend = lantern >= 5 ? 1 : Math.max(0, (lantern - 3.2) / 1.8);
+ return {blend, ambientFloor: 0.58 * blend};
+}

@@ -670,3 +670,37 @@
   width:64px;height:64px;bottom:calc(var(--touch-bottom) + 88px);
  }
 }
+
+/* Play-first touch HUD. Primary modes stay visible even when the tool drawer is closed. */
+.raus-world .world-more-tools,.raus-world .world-source-summary,.raus-world .world-walk-camera svg{display:none}
+@media (max-width:1050px) {
+ .raus-world.niko-quick-ui[data-touch=true] .niko-dock {
+  display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:44px;
+  overflow:visible;gap:3px;padding:3px;
+  width:calc(100% - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right)));
+ }
+ .raus-world.niko-quick-ui[data-touch=true] .niko-dock button {
+  min-width:0;width:100%;height:44px;padding:2px;white-space:normal;
+ }
+ .raus-world.niko-quick-ui[data-touch=true] .niko-dock button span {
+  white-space:normal;overflow-wrap:normal;line-height:1.04;font-size:10px;
+ }
+ .raus-world.niko-quick-ui[data-touch=true] .niko-dock .world-more-tools{display:grid}
+ .raus-world.niko-quick-ui[data-touch=true][data-more-tools=false] .niko-dock button:not([data-quick],.world-more-tools){display:none}
+ .raus-world.niko-quick-ui[data-touch=true] .niko-mode-strip{max-width:42%;min-height:26px}
+ .raus-world.niko-quick-ui[data-touch=true] .niko-mode-strip strong{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .raus-world.niko-quick-ui[data-touch=true]:is([data-mode=walk],[data-mode=interior]) .niko-mode-strip span{display:none}
+ .raus-world.niko-quick-ui[data-touch=true] .world-source-summary{display:flex;align-items:center;gap:4px;padding-inline:4px}
+ .raus-world.niko-quick-ui[data-touch=true] .world-source-summary :is(a,button){pointer-events:auto;font:inherit;font-size:10px;color:#d0dfeb;text-shadow:0 1px 3px #000;background:#07121be8;border-radius:8px;padding:6px;min-height:28px}
+ .raus-world.niko-quick-ui[data-touch=true] .world-source-summary button{min-width:56px}
+ .raus-world.niko-quick-ui[data-touch=true] [data-testid=world-header] [data-testid=hud-attribution]{
+  width:auto;max-width:min(100%,360px);white-space:normal;overflow:visible;padding:6px 8px;line-height:1.75;color:#e0e9f2;
+ }
+ .raus-world.niko-quick-ui[data-touch=true][data-sources=false] [data-testid=world-header] [data-testid=hud-attribution]{display:none}
+ .raus-world.niko-quick-ui[data-touch=true] .world-walk-camera{display:grid;place-items:center;width:44px;height:44px;padding:0}
+ .raus-world.niko-quick-ui[data-touch=true] .world-walk-camera svg{display:block;width:19px;height:19px}
+ .raus-world.niko-quick-ui[data-touch=true] .world-walk-camera span{display:none}
+}
+@media (max-height:480px) and (orientation:landscape) {
+ .raus-world.niko-quick-ui[data-touch=true][data-more-tools=true] .niko-dock{grid-template-columns:repeat(9,minmax(0,1fr))}
+}

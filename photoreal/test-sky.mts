@@ -14,3 +14,24 @@ test("agent atmosphere: no below-horizon solar glow and normalized directions",(
 import {manualAtmosphere,normalizeManual,MANUAL_WEATHER} from "../frontend/src/viewer/weather.ts";
 test("manual weather distinguishes every condition, local solar time and precipitation intensity",()=>{const date=new Date("2026-06-21T12:00:00Z");for(const kind of Object.keys(MANUAL_WEATHER)){const w=manualAtmosphere({kind,hour:12,intensity:.8,wind:30},47.55,-1.4,date);assert(w.label.startsWith("Simulation"));assert(w.elev>50);assert.equal(w.windSpeed,30);assert.equal(w.storm,kind==="storm");assert.equal(w.foggy,kind==="fog");assert.equal(w.precip,kind==="snow"?"snow":kind==="rain"||kind==="storm"?"rain":"none");}assert(manualAtmosphere({hour:0},47.55,-1.4,date).elev<0);assert.equal(manualAtmosphere({kind:"storm",intensity:0},0,0,date).storm,false);assert.equal(manualAtmosphere({kind:"rain",intensity:0},0,0,date).precip,"none");});
 test("manual weather sanitizes invalid and extreme inputs",()=>{assert.deepEqual(normalizeManual({hour:Infinity,kind:"__proto__",intensity:-2,wind:999}),{hour:12,kind:"clear",intensity:0,wind:90});const w=manualAtmosphere({hour:23.75},NaN,Infinity,new Date(NaN));assert(Number.isFinite(w.elev)&&Number.isFinite(w.az));assert(w.label.includes("23:45"));});
+
+import {nightReadability} from "../frontend/src/viewer/worldLook.ts";
+test("night fill leaves daytime and dusk unchanged and tapers to a bounded moonlight floor",()=>{
+ assert.deepEqual(nightReadability(.2),{blend:0,ambientFloor:0});
+ assert.deepEqual(nightReadability(3.2),{blend:0,ambientFloor:0});
+ assert(nightReadability(4).ambientFloor>0&&nightReadability(4).ambientFloor<.58);
+ assert.deepEqual(nightReadability(5),{blend:1,ambientFloor:.58});
+ assert.deepEqual(nightReadability(10),nightReadability(5));
+});
+
+import {inferResidentialRoof,inferredRoofFinish} from "../frontend/src/viewer/landscapeDetail.ts";
+test("roof fallback keeps courtyard wings safe and varies plausible silhouettes and regional finish",()=>{
+ const rectangle=[[0,0],[12,0],[12,8],[0,8]] as const;
+ assert.equal(inferResidentialRoof(rectangle,.25),"gable");
+ assert.equal(inferResidentialRoof(rectangle,.85),"hip");
+ assert.equal(inferResidentialRoof([[0,0],[12,0],[12,3],[3,3],[3,9],[0,9]],.25),"flat");
+ assert.equal(inferResidentialRoof([[0,0],[12,0],[8,8],[0,8]],.25),"hip");
+ assert.equal(inferredRoofFinish(47.55,-1.4,.4),"slate");
+ assert.equal(inferredRoofFinish(43,3,.4),"tile");
+ assert.equal(inferredRoofFinish(47.55,-1.4,.9),"tile");
+});

@@ -1,7 +1,7 @@
 import {HOUSE_STYLES,selectHouseStyle,inferredRoofHeight} from "./houseStyle";
 import {cleanRoadPoints,interiorPortal,roadNormal} from "./roadGeometry";
 import {roadClearance} from "./roadClearance";
-import {wallUV} from "./landscapeDetail";
+import {wallUV, inferResidentialRoof, inferredRoofFinish } from "./landscapeDetail";
 // Builds 3D geometry for a map tile off the main thread so walking/flying never stutters.
 import { ShapeUtils, Vector2 } from "three";
 import { apiGet, tileVersion } from "@/lib/api";
@@ -96,6 +96,7 @@ const pal = (list: string[]) => list.map(lin);
 const FACADES = pal(["#efe6d2", "#e8d8b8", "#f2e2c4", "#d9cbb0", "#ebcfa5", "#f0d7c8", "#dcdfd8", "#cdbb9f", "#e8e2d4", "#f3e9c6", "#d6c3a5"]);
 const CITY_FACADES = pal(["#e6dcc8", "#dccfb7", "#e9e2d2", "#d2c6b0", "#c9c1b5"]);
 const TILE_ROOFS = pal(["#9c4a32", "#8a3f2b", "#a5583a", "#7d4433", "#b0603f", "#6e3b2e", "#5d6168"]);
+const SLATE_ROOFS = pal(["#515964", "#414957", "#636167", "#57565a"]);
 const FLAT_ROOFS = pal(["#8b8f93", "#7d8085", "#9a9a95", "#6f7377"]);
 const CHURCH_WALL = lin("#d79f88");
 const CHURCH_ROOF = lin("#66707b");
@@ -259,6 +260,21 @@ function hipRoof(acc: Acc, ring: Pt[], f: Frame, y: number, rh: number, c: numbe
     const pj = [ring[j][0], y, ring[j][1]];
     tri(acc, pi, pj, q[j], c);
     tri(acc, pi, q[j], q[i], c);
+  }
+}
+
+function gableRoof(acc:Acc, ends:Acc, ring:Pt[], f:Frame, y:number, rise:number, color:number[], wall:number[]) {
+  const section=ring.map(p=>{const [x,z]=fromUV(f,p[0]*f.ax+p[1]*f.az,f.cv);return [x,y+rise,z];});
+  for(let i=0;i<ring.length;i++){
+    const j=(i+1)%ring.length,a=ring[i],b=ring[j];
+    const p=[a[0],y,a[1]],q=[b[0],y,b[1]],ra=section[i],rb=section[j];
+    if(Math.abs((a[0]-b[0])*f.ax+(a[1]-b[1])*f.az)<f.W*.08){
+      tri(ends,q,p,ra,wall);
+      tri(ends,q,ra,rb,wall);
+    }else{
+      tri(acc,p,q,rb,color);
+      tri(acc,p,rb,ra,color);
+    }
   }
 }
 
@@ -949,6 +965,8 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   };
 
   // Buildings (sitting on the terrain: base = lowest ground point of the footprint)
+  const wx=(t.x+.5)/2**t.z, wy=(t.y+.5)/2**t.z;
+  const tileLat=Math.atan(Math.sinh(Math.PI*(1-2*wy)))*180/Math.PI,tileLon=wx*360-180;
   for (const b of t.buildings) {
     const outer = ring(b.rings[0]);
     if (outer.length < 3) continue;
@@ -1045,11 +1063,14 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
 
     const pitched = holes.length === 0 && b.mh < 0.5 && area > 12 && area < 650 && rel <= 18 && outer.length <= 40;
     const roofPick = hash(seed * 1e6, 7);
-    if (pitched) {
+    const shape=pitched?inferResidentialRoof(outer,seed):"flat";
+    if (shape!=="flat") {
       const f = principalFrame(outer);
       const rh = residential ? Math.max(.3,Math.min(7,f.W*style.roofPitch)) : inferredRoofHeight(f.W,seed);
-      const rc = TILE_ROOFS[Math.floor(roofPick * TILE_ROOFS.length)];
-      hipRoof(roofs, outer, f, top, rh, rc);
+      const palette=inferredRoofFinish(tileLat,tileLon,roofPick)==="slate"?SLATE_ROOFS:TILE_ROOFS;
+      const rc=palette[Math.floor(hash(seed*1e6,11)*palette.length)];
+      if(shape==="gable")gableRoof(roofs,plainWalls,outer,f,top,rh,rc,facade);
+      else hipRoof(roofs, outer, f, top, rh, rc);
     } else {
       const rc = FLAT_ROOFS[Math.floor(seed * FLAT_ROOFS.length)];
       flatPolygon(roofs, outer, holes, top, rc);
