@@ -159,6 +159,7 @@ func _ready() -> void:
 	car.rotation.y = spawn_yaw
 	car.set("automatic_test",smoke)
 	car.set("damage_enabled",vehicle_damage)
+	car.set("door_preview_enabled","--door-preview" in OS.get_cmdline_user_args() or "--driver-preview" in OS.get_cmdline_user_args())
 	add_child(car)
 	initial = car.position
 	cam = Camera3D.new()
@@ -323,6 +324,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if vehicle_damage and (walk==null or not walk.active()):car.call("repair_damage")
 
 func reset_car() -> void:
+	if car!=null and car.has_method("close_doors"):car.call("close_doors")
 	car.position = spawn
 	car.rotation = Vector3(0,spawn_yaw,0)
 	car.linear_velocity = Vector3.ZERO

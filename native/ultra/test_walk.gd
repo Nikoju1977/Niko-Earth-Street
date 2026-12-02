@@ -27,6 +27,7 @@ func run_test() -> void:
 	scene.add_child(floor)
 	var car:=Car.new()
 	car.gravity_scale=0.0
+	car.door_preview_enabled=true
 	car.position=Vector3(0,.8,0)
 	scene.add_child(car)
 	var session:=Walk.new()
@@ -51,6 +52,15 @@ func run_test() -> void:
 		print("ULTRA_WALK exit=false pass=false")
 		quit(1)
 		return
+	if car.doors==null or not car.visual.visible:
+		print("ULTRA_WALK door preview missing")
+		quit(1)
+		return
+	car.doors.advance(.1,false)
+	ok=ok and car.doors.hinges.size()==2 and car.doors.angles[0]>.25 and is_zero_approx(car.doors.angles[1])
+	ok=ok and car.doors.hinges[0].rotation.y>0.0
+	for i in range(20):car.doors.advance(.1,false)
+	ok=ok and is_zero_approx(car.doors.angles[0])
 	var initial:=session.walker.global_position
 	for i in range(120):
 		await physics_frame
@@ -69,5 +79,14 @@ func run_test() -> void:
 	await physics_frame
 	var entered:=session.enter_car()
 	ok=ok and entered and not car.freeze and not session.active()
+	car.doors.advance(.1,false)
+	ok=ok and car.doors.angles[0]>.25
+	for i in range(5):car.doors.advance(.1,true)
+	ok=ok and is_zero_approx(car.doors.angles[0])
+	car.pulse_door(1)
+	car.doors.advance(.1,false)
+	ok=ok and car.doors.hinges[1].rotation.y<0.0
+	car.close_doors()
+	ok=ok and is_zero_approx(car.doors.angles[1])
 	print("ULTRA_WALK exit=",exited," distance=",distance," entry=",entered," pass=",ok)
 	quit(0 if ok else 1)
