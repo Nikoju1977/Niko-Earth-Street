@@ -1,5 +1,8 @@
 extends Node3D
 const Car = preload("res://vehicle.gd")
+const Models = preload("res://detailed_models.gd")
+var smoke_assets := false
+var detailed_trees := 0
 const Streamer = preload("res://sector_streamer.gd")
 const PBR = preload("res://pbr_materials.gd")
 var pbr_applied := 0
@@ -22,10 +25,11 @@ var spawn := Vector3(0,0.8,-150)
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
+	smoke_assets = "--smoke-assets" in OS.get_cmdline_user_args()
 	smoke_pbr = "--smoke-pbr" in OS.get_cmdline_user_args()
 	smoke_pack = "--smoke-pack" in OS.get_cmdline_user_args()
 	smoke_survey = "--smoke-survey" in OS.get_cmdline_user_args() or smoke_pbr
-	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey or smoke_pack
+	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey or smoke_pack or smoke_assets
 	rng.seed = 12345
 	lighting()
 	if not smoke or smoke_pack:
@@ -121,6 +125,16 @@ func test_world() -> void:
 	for i in range(90):
 		var x := rng.randf_range(30,220)*(-1 if i%2==0 else 1)
 		var z := rng.randf_range(-420,420)
+		var imported := Models.tree_scene(i)
+		if imported != null:
+			var model := imported.instantiate() as Node3D
+			if model != null:
+				model.position = Vector3(x,0,z)
+				model.scale = Vector3.ONE*rng.randf_range(0.35,0.65)
+				model.rotation.y = rng.randf_range(0,TAU)
+				add_child(model)
+				detailed_trees += 1
+				continue
 		var tree := MeshInstance3D.new()
 		var cone := CylinderMesh.new()
 		cone.top_radius = 0
@@ -198,6 +212,9 @@ func _physics_process(delta: float) -> void:
 	if smoke and elapsed > 7.0:
 		var distance := car.position.distance_to(initial)
 		var passed := distance > 2.0 and car.position.y > spawn.y-10.0 and car.position.is_finite()
+		if smoke_assets:
+			passed = passed and bool(car.get("detailed_model")) and detailed_trees > 0
+			print("ULTRA_MODELS car=",car.get("detailed_model")," trees=",detailed_trees," pass=",passed)
 		if smoke_pbr:
 			passed = passed and pbr_applied >= 3
 			print("ULTRA_PBR applied=",pbr_applied," pass=",passed)

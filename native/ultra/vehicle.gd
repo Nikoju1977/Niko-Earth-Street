@@ -1,4 +1,6 @@
 extends VehicleBody3D
+const Models = preload("res://detailed_models.gd")
+var detailed_model := false
 var automatic_test := false
 var visual: Node3D
 var wheels: Array[VehicleWheel3D] = []
@@ -73,7 +75,8 @@ func _ready() -> void:
 			hub.rotation.z = PI/2.0
 			hub.material_override = chrome
 			w.add_child(hub)
-	if ResourceLoader.exists("res://assets/car.glb"):
+	detailed_model = Models.attach(self,visual)
+	if not detailed_model and ResourceLoader.exists("res://assets/car.glb"):
 		var packed := load("res://assets/car.glb") as PackedScene
 		if packed:
 			visual.visible = false
