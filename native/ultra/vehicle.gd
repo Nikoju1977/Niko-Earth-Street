@@ -7,6 +7,8 @@ var damage := Damage.new()
 const Crumple = preload("res://vehicle_crumple.gd")
 var crumple := Crumple.new()
 var previous_crush := Vector4.ZERO
+var paint_material: StandardMaterial3D
+var custom_paint: Array[StandardMaterial3D]=[]
 var road_surface := "unknown"
 var detailed_model := false
 var automatic_test := false
@@ -44,6 +46,7 @@ func _ready() -> void:
 	visual = Node3D.new()
 	add_child(visual)
 	var paint := material(Color(0.025,0.028,0.034),0.25,0.65)
+	paint_material=paint
 	var glass := material(Color(0.08,0.15,0.2),0.16,0.25)
 	var chrome := material(Color(0.66,0.68,0.7),0.22,0.9)
 	var rubber := material(Color(0.025,0.025,0.025),0.95)
@@ -138,9 +141,32 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	damage.advance(state.step,impulse.length(),mass,state.transform.basis.inverse()*impulse)
 
 func repair_damage() -> bool:
-	return damage_enabled and damage.repair(linear_velocity.length())
+	if not damage_enabled or not damage.repair(linear_velocity.length()):return false
+	crumple.update(damage.crush)
+	previous_crush=damage.crush
+	return true
 
 func _process(_delta: float) -> void:
 	if damage_enabled and previous_crush!=damage.crush:
 		crumple.update(damage.crush)
 		previous_crush=damage.crush
+
+func set_paint(color: Color) -> bool:
+	if linear_velocity.length()>1.0 or not color.is_finite():return false
+	if visual.visible and paint_material!=null:
+		paint_material.albedo_color=color
+		return true
+	var body:=get_meta("detail_visual_root",null) as Node3D
+	if body==null:return false
+	if custom_paint.is_empty():
+		for node in body.find_children("*","MeshInstance3D",true,false):
+			var mesh_node:=node as MeshInstance3D
+			if not mesh_node.is_visible_in_tree() or mesh_node.mesh==null:continue
+			for i in range(mesh_node.mesh.get_surface_count()):
+				var original:=mesh_node.get_active_material(i) as StandardMaterial3D
+				if original==null or not original.resource_name.to_lower().contains("paint"):continue
+				var copy:=original.duplicate() as StandardMaterial3D
+				mesh_node.set_surface_override_material(i,copy)
+				custom_paint.append(copy)
+	for mat in custom_paint:mat.albedo_color=color
+	return not custom_paint.is_empty()

@@ -1,5 +1,8 @@
 extends Node3D
 const Car = preload("res://vehicle.gd")
+const Garage = preload("res://garage_ui.gd")
+var garage: Garage
+var garage_notice := 0.0
 const Contact = preload("res://road_contact.gd")
 const Furniture = preload("res://mapped_furniture.gd")
 const Traffic = preload("res://mapped_traffic.gd")
@@ -163,6 +166,9 @@ func _ready() -> void:
 	hud.add_theme_constant_override("shadow_offset_x",2)
 	hud.add_theme_constant_override("shadow_offset_y",2)
 	layer.add_child(hud)
+	if not smoke:
+		garage=Garage.new()
+		add_child(garage)
 
 func lighting() -> void:
 	environment = Environment.new()
@@ -280,6 +286,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.physical_keycode:
+		KEY_G:
+			if garage!=null and not garage.show_garage(car,cam):garage_notice=3.0
 		KEY_C: cockpit = not cockpit
 		KEY_F6:
 			quality_index = (quality_index+1)%3
@@ -381,6 +389,10 @@ func _process(delta: float) -> void:
 		hud.text += "\n%s · F6 %s · %d captures · %d gaussiennes" % ["STREAM SYNTHÉTIQUE" if photo_stream.synthetic else "STREAM PHOTO RECALÉ",Quality.NAMES[photo_quality.level],photo_stream.loaded.size(),photo_stream.total_points]
 
 	hud.text += "\nSol : %s · Trafic simulé : %d" % [str(car.get("road_surface")),traffic_active]
+	if garage!=null:
+		hud.text += " · G garage"
+		garage_notice=maxf(0.0,garage_notice-delta)
+		if garage_notice>0.0:hud.text += "\nArrêtez le véhicule pour ouvrir le garage."
 	if traffic_collisions:
 		hud.text += " · collisions expérimentales"
 	if vehicle_damage:

@@ -98,6 +98,13 @@ jobs:
           timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_vehicle_crumple.gd 2>&1 | tee "$RUNNER_TEMP/vehicle-crumple.log"
           grep -E 'ULTRA_CRUMPLE shortened=.*restored=true pass=true' "$RUNNER_TEMP/vehicle-crumple.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/vehicle-crumple.log"; then exit 1; fi
+      - name: Validate stationary garage inspection and repair
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_garage.gd 2>&1 | tee "$RUNNER_TEMP/garage.log"
+          grep 'ULTRA_GARAGE paint_repair_resume=true pass=true' "$RUNNER_TEMP/garage.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/garage.log"; then exit 1; fi
       - name: Simulate physical driving
         shell: bash
         run: |
@@ -150,6 +157,7 @@ jobs:
             ${{ runner.temp }}/traffic-collision.log
             ${{ runner.temp }}/vehicle-damage.log
             ${{ runner.temp }}/vehicle-crumple.log
+            ${{ runner.temp }}/garage.log
             ${{ runner.temp }}/scan.log
 
   cc0-materials:
