@@ -1,5 +1,7 @@
 extends RefCounted
 const LIMIT = 8
+const Visual = preload("res://traffic_visual.gd")
+const DETAIL_LIMIT = 4
 const GAP = 6.0
 const BRAKE = 4.0
 const ACCEL = 2.0
@@ -47,11 +49,15 @@ static func apply(root: Node3D,path: String,size: float) -> int:
 		follower.set_meta("speed",speed)
 		follower.set_meta("current_speed",0.0)
 		follower.visible=false
-		box(follower,Vector3(1.7,.6,3.8),Vector3(0,.5,0),Color(.25,.32,.4))
-		box(follower,Vector3(1.45,.45,1.8),Vector3(0,1.0,0),Color(.12,.17,.22))
+		var fallback:=Node3D.new()
+		fallback.name="FallbackBody"
+		follower.add_child(fallback)
+		box(fallback,Vector3(1.7,.6,3.8),Vector3(0,.5,0),Color(.25,.32,.4))
+		box(fallback,Vector3(1.45,.45,1.8),Vector3(0,1.0,0),Color(.12,.17,.22))
 		for x in [-.84,.84]:
 			for z in [-1.25,1.25]:
-				box(follower,Vector3(.22,.6,.6),Vector3(x,.3,z),Color(.04,.04,.04))
+				box(fallback,Vector3(.22,.6,.6),Vector3(x,.3,z),Color(.04,.04,.04))
+		Visual.lights(follower)
 		count+=1
 	return count
 
@@ -67,7 +73,7 @@ static func clearance(position: Vector3,forward: Vector3,obstacles: Array) -> fl
 			nearest=minf(nearest,ahead)
 	return maxf(0.0,nearest-GAP)
 
-static func tick(tree: SceneTree,observer: Vector3,delta: float) -> int:
+static func tick(tree: SceneTree,observer: Vector3,delta: float,night: bool = false) -> int:
 	if not observer.is_finite() or not is_finite(delta) or delta<=0.0:return 0
 	var dt := minf(delta,.1)
 	var cars:=tree.get_nodes_in_group("niko_traffic")
@@ -80,6 +86,20 @@ static func tick(tree: SceneTree,observer: Vector3,delta: float) -> int:
 			active.append(car)
 		else:
 			car.set_meta("current_speed",0.0)
+	# At most four detailed vehicles within 60 m; release the others first.
+	var detail: Array[PathFollow3D]=[]
+	for car in active:
+		if detail.size()<DETAIL_LIMIT and car.global_position.distance_squared_to(observer)<3600.:
+			detail.append(car)
+	for car: PathFollow3D in cars:
+		if car.has_meta("detail_body") and not detail.has(car):
+			Visual.release(car,car.get_node("FallbackBody") as Node3D)
+	for car in detail:
+		if not car.has_meta("detail_body") and not car.get_meta("detail_attempted",false):
+			car.set_meta("detail_attempted",true)
+			Visual.attach(car,car.get_node("FallbackBody") as Node3D)
+		elif not car.has_meta("detail_body") and ResourceLoader.exists(Visual.PATH):
+			Visual.attach(car,car.get_node("FallbackBody") as Node3D)
 	var positions: Dictionary={}
 	for car in active:positions[car]=car.global_position
 	for car in active:
@@ -97,6 +117,7 @@ static func tick(tree: SceneTree,observer: Vector3,delta: float) -> int:
 				if start.distance_to(obstacle)<GAP:clear=false
 			car.visible=false
 			car.set_meta("current_speed",0.0)
+			Visual.update_lights(car,night,false)
 			if clear:car.progress=0.0
 			continue
 		var ahead_point := route.to_global(route.curve.sample_baked(minf(length,car.progress+1.0)))
@@ -108,6 +129,7 @@ static func tick(tree: SceneTree,observer: Vector3,delta: float) -> int:
 		var target := minf(float(car.get_meta("speed")),sqrt(2.0*BRAKE*gap))
 		if p.distance_to(observer)<8.0:target=0.0
 		var speed := float(car.get_meta("current_speed",0.0))
+		var previous_speed := speed
 		speed=move_toward(speed,target,(BRAKE if target<speed else ACCEL)*dt)
 		var travel := minf(speed*dt,gap)
 		if travel<speed*dt:speed=travel/dt
@@ -115,5 +137,6 @@ static func tick(tree: SceneTree,observer: Vector3,delta: float) -> int:
 			travel=0.0
 			speed=0.0
 		car.set_meta("current_speed",speed)
+		Visual.update_lights(car,night,speed<previous_speed-.01 or (target<.1 and gap<1.0))
 		car.progress=minf(length,car.progress+travel)
 	return active.size()

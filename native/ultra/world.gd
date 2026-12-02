@@ -348,7 +348,7 @@ func _process(delta: float) -> void:
 	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
 	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
 	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
-	traffic_active=Traffic.tick(get_tree(),car.global_position,delta)
+	traffic_active=Traffic.tick(get_tree(),car.global_position,delta,night)
 	lamp_timer+=delta
 	if lamp_timer>=0.5:
 		lamp_timer=0.0

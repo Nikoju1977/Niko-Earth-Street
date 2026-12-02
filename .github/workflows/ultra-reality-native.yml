@@ -182,6 +182,13 @@ jobs:
           Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-assets 2>&1 | tee "$RUNNER_TEMP/models-drive.log"
           grep -E 'ULTRA_MODELS car=true trees=[1-9][0-9]* pass=true' "$RUNNER_TEMP/models-drive.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/models-drive.log"; then exit 1; fi
+      - name: Validate real traffic model budget and light states
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_traffic_models.gd 2>&1 | tee "$RUNNER_TEMP/traffic-models.log"
+          grep 'ULTRA_TRAFFIC_MODELS details=4 pass=true' "$RUNNER_TEMP/traffic-models.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/traffic-models.log"; then exit 1; fi
       - name: Validate geographic vegetation in contiguous sectors
         shell: bash
         run: |
@@ -198,3 +205,4 @@ jobs:
             ${{ runner.temp }}/models-import.log
             ${{ runner.temp }}/models-drive.log
             ${{ runner.temp }}/geo-trees.log
+            ${{ runner.temp }}/traffic-models.log
