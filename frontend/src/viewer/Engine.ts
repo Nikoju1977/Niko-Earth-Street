@@ -1,3 +1,4 @@
+import {findCarRoadStart,hasCarExit} from "./roadSpawn";
 import {cameraClearance} from "./immersionPolicy";
 import {waitForDestination} from "./resourceLifecycle";
 import {CarHeadlights,nextHeadlightMode,type HeadlightMode} from "./carHeadlights";
@@ -622,6 +623,24 @@ export class Engine {
     return null;
   }
 
+  private safeCarStart(x:number,z:number,maxDistance:number){
+    const blocked=(px:number,pz:number,yaw:number)=>this.carBlocked(px,pz,yaw);
+    const mapped=findCarRoadStart(this.tiles.trafficNear(x,z,maxDistance),x,z,this.yaw,maxDistance,blocked);
+    if(mapped)return mapped;
+    // Unmapped roads and open areas can still be used if the terrain is loaded and clear.
+    for(const radius of [0,3,6,12,24]){
+      if(radius>maxDistance)break;
+      for(let i=0;i<(radius?8:1);i++){
+        const angle=i*Math.PI/4,px=x+Math.cos(angle)*radius,pz=z+Math.sin(angle)*radius;
+        for(const offset of [0,Math.PI/2,-Math.PI/2,Math.PI]){
+          const pose={x:px,z:pz,yaw:this.yaw+offset};
+          if(hasCarExit(pose,blocked))return pose;
+        }
+      }
+    }
+    return null;
+  }
+
   setMode(mode: Mode) {
     if(this.disposed||this.scanPaused||this.contextLost||this.renderFailed||this.busy)return;
     if(this.garageStage){this.cb.onError("Fermez le garage avant de changer de mode.");return;}
@@ -638,16 +657,13 @@ export class Engine {
       this.targetY = Math.max(this.agl, 45);
       this.pitch = Math.min(this.pitch, -0.25);
     } else {
-      const inside = this.tiles.buildingAt(p.x, p.z);
-      if (inside) {
-        const s = this.tiles.spawnNear(p.x, p.z, 0);
-        if (s) p.set(s.x, p.y, s.z);
-      }
-      if(mode==="car"&&this.carBlocked(p.x,p.z,this.yaw)){
-        const startX=p.x,startZ=p.z;
-        let found=false;
-        for(const radius of [3,6,12,24]){for(let i=0;i<8;i++){const a=i*Math.PI/4,x=startX+Math.cos(a)*radius,z=startZ+Math.sin(a)*radius;if(!this.carBlocked(x,z,this.yaw)){p.x=x;p.z=z;found=true;break;}}if(found)break;}
-        if(!found){this.mode="walk";this.cb.onError("Pas de place dégagée pour la voiture. Déplacez-vous sur une route.");}
+      if(mode==="car"){
+        const start=this.safeCarStart(p.x,p.z,32);
+        if(start){p.x=start.x;p.z=start.z;this.yaw=start.yaw;}
+        else{this.mode="walk";this.cb.onError("Pas de départ dégagé pour la voiture. Rejoignez une route chargée à pied.");}
+      } else if(this.tiles.buildingAt(p.x,p.z)){
+        const spot=this.tiles.spawnNear(p.x,p.z,0);
+        if(spot)p.set(spot.x,p.y,spot.z);
       }
       this.targetY = this.mode==="car"?CAR_EYE:EYE;
       this.pitch = 0;
@@ -822,11 +838,19 @@ export class Engine {
         : this.tiles.spawnNear(target.x, target.z, 0);
       let sx = target.x, sz = target.z;
       if (spot && Math.hypot(spot.x - target.x, spot.z - target.z) < 180) { sx = spot.x; sz = spot.z; }
-      p.x = sx;
-      p.z = sz;
-      const dx = target.x - sx, dz = target.z - sz, d = Math.hypot(dx, dz);
-      if (d > 2) this.yaw = Math.atan2(-dx, -dz);
-      this.pitch = this.mode === "fly" ? -0.35 : inside ? Math.min(0.2, Math.atan2(10, Math.max(d, 1))) : 0;
+      const driveStart=this.mode==="car"?this.safeCarStart(target.x,target.z,150):null;
+      if(driveStart){
+        p.x=driveStart.x;p.z=driveStart.z;this.yaw=driveStart.yaw;this.pitch=0;
+      }else{
+        if(this.mode==="car"){
+          this.mode="walk";
+          this.cb.onError("Pas de départ dégagé : arrivée à pied. Rejoignez une route chargée pour reprendre la voiture.");
+        }
+        p.x=sx;p.z=sz;
+        const dx=target.x-sx,dz=target.z-sz,d=Math.hypot(dx,dz);
+        if(d>2)this.yaw=Math.atan2(-dx,-dz);
+        this.pitch=this.mode==="fly"?-.35:inside?Math.min(.2,Math.atan2(10,Math.max(d,1))):0;
+      }
       this.cb.onTeleport("arriving", label);
       const finalY = this.mode === "fly" ? 60 : this.mode==="car"?CAR_EYE:EYE;
       this.targetY = finalY;
