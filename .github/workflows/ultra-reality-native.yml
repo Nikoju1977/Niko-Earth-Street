@@ -108,9 +108,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Acquire versioned CC0 models
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Acquire and normalize versioned CC0 models
         working-directory: native/ultra/tools
-        run: python3 prepare_models.py
+        run: |
+          python3 prepare_models.py
+          npm install --ignore-scripts --no-audit --no-fund --save-exact @gltf-transform/core@4.2.1 @gltf-transform/extensions@4.2.1 @gltf-transform/functions@4.2.1 meshoptimizer@0.24.0
+          node normalize_models.mjs
       - name: Install Godot reference version
         run: |
           curl --fail --location --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
@@ -122,7 +128,7 @@ jobs:
         run: |
           set -o pipefail
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/models-import.log"
-          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/models-import.log"; then exit 1; fi
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Error importing|Failed loading resource' "$RUNNER_TEMP/models-import.log"; then exit 1; fi
           Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-assets 2>&1 | tee "$RUNNER_TEMP/models-drive.log"
           grep -E 'ULTRA_MODELS car=true trees=[1-9][0-9]* pass=true' "$RUNNER_TEMP/models-drive.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/models-drive.log"; then exit 1; fi
