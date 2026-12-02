@@ -63,3 +63,6 @@ Correctif: le fixture PLY utilise le nombre exact de champs et deux tests vérif
 
 ### Validation raster isolée (lot 13)
 L'option --raster-only de l'installateur exclut uniquement les deux dossiers de shaders Compute GLSL de l'import Godot Compatibility, dans la copie locale de CI. L'installation standard les conserve pour Forward+. Ne pas réutiliser ce checkout raster-only pour tester Compute. Un nouveau test graphique fixe compare deux PNG, gaussiennes visibles puis masquées, et exige au moins 100 pixels significativement différents et l'activation du backend Raster. Il ne valide ni une vraie capture photographique, ni le débit GPU, ni le mode Forward+.
+
+## Capture photographique externe (lot 14)
+Source sélectionnée: Wakufactory, sakura(trimmed), capture iPad Pro/Scaniverse, CC0 déclarée sur https://www.wakufactory.jp/wxr/splats/sample.html. Le workflow télécharge un seul PLY avec limite de 160 Mio, conserve SHA256 source et réduit à 100000 points par échantillonnage uniforme d'indices si nécessaire. Cette réduction peut dégrader la qualité; pas de réentraînement. Les captures non conformes sont rejetées. Test raster A/B isolé à caméra cadrée sur l'AABB, PNG et manifeste en artefacts. Aucune position GPS, collision de cette capture, reconstruction urbaine ou mesure de FPS n'est démontrée. Pas de redistribution du PLY par ce workflow.

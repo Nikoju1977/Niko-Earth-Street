@@ -15,7 +15,8 @@ func run_probe() -> void:
 	env.environment = bg
 	world.add_child(env)
 	var count := Splats.attach(world,env)
-	if count != 100:
+	var real := OS.has_environment("ULTRA_REAL_CAPTURE")
+	if (not real and count != 100) or (real and count < 100):
 		push_error("ULTRA_RENDER_PROBE fixture failed")
 		quit(1)
 		return
@@ -26,9 +27,20 @@ func run_probe() -> void:
 	var camera := Camera3D.new()
 	world.add_child(camera)
 	camera.position = capture.position + Vector3(0,0,5)
-	camera.look_at(capture.position,Vector3.UP)
+	if real:
+		var gaussian: Resource = capture.get("gaussian")
+		var bounds: AABB = gaussian.get("aabb")
+		var world_bounds: AABB = capture.global_transform * bounds
+		var target := world_bounds.get_center()
+		var extent := maxf(world_bounds.size.length(),0.05)
+		camera.near = maxf(0.001,extent/10000.0)
+		camera.far = maxf(10.0,extent*10.0)
+		camera.position = target+Vector3(0.6,0.25,1.0).normalized()*extent*1.3
+		camera.look_at(target,Vector3.UP)
+	else:
+		camera.look_at(capture.position,Vector3.UP)
 	camera.current = true
-	for i in range(20):
+	for i in range(30 if real else 20):
 		await process_frame
 	await RenderingServer.frame_post_draw
 	var shown := root.get_texture().get_image()
