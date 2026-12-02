@@ -569,8 +569,11 @@ jobs:
               assert.equal(await p2.getByText('Test Alice · à pied',{exact:true}).count(),0);
               assert.equal(await second.evaluate(()=>window.__france3d.remotes.avatars.size),0);
               assert.deepEqual(runtimeErrors,[]);
-              await second.evaluate(()=>window.__france3d.setScanPaused(false));
-              await second.waitForTimeout(500);
+              // Network assertions are complete. Capture a fresh frame, then suspend rendering
+              // so software WebGL does not contend with Chromium's screenshot compositor.
+              const captureFrame=await second.evaluate(()=>{const e=window.__france3d;const frame=e.renderer.info.render.frame;e.setScanPaused(false);return frame;});
+              await second.waitForFunction(frame=>window.__france3d.renderer.info.render.frame>frame,captureFrame,{timeout:30000});
+              await second.evaluate(()=>window.__france3d.setScanPaused(true));
               await second.screenshot({path:process.env.RUNNER_TEMP+'/niko-connect.png'});
               console.log('Two browser sessions: room, avatar registry, chat, block verified');
             } finally {
