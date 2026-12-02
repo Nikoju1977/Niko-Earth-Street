@@ -1,6 +1,7 @@
 extends RefCounted
 const LIMIT = 8
 const Visual = preload("res://traffic_visual.gd")
+const Obstacle = preload("res://traffic_obstacle.gd")
 const DETAIL_LIMIT = 4
 const GAP = 6.0
 const BRAKE = 4.0
@@ -58,6 +59,7 @@ static func apply(root: Node3D,path: String,size: float) -> int:
 			for z in [-1.25,1.25]:
 				box(fallback,Vector3(.22,.6,.6),Vector3(x,.3,z),Color(.04,.04,.04))
 		Visual.lights(follower)
+		Obstacle.attach(follower)
 		count+=1
 	return count
 
@@ -73,7 +75,7 @@ static func clearance(position: Vector3,forward: Vector3,obstacles: Array) -> fl
 			nearest=minf(nearest,ahead)
 	return maxf(0.0,nearest-GAP)
 
-static func tick(tree: SceneTree,observer: Vector3,delta: float,night: bool = false) -> int:
+static func tick(tree: SceneTree,observer: Vector3,delta: float,night: bool = false,collisions: bool = false) -> int:
 	if not observer.is_finite() or not is_finite(delta) or delta<=0.0:return 0
 	var dt := minf(delta,.1)
 	var cars:=tree.get_nodes_in_group("niko_traffic")
@@ -82,6 +84,7 @@ static func tick(tree: SceneTree,observer: Vector3,delta: float,night: bool = fa
 	for car: PathFollow3D in cars:
 		var eligible:=active.size()<LIMIT and car.global_position.distance_squared_to(observer)<22500.
 		car.visible=eligible
+		Obstacle.set_active(car,eligible and collisions,observer)
 		if eligible:
 			active.append(car)
 		else:
@@ -116,6 +119,7 @@ static func tick(tree: SceneTree,observer: Vector3,delta: float,night: bool = fa
 			for obstacle: Vector3 in obstacles:
 				if start.distance_to(obstacle)<GAP:clear=false
 			car.visible=false
+			Obstacle.set_active(car,false,observer)
 			car.set_meta("current_speed",0.0)
 			Visual.update_lights(car,night,false)
 			if clear:car.progress=0.0

@@ -77,6 +77,13 @@ jobs:
           Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_traffic.gd 2>&1 | tee "$RUNNER_TEMP/traffic.log"
           grep 'ULTRA_TRAFFIC routes=12 active=8 moving=8 pass=true' "$RUNNER_TEMP/traffic.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/traffic.log"; then exit 1; fi
+      - name: Validate opt-in traffic collision contact
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_traffic_collision.gd 2>&1 | tee "$RUNNER_TEMP/traffic-collision.log"
+          grep 'ULTRA_TRAFFIC_COLLISION contact=true pass=true' "$RUNNER_TEMP/traffic-collision.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/traffic-collision.log"; then exit 1; fi
       - name: Simulate physical driving
         shell: bash
         run: |
@@ -126,6 +133,7 @@ jobs:
             ${{ runner.temp }}/road-contact.log
             ${{ runner.temp }}/furniture.log
             ${{ runner.temp }}/traffic.log
+            ${{ runner.temp }}/traffic-collision.log
             ${{ runner.temp }}/scan.log
 
   cc0-materials:

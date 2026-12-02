@@ -4,6 +4,7 @@ const Contact = preload("res://road_contact.gd")
 const Furniture = preload("res://mapped_furniture.gd")
 const Traffic = preload("res://mapped_traffic.gd")
 var traffic_active := 0
+var traffic_collisions := false
 var lamp_timer := 0.0
 const Scan = preload("res://scan_scene.gd")
 const Splats = preload("res://splat_bridge.gd")
@@ -55,6 +56,7 @@ var spawn := Vector3(0,0.8,-150)
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
+	traffic_collisions = "--traffic-collisions" in OS.get_cmdline_user_args()
 	smoke_registered = "--smoke-registered" in OS.get_cmdline_user_args()
 	want_registered = smoke_registered or "--registered" in OS.get_cmdline_user_args()
 	want_photo_pack = "--photo-pack" in OS.get_cmdline_user_args()
@@ -294,6 +296,9 @@ func reset_car() -> void:
 func _physics_process(delta: float) -> void:
 	if car == null:
 		return
+	if traffic_collisions:
+		car.collision_mask = car.collision_mask | 2
+	traffic_active=Traffic.tick(get_tree(),car.global_position,delta,night,traffic_collisions)
 	elapsed += delta
 	if stream != null:
 		stream.tick(car.position)
@@ -348,7 +353,6 @@ func _process(delta: float) -> void:
 	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
 	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
 	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
-	traffic_active=Traffic.tick(get_tree(),car.global_position,delta,night)
 	lamp_timer+=delta
 	if lamp_timer>=0.5:
 		lamp_timer=0.0
@@ -372,6 +376,8 @@ func _process(delta: float) -> void:
 		hud.text += "\n%s · F6 %s · %d captures · %d gaussiennes" % ["STREAM SYNTHÉTIQUE" if photo_stream.synthetic else "STREAM PHOTO RECALÉ",Quality.NAMES[photo_quality.level],photo_stream.loaded.size(),photo_stream.total_points]
 
 	hud.text += "\nSol : %s · Trafic simulé : %d" % [str(car.get("road_surface")),traffic_active]
+	if traffic_collisions:
+		hud.text += " · collisions expérimentales"
 
 func capture_frame() -> void:
 	await RenderingServer.frame_post_draw
