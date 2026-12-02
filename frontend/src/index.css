@@ -587,3 +587,13 @@
  .raus-world.niko-quick-ui .niko-dock button{height:48px;min-height:48px;min-width:0;grid-template-rows:19px minmax(0,1fr);align-content:center;justify-items:center;gap:2px;overflow:hidden;padding:3px 1px}
  .raus-world.niko-quick-ui .niko-dock button span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.05;text-align:center}
 }
+
+/* Studio Niko Cinematic System v2 — HUD only. Keep the world renderer and interaction geometry unchanged. */
+.raus-world.niko-quick-ui{--niko-accent:#80e4d9;--niko-accent-rgb:128,228,217;--niko-panel-bg:linear-gradient(145deg,#10232ef7,#07131cf9 75%);--raus-panel:#10232ef2;--raus-edge:#345261;--raus-mint:#80e4d9}
+.raus-world.niko-quick-ui[data-mode=car]{--niko-accent:#e9bf7b;--niko-accent-rgb:233,191,123}
+.raus-world.niko-quick-ui :is(.niko-dock,.niko-mode-strip,.world-speedometer,.world-car-options,.world-radio,.world-options[open],.niko-connect,.niko-radar,.niko-home,.niko-reality-direct,.niko-destination[open],.niko-world-scan-control){color:#f2f7f7;box-shadow:0 6px 18px #0005,inset 0 1px 0 #ffffff0d;backdrop-filter:none}
+.raus-world.niko-quick-ui .niko-dock button{color:#f2f7f7}
+.raus-world.niko-quick-ui .world-speedometer strong{font-variant-numeric:tabular-nums;text-shadow:none}
+.raus-world.niko-quick-ui [data-testid=hud-attribution]{color:#adbec7;background:#07131cf2}
+.raus-world.niko-quick-ui :is(button,input,select,summary,a):focus-visible{outline-color:#e9bf7b}
+@media(prefers-reduced-motion:reduce){.raus-world.niko-quick-ui :is(.niko-dock,.niko-mode-strip,.world-speedometer,.niko-close-panel){animation:none;transition:none}}
