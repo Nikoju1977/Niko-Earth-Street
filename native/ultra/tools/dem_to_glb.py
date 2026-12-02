@@ -35,8 +35,8 @@ def read_grid(path):
         return nx,ny,step,east,north,rows
 
 def convert(source, output, crs, provenance, license_id, synthetic=False, features=None, feature_source=None, feature_license=None):
-    if crs != "EPSG:2154":
-        raise ValueError("v1 requires Lambert-93 metric EPSG:2154; reproject upstream")
+    if crs != "EPSG:2154" and not (crs.startswith("+proj=aeqd ") and "+units=m" in crs and "+datum=WGS84" in crs):
+        raise ValueError("requires metric Lambert-93 or local WGS84 azimuthal equidistant CRS")
     if not provenance.strip() or not license_id.strip():
         raise ValueError("provenance and license required")
     nx,ny,d,east,north,rows=read_grid(source)
