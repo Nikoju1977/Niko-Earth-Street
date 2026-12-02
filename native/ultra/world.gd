@@ -1,0 +1,176 @@
+extends Node3D
+const Car = preload("res://vehicle.gd")
+var car: VehicleBody3D
+var cam: Camera3D
+var hud: Label
+var sun: DirectionalLight3D
+var environment: Environment
+var cockpit := false
+var night := false
+var surveyed := false
+var smoke := false
+var elapsed := 0.0
+var initial := Vector3.ZERO
+var spawn := Vector3(0,0.8,-150)
+var rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	smoke = "--smoke" in OS.get_cmdline_user_args()
+	rng.seed = 12345
+	lighting()
+	if not smoke:
+		surveyed = import_scene()
+	if not surveyed:
+		test_world()
+	car = Car.new()
+	car.position = spawn
+	car.set("automatic_test",smoke)
+	add_child(car)
+	initial = car.position
+	cam = Camera3D.new()
+	cam.fov = 70
+	cam.far = 2500
+	add_child(cam)
+	cam.current = true
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	hud = Label.new()
+	hud.position = Vector2(18,18)
+	hud.add_theme_color_override("font_shadow_color",Color.BLACK)
+	hud.add_theme_constant_override("shadow_offset_x",2)
+	hud.add_theme_constant_override("shadow_offset_y",2)
+	layer.add_child(hud)
+
+func lighting() -> void:
+	environment = Environment.new()
+	var sky := Sky.new()
+	sky.sky_material = ProceduralSkyMaterial.new()
+	environment.sky = sky
+	environment.background_mode = Environment.BG_SKY
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	if RenderingServer.get_current_rendering_method() == "forward_plus":
+		environment.sdfgi_enabled = true
+		environment.ssao_enabled = true
+		environment.ssr_enabled = true
+		environment.volumetric_fog_enabled = true
+		environment.volumetric_fog_density = 0.002
+	var world_env := WorldEnvironment.new()
+	world_env.environment = environment
+	add_child(world_env)
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35,-40,0)
+	sun.shadow_enabled = true
+	sun.light_energy = 1.2
+	add_child(sun)
+
+func solid(size: Vector3, p: Vector3, color: Color, collision: bool = true) -> void:
+	var mesh := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size = size
+	mesh.mesh = shape
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.92
+	mesh.material_override = mat
+	mesh.position = p
+	add_child(mesh)
+	if collision:
+		mesh.create_trimesh_collision()
+
+func test_world() -> void:
+	solid(Vector3(500,1,1000),Vector3(0,-0.55,0),Color(0.19,0.27,0.13))
+	solid(Vector3(8,0.1,900),Vector3.ZERO,Color(0.065,0.07,0.075))
+	for i in range(-90,90):
+		solid(Vector3(0.13,0.008,2.6),Vector3(0,0.056,i*5),Color(0.86,0.86,0.79),false)
+	for side in [-1,1]:
+		solid(Vector3(0.16,0.008,900),Vector3(side*3.65,0.056,0),Color(0.9,0.9,0.83),false)
+		for i in range(12):
+			var z := float(i*34-180)
+			var x := float(side)*rng.randf_range(14.0,25.0)
+			var h := rng.randf_range(3.0,6.0)
+			solid(Vector3(7,h,10),Vector3(x,h/2,z),Color(0.48,0.45,0.39))
+			solid(Vector3(7.5,0.5,10.5),Vector3(x,h+0.25,z),Color(0.23,0.17,0.14))
+	for i in range(90):
+		var x := rng.randf_range(30,220)*(-1 if i%2==0 else 1)
+		var z := rng.randf_range(-420,420)
+		var tree := MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0
+		cone.bottom_radius = rng.randf_range(1.5,3.5)
+		cone.height = rng.randf_range(5,9)
+		tree.mesh = cone
+		tree.position = Vector3(x,cone.height/2,z)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.12,0.22,0.09)
+		tree.material_override = mat
+		add_child(tree)
+
+func import_scene() -> bool:
+	if not ResourceLoader.exists("res://assets/survey.glb"):
+		return false
+	var packed := load("res://assets/survey.glb") as PackedScene
+	if not packed:
+		return false
+	var root := packed.instantiate() as Node3D
+	if not root:
+		return false
+	add_child(root)
+	var count := add_colliders(root)
+	if count == 0:
+		root.queue_free()
+		return false
+	var marker := root.find_child("VehicleSpawn",true,false) as Node3D
+	if marker:
+		spawn = marker.global_position
+	else:
+		remove_child(root)
+		root.queue_free()
+		return false
+	return true
+
+func add_colliders(node: Node) -> int:
+	var total := 0
+	if node is MeshInstance3D and node.mesh:
+		node.create_trimesh_collision()
+		total += 1
+	for child in node.get_children():
+		total += add_colliders(child)
+	return total
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	match event.physical_keycode:
+		KEY_C: cockpit = not cockpit
+		KEY_N:
+			night = not night
+			sun.light_energy = 0.08 if night else 1.2
+			sun.rotation_degrees.x = 18 if night else -35
+		KEY_R: reset_car()
+
+func reset_car() -> void:
+	car.position = spawn
+	car.rotation = Vector3.ZERO
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+
+func _physics_process(delta: float) -> void:
+	elapsed += delta
+	if car.position.y < -10:
+		if smoke:
+			push_error("ULTRA_SMOKE fell below ground")
+			get_tree().quit(1)
+			return
+		reset_car()
+	if smoke and elapsed > 7.0:
+		var distance := car.position.distance_to(initial)
+		var passed := distance > 2.0 and car.position.y > -1.0 and car.position.is_finite()
+		print("ULTRA_SMOKE distance=",distance," pass=",passed)
+		get_tree().quit(0 if passed else 1)
+
+func _process(delta: float) -> void:
+	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
+	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
+	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
+	hud.text = "NIKO / ULTRA REALITY   %03d km/h\n%s\nZQSD / WASD / flèches · ESPACE frein · C caméra · N nuit · R reset" % [int(car.linear_velocity.length()*3.6),"SCÈNE IMPORTÉE — origine à vérifier" if surveyed else "ZONE DE TEST PROCÉDURALE — PAS UNE CARTE RÉELLE"]
