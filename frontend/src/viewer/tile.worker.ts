@@ -9,7 +9,7 @@ import type { TerrainGrid, TileData } from "@/lib/types";
 import { sampleGrid } from "./terrain";
 import type { BuildRequest, MeshArrays, RoadMat, TileBuild, WorkerReply, WorldPlace, WorldPoi } from "./buildTypes";
 import { ROAD_MATS } from "./buildTypes";
-import { TILE_Z } from "./geo";
+import { TILE_Z, wrapTileX } from "./geo";
 import { compactMesh } from "./compactMesh";
 
 const ctx = self as unknown as Worker;
@@ -31,11 +31,12 @@ function getTile(key: string, x: number, y: number, lod: "detail" | "coarse" = "
   let p = pending.get(ck);
   if (!p) {
     p = tileVersion()
-      .then((v) => apiGet<TileData>(`/tiles/${TILE_Z}/${x}/${y}?v=${v}&lod=${lod}`, AbortSignal.timeout(TILE_REQUEST_TIMEOUT)))
+      .then((v) => apiGet<TileData>(`/tiles/${TILE_Z}/${wrapTileX(x)}/${y}?v=${v}&lod=${lod}`, AbortSignal.timeout(TILE_REQUEST_TIMEOUT)))
       .then((d) => {
-      raw.set(ck, d);
+      const local = d.x===x?d:{...d,x};
+      raw.set(ck, local);
       if (raw.size > 80) raw.delete(raw.keys().next().value as string);
-      return d;
+      return local;
     });
     p.finally(() => pending.delete(ck)).catch(() => undefined);
     pending.set(ck, p);
@@ -50,7 +51,7 @@ async function getTerrain(key: string, x: number, y: number): Promise<{ h: Float
     let lastErr: unknown = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const g = await apiGet<TerrainGrid>(`/terrain/${TILE_Z}/${x}/${y}`, AbortSignal.timeout(TILE_REQUEST_TIMEOUT));
+        const g = await apiGet<TerrainGrid>(`/terrain/${TILE_Z}/${wrapTileX(x)}/${y}`, AbortSignal.timeout(TILE_REQUEST_TIMEOUT));
         h = new Float32Array(g.heights);
         break;
       } catch (err) {

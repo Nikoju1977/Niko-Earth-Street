@@ -1,4 +1,6 @@
 import { API_BASE } from "@/lib/api";
+import {hasTileRow,shortestTileDelta,wrapTileX} from "@/viewer/geo";
+import {mapPoint} from "@/viewer/satelliteMap";
 import { useEffect, useRef, useState } from "react";
 
 /** Mini-plan GPS circulaire (160×160), orienté selon le cap, boussole N, thème auto jour/nuit.
@@ -9,6 +11,7 @@ export type Hud = { lat: number; lon: number; heading: number } | null;
 const EXTENT = 4096;
 const Z_WALK = 14;
 const Z_FLY = 9;
+const MINIMAP_CACHE_LIMIT=54;
 const M_PER_UNIT_WALK = 40075016.686 / Math.pow(2, Z_WALK) / EXTENT;
 const M_PER_UNIT_FLY = 40075016.686 / Math.pow(2, Z_FLY) / EXTENT;
 
@@ -28,11 +31,8 @@ const ROAD_RANK: Record<string, number> = {
 };
 
 function tuileDe(lat: number, lon: number, z: number) {
-  const n = Math.pow(2, z);
-  const fx = ((lon + 180) / 360) * n;
-  const rad = (lat * Math.PI) / 180;
-  const fy = ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n;
-  return { x: Math.floor(fx), y: Math.floor(fy), dx: (fx % 1) * EXTENT, dy: (fy % 1) * EXTENT };
+  const {x:fx,y:fy}=mapPoint(lat,lon,z);
+  return {x:Math.floor(fx),y:Math.floor(fy),dx:(fx-Math.floor(fx))*EXTENT,dy:(fy-Math.floor(fy))*EXTENT};
 }
 
 export default function Plan2D({ hud, large = false, night = false }: { hud: Hud; large?: boolean; night?: boolean }) {
@@ -41,7 +41,6 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
   const [zoom, setZoom] = useState(large ? 0.008 : 0.65);
   const walkTiles = useRef(new Map<string, Tuile>());
   const flyTiles = useRef(new Map<string, Tuile>());
-  const enCours = useRef(new Set<string>());
   const [, forcer] = useState(0);
 
   const z = large ? Z_FLY : Z_WALK;
@@ -51,27 +50,28 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
 
   useEffect(() => {
     if (txCur === null || tyCur === null) return;
-    let annule = false;
+    const request=new AbortController();
     const store = large ? flyTiles.current : walkTiles.current;
     const endpoint = `${API_BASE}/${large ? "overview" : "tiles"}`;
-    (async () => {
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const k = `${z}/${txCur + dx}/${tyCur + dy}`;
-          if (store.has(k) || enCours.current.has(k)) continue;
-          enCours.current.add(k);
-          try {
-            const r = await fetch(`${endpoint}/${k}`, { cache: "no-store" });
-            if (!r.ok) continue;
-            const t = (await r.json()) as Tuile;
-            store.set(k, t);
-            if (!annule) forcer((n) => n + 1);
-          } catch { /* ignore */ }
-          finally { enCours.current.delete(k); }
-        }
+    void (async () => {
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        if(request.signal.aborted)return;
+        const x=wrapTileX(txCur+dx,z),y=tyCur+dy;
+        if(!hasTileRow(y,z))continue;
+        const key=`${z}/${x}/${y}`;
+        if(store.has(key))continue;
+        try{
+          const r=await fetch(`${endpoint}/${key}`,{cache:"no-store",signal:request.signal});
+          if(!r.ok)continue;
+          const tile=(await r.json()) as Tuile;
+          if(request.signal.aborted)return;
+          store.set(key,tile);
+          if(store.size>MINIMAP_CACHE_LIMIT)store.delete(store.keys().next().value!);
+          forcer(n=>n+1);
+        }catch{/* Unavailable data is left empty, never fabricated. */}
       }
     })();
-    return () => { annule = true; };
+    return ()=>request.abort();
   }, [txCur, tyCur, large, z]);
 
   useEffect(() => {
@@ -109,7 +109,7 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
     const mPerUnit = large ? M_PER_UNIT_FLY : M_PER_UNIT_WALK;
     const px = zoom * mPerUnit; // pixels par unité de tuile
     const versEcran = (tx: number, ty: number, ux: number, uy: number): [number, number] => [
-      cx + ((tx - p.x) * EXTENT + ux - p.dx) * px,
+      cx + (shortestTileDelta(tx-p.x,z) * EXTENT + ux - p.dx) * px,
       cy + ((ty - p.y) * EXTENT + uy - p.dy) * px,
     ];
 
@@ -121,6 +121,11 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
     };
 
     const store = large ? flyTiles.current : walkTiles.current;
+    const visible:Tuile[]=[];
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      const tile=store.get(`${z}/${wrapTileX(p.x+dx,z)}/${p.y+dy}`);
+      if(tile)visible.push(tile);
+    }
 
     g.save();
     g.translate(cx, cy);
@@ -132,7 +137,7 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
     // Mer et grands plans d'eau : remplis sous les routes. Sans ça, en survol on ne sait pas
     // de quel côté est la côte. Seules les zones d'eau sont dessinées (aucun bâtiment, aucun POI).
     g.fillStyle = waterCol;
-    for (const t of store.values()) {
+    for (const t of visible) {
       for (const a of t.areas ?? []) {
         if (a.kind !== "water") continue;
         g.beginPath();
@@ -161,14 +166,14 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
       // MODE SURVOL : uniquement grands axes fins (autoroutes / nationales / départementales)
       g.strokeStyle = night ? "rgba(56,189,248,0.45)" : "rgba(100,116,139,0.55)";
       g.lineWidth = 1.2;
-      for (const t of store.values()) {
+      for (const t of visible) {
         for (const r of t.roads ?? []) {
           if (r.kind === "motorway" || r.kind === "trunk") trace(t.x, t.y, r.pts);
         }
       }
       g.strokeStyle = night ? "rgba(148,163,184,0.28)" : "rgba(148,163,184,0.45)";
       g.lineWidth = 0.8;
-      for (const t of store.values()) {
+      for (const t of visible) {
         for (const r of t.roads ?? []) {
           if (r.kind === "primary" || r.kind === "secondary") trace(t.x, t.y, r.pts);
         }
@@ -177,14 +182,14 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
       // MODE PIÉTON : rivières, chemins, rues secondaires et grands axes
       g.strokeStyle = waterCol;
       g.lineWidth = Math.max(1.8, 6 * zoom);
-      for (const t of store.values()) {
+      for (const t of visible) {
         for (const w of t.waterways ?? []) trace(t.x, t.y, w.pts ?? []);
       }
 
       g.strokeStyle = pathCol;
       g.lineWidth = Math.max(1, 2.2 * zoom);
       g.setLineDash([3, 3]);
-      for (const t of store.values()) {
+      for (const t of visible) {
         for (const r of t.roads ?? []) {
           if ((ROAD_RANK[r.kind ?? ""] ?? 3) <= 1) trace(t.x, t.y, r.pts);
         }
@@ -194,7 +199,7 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
       const drawGroup = (minR: number, maxR: number, baseW: number, casing: string, fill: string) => {
         g.strokeStyle = casing;
         g.lineWidth = Math.max(2.2, (baseW + 2.4) * zoom);
-        for (const t of store.values()) {
+        for (const t of visible) {
           for (const r of t.roads ?? []) {
             const rk = ROAD_RANK[r.kind ?? ""] ?? 3;
             if (rk >= minR && rk <= maxR) trace(t.x, t.y, r.pts);
@@ -202,7 +207,7 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
         }
         g.strokeStyle = fill;
         g.lineWidth = Math.max(1.2, baseW * zoom);
-        for (const t of store.values()) {
+        for (const t of visible) {
           for (const r of t.roads ?? []) {
             const rk = ROAD_RANK[r.kind ?? ""] ?? 3;
             if (rk >= minR && rk <= maxR) trace(t.x, t.y, r.pts);
@@ -238,7 +243,7 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
       // Survol : noms des villes et villages voisins triés par importance
       const items: { name: string; rank: number; sx: number; sy: number; major: boolean }[] = [];
       const seen = new Set<string>();
-      for (const t of store.values()) {
+      for (const t of visible) {
         for (const pl of t.places ?? []) {
           if (!pl.name || seen.has(pl.name)) continue;
           const [X, Y] = versEcran(t.x, t.y, pl.x, pl.y);
@@ -259,7 +264,7 @@ export default function Plan2D({ hud, large = false, night = false }: { hud: Hud
       // Piéton : noms des rues principales uniquement
       const items: { name: string; rank: number; sx: number; sy: number }[] = [];
       const seen = new Set<string>();
-      for (const t of store.values()) {
+      for (const t of visible) {
         for (const n of t.names ?? []) {
           if (!n.name || seen.has(n.name) || n.pts.length < 2) continue;
           const rk = ROAD_RANK[n.kind ?? ""] ?? 2;

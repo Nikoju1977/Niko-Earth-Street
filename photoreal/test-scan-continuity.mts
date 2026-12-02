@@ -95,3 +95,25 @@ test("live weather rejects incomplete and stale model data and preserves source 
 import {remotePlayers,remoteMessages,interpolationFactor,interpolateHeading,interpolatePosition} from "../frontend/src/viewer/networkPose.ts";
 test("remote network snapshots validate geographic coordinates, deduplicate members, ignore self and blocked members",()=>{const p={id:"a",nick:"Test Bob",lat:47.55,lon:-1.4,heading:361,mode:"walk"};assert.deepEqual(remotePlayers([p,p,{...p,id:"b",lat:91},{...p,id:"c",heading:NaN},{...p,id:"d",mode:"unknown"},{...p,id:"self"},{...p,id:"blocked"}],"self",new Set(["blocked"])),[{...p,heading:1}]);assert.equal(remotePlayers(null,"").length,0);assert.equal(remotePlayers(Array.from({length:12},(_,i)=>({...p,id:String(i)})),"").length,7);assert.equal(remoteMessages([{id:1,sender:"a",nick:"Bob",body:"Bonjour"},{id:1,sender:"a",nick:"Bob",body:"duplicate"},{id:2,sender:"b",nick:"Bob",body:"x"}],new Set(["b"])).length,1);});
 test("remote interpolation is bounded and frame independent, takes shortest rotation, resets on origin change",()=>{assert.equal(interpolationFactor(NaN),0);assert(interpolationFactor(10)<1);const h=interpolateHeading(359,1,.05);assert(h>359||h<1);let x=0,z=0;for(let i=0;i<60;i++)({x,z}=interpolatePosition(x,z,10,5,1/60));let x2=0,z2=0;for(let i=0;i<30;i++)({x:x2,z:z2}=interpolatePosition(x2,z2,10,5,1/30));assert(Math.abs(x-x2)<1e-8);assert(Math.abs(z-z2)<1e-8);assert.deepEqual(interpolatePosition(0,0,10,3,.016,true),{x:10,z:3,snap:true});assert.equal(interpolatePosition(0,0,100,0,.016).snap,true);});
+
+import {makeOrigin,lonLatToWorld,worldToLonLat,N_TILES,wrapTileX,hasTileRow,shortestTileDelta} from "../frontend/src/viewer/geo.ts";
+import {satelliteAnchor,satelliteCenter} from "../frontend/src/viewer/satelliteMap.ts";
+test("the 3D world wraps tile requests and coordinates at the antimeridian",()=>{
+ const origin=makeOrigin(-16,179.999),local=lonLatToWorld(origin,-16,-179.999);
+ assert(local.x>0&&local.x<250);
+ const q=worldToLonLat(origin,local.x,local.z);
+ assert(Math.abs(q.lon+179.999)<1e-8);
+ assert.equal(wrapTileX(N_TILES),0);assert.equal(wrapTileX(-1),N_TILES-1);
+ assert.equal(hasTileRow(-1),false);assert.equal(hasTileRow(N_TILES),false);
+ assert.equal(wrapTileX(512,9),0);assert.equal(hasTileRow(512,9),false);
+ assert.equal(shortestTileDelta(0-511,9),1);assert.equal(shortestTileDelta(511-0,9),-1);
+ for(const lat of [-90,90])assert(hasTileRow(Math.floor(makeOrigin(lat,0).gy0)));
+});
+test("satellite pinch anchors geography at the fingers rather than the viewport center",()=>{
+ const center={lat:47,lon:179.98},from={x:100,y:-70},to={x:145,y:43};
+ const anchor=satelliteAnchor(center,7,from),moved=satelliteCenter(anchor,8,to);
+ const compare=satelliteAnchor(moved,8,to);
+ assert(Math.abs(anchor.y-compare.y)<1e-9);
+ const d=anchor.x-compare.x;
+ assert(Math.abs(d-Math.round(d))<1e-9);
+});
