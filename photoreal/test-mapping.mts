@@ -48,3 +48,23 @@ test("ground-level roads stay sharp over IGN imagery while aerial views retain a
  assert.equal(showSurfaceRoad(1024,200),true);assert.equal(showSurfaceRoad(512,200),true);
  assert.equal(showSurfaceRoad(2048,NaN),true);
 });
+
+import {findCarRoadStart,hasCarExit} from "../frontend/src/viewer/roadSpawn.ts";
+const road=(x1:number,z1:number,x2:number,z2:number,width=6,flags=3)=>[x1,z1,x2,z2,width,flags,12.5];
+test("arriving in a car aligns with the nearest drivable road, not the nearby footpath",()=>{
+ const roads=new Float32Array([...road(-50,0,50,0,3,2),...road(-50,7,50,7)]);
+ const start=findCarRoadStart([roads],0,0,0,30,()=>false);
+ assert(start);assert.equal(start.z,7);assert(Math.abs(Math.cos(start.yaw))<1e-10);
+});
+test("an unobstructed footprint alone is not enough: turn away from a wall in the exit path",()=>{
+ const blocked=(x:number)=>x>=2;
+ assert.equal(hasCarExit({x:0,z:0,yaw:-Math.PI/2},blocked),false);
+ const start=findCarRoadStart([new Float32Array(road(-8,0,8,0))],0,0,-Math.PI/2,1,blocked);
+ assert(start);assert(Math.sin(start.yaw)>0);assert(hasCarExit(start,blocked));
+});
+test("do not place the car on unloaded, out-of-range or fully blocked roads",()=>{
+ const roads=new Float32Array([...road(-50,7,50,7),...road(-50,20,50,20,2)]);
+ assert.equal(findCarRoadStart([roads],0,0,0,6,()=>false),null);
+ assert.equal(findCarRoadStart([roads],0,0,0,40,()=>true),null);
+ assert.equal(findCarRoadStart([roads],NaN,0,0,40,()=>false),null);
+});
