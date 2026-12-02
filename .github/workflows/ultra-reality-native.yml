@@ -35,11 +35,14 @@ jobs:
           python3 -c 'from pathlib import Path; from test_dem_to_glb import fixture; fixture(Path("fixture.asc"))'
           python3 -c 'from pathlib import Path; from test_map_geometry import map_fixture; map_fixture(Path("map.json"))'
           python3 dem_to_glb.py fixture.asc ../assets/survey.glb --crs EPSG:2154 --source-url "synthetic CI fixture" --license CC0 --synthetic --features map.json --feature-source "synthetic map fixture" --feature-license CC0
+      - name: Prepare offline PBR test textures
+        working-directory: native/ultra/tools
+        run: python3 prepare_pbr.py --fixture
       - name: Import and parse project
         shell: bash
         run: |
           set -o pipefail
-          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
       - name: Simulate physical driving
         shell: bash
@@ -55,6 +58,13 @@ jobs:
           Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-survey 2>&1 | tee "$RUNNER_TEMP/survey.log"
           grep -E 'ULTRA_SMOKE distance=.*pass=true surveyed=true' "$RUNNER_TEMP/survey.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/survey.log"; then exit 1; fi
+      - name: Validate PBR material binding on imported geometry
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-pbr 2>&1 | tee "$RUNNER_TEMP/pbr.log"
+          grep -E 'ULTRA_PBR applied=[3-9][0-9]* pass=true' "$RUNNER_TEMP/pbr.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/pbr.log"; then exit 1; fi
       - name: Validate physical crossing of adjacent sectors
         shell: bash
         run: |
@@ -71,3 +81,22 @@ jobs:
             ${{ runner.temp }}/drive.log
             ${{ runner.temp }}/survey.log
             ${{ runner.temp }}/pack.log
+            ${{ runner.temp }}/pbr.log
+
+  cc0-materials:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Acquire and verify real 1K CC0 materials
+        working-directory: native/ultra/tools
+        run: |
+          python3 -m pip install --disable-pip-version-check -r requirements-global.txt
+          python3 prepare_pbr.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ultra-cc0-pbr
+          path: native/ultra/assets/pbr/
+          if-no-files-found: error

@@ -1,5 +1,6 @@
 extends Node3D
 # A bounded local pack. No network or procedural substitution.
+const PBR = preload("res://pbr_materials.gd")
 const MANIFEST = "res://assets/world/world.json"
 var size_m := 600.0
 var datum := 0.0
@@ -53,6 +54,7 @@ func instantiate_sector(key: Vector2i, packed: PackedScene) -> Node3D:
 		return null
 	root.position = Vector3(key.x*size_m-size_m/2,float(entries[key].elevation)-datum,key.y*size_m-size_m/2)
 	add_child(root)
+	PBR.apply(root)
 	if add_colliders(root) == 0:
 		root.queue_free()
 		return null

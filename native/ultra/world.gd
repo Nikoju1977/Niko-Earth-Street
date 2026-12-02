@@ -1,6 +1,9 @@
 extends Node3D
 const Car = preload("res://vehicle.gd")
 const Streamer = preload("res://sector_streamer.gd")
+const PBR = preload("res://pbr_materials.gd")
+var pbr_applied := 0
+var smoke_pbr := false
 var stream: Streamer
 var smoke_pack := false
 var car: VehicleBody3D
@@ -19,8 +22,9 @@ var spawn := Vector3(0,0.8,-150)
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
+	smoke_pbr = "--smoke-pbr" in OS.get_cmdline_user_args()
 	smoke_pack = "--smoke-pack" in OS.get_cmdline_user_args()
-	smoke_survey = "--smoke-survey" in OS.get_cmdline_user_args()
+	smoke_survey = "--smoke-survey" in OS.get_cmdline_user_args() or smoke_pbr
 	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey or smoke_pack
 	rng.seed = 12345
 	lighting()
@@ -139,6 +143,7 @@ func import_scene() -> bool:
 	if not root:
 		return false
 	add_child(root)
+	pbr_applied = PBR.apply(root)
 	var count := add_colliders(root)
 	if count == 0:
 		root.queue_free()
@@ -193,6 +198,9 @@ func _physics_process(delta: float) -> void:
 	if smoke and elapsed > 7.0:
 		var distance := car.position.distance_to(initial)
 		var passed := distance > 2.0 and car.position.y > spawn.y-10.0 and car.position.is_finite()
+		if smoke_pbr:
+			passed = passed and pbr_applied >= 3
+			print("ULTRA_PBR applied=",pbr_applied," pass=",passed)
 		if smoke_pack:
 			passed = passed and stream != null and stream.key_at(car.position).y == 1
 			print("ULTRA_PACK crossed=",passed," loaded=",stream.loaded.size() if stream != null else 0)
