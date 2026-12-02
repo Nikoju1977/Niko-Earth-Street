@@ -1,6 +1,10 @@
 extends Node3D
 const Car = preload("res://vehicle.gd")
 const Scan = preload("res://scan_scene.gd")
+const Splats = preload("res://splat_bridge.gd")
+var splat_points := 0
+var smoke_splat := false
+var world_environment: WorldEnvironment
 var scan: Scan
 var smoke_scan := false
 const Models = preload("res://detailed_models.gd")
@@ -29,7 +33,8 @@ var spawn := Vector3(0,0.8,-150)
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
-	smoke_scan = "--smoke-scan" in OS.get_cmdline_user_args()
+	smoke_splat = "--smoke-splat" in OS.get_cmdline_user_args()
+	smoke_scan = "--smoke-scan" in OS.get_cmdline_user_args() or smoke_splat
 	smoke_assets = "--smoke-assets" in OS.get_cmdline_user_args()
 	smoke_pbr = "--smoke-pbr" in OS.get_cmdline_user_args()
 	smoke_geo_trees = "--smoke-geo-trees" in OS.get_cmdline_user_args()
@@ -38,13 +43,20 @@ func _ready() -> void:
 	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey or smoke_pack or smoke_assets or smoke_scan
 	rng.seed = 12345
 	lighting()
-	if smoke_scan or (not smoke and "--scan" in OS.get_cmdline_user_args()):
+	if smoke_scan or (not smoke and ("--scan" in OS.get_cmdline_user_args() or "--splat" in OS.get_cmdline_user_args())):
 		var scan_candidate := Scan.new()
 		add_child(scan_candidate)
 		if scan_candidate.configure():
 			scan = scan_candidate
 			spawn = scan.spawn
 			surveyed = true
+			if smoke_splat or "--splat" in OS.get_cmdline_user_args():
+				splat_points = Splats.attach(scan,world_environment)
+				if splat_points == 0:
+					push_error("ULTRA_SPLAT missing or incompatible resource")
+					get_tree().quit(1)
+					return
+				scan.visual_root.visible = false
 		else:
 			remove_child(scan_candidate)
 			scan_candidate.queue_free()
@@ -105,9 +117,9 @@ func lighting() -> void:
 		environment.ssr_enabled = true
 		environment.volumetric_fog_enabled = true
 		environment.volumetric_fog_density = 0.002
-	var world_env := WorldEnvironment.new()
-	world_env.environment = environment
-	add_child(world_env)
+	world_environment = WorldEnvironment.new()
+	world_environment.environment = environment
+	add_child(world_environment)
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-35,-40,0)
 	sun.shadow_enabled = true
@@ -233,6 +245,9 @@ func _physics_process(delta: float) -> void:
 	if smoke and elapsed > 7.0:
 		var distance := car.position.distance_to(initial)
 		var passed := distance > 2.0 and car.position.y > spawn.y-10.0 and car.position.is_finite()
+		if smoke_splat:
+			passed = passed and splat_points == 100
+			print("ULTRA_SPLAT points=",splat_points," pass=",passed)
 		if smoke_scan:
 			passed = passed and scan != null and scan.visual_meshes > 0 and scan.collision_meshes > 0
 			print("ULTRA_SCAN visual=",scan.visual_meshes," proxy=",scan.collision_meshes," pass=",passed)

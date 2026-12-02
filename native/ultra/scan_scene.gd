@@ -2,6 +2,7 @@ extends Node3D
 const ROOT = "res://assets/scan/"
 var spawn := Vector3.ZERO
 var synthetic := false
+var visual_root: Node3D
 var visual_meshes := 0
 var collision_meshes := 0
 
@@ -35,6 +36,7 @@ func configure() -> bool:
 			return false
 		add_child(root)
 		if label == "visual":
+			visual_root = root
 			visual_meshes = process_meshes(root,false)
 		else:
 			collision_meshes = process_meshes(root,true)
