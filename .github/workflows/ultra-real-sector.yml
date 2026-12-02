@@ -18,9 +18,9 @@ jobs:
         working-directory: native/ultra/tools
         run: |
           python3 -m pip install --disable-pip-version-check -r requirements-global.txt
-          python3 -m unittest -v test_map_geometry
+          python3 -m unittest -v test_map_geometry test_osm_source
           python3 global_sector.py ../assets --lat 47.56 --lon -1.40 --size 600 --step 10
-          python3 -c 'import json;from pathlib import Path;m=json.loads(Path("../assets/survey.source.json").read_text());assert m["synthetic"] is False and m["tile_sha256"] and m["map_features"]["roads"]>0 and m["spawn_kind"]=="mapped_road",m;print("ULTRA_REAL_SECTOR",m["map_features"])'
+          python3 -c 'import json;from pathlib import Path;m=json.loads(Path("../assets/survey.source.json").read_text());assert m["synthetic"] is False and m["tile_sha256"] and m["map_features"]["roads"]>0 and m["spawn_kind"]=="mapped_road",m;print("ULTRA_REAL_SECTOR",m["osm_endpoint"],m["map_features"])'
           python3 prepare_pbr.py
       - name: Install reference Godot
         run: |

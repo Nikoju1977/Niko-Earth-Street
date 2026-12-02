@@ -9,6 +9,8 @@ import math
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlencode
+from urllib.error import HTTPError, URLError
+import time
 from datetime import datetime, timezone
 from pyproj import CRS, Transformer
 from PIL import Image
@@ -18,6 +20,7 @@ from vegetation import mapped_trees
 TERRAIN="https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
 ATTR="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
 OVERPASS="https://overpass-api.de/api/interpreter"
+OVERPASS_ENDPOINTS=(OVERPASS,"https://overpass.private.coffee/api/interpreter")
 ROADS={"motorway","trunk","primary","secondary","tertiary","unclassified","residential","living_street","service","track"}
 
 def fetch(url,data=None,max_bytes=16_000_000):
@@ -26,6 +29,41 @@ def fetch(url,data=None,max_bytes=16_000_000):
         raw=r.read(max_bytes+1)
     if len(raw)>max_bytes: raise ValueError("oversized response")
     return raw
+
+def fetch_osm(query,cache,request=None):
+    """Bounded read-only requests, never retry a rate-limited/forbidden request."""
+    request=request or fetch
+    key=hashlib.sha256(query.encode()).hexdigest()
+    directory=cache/"osm"
+    payload=directory/(key+".json")
+    provenance=directory/(key+".source.json")
+    def validate(raw):
+        data=json.loads(raw)
+        if not isinstance(data,dict) or not isinstance(data.get("elements"),list) or data.get("remark"):
+            raise ValueError("incomplete Overpass response")
+        return data
+    if payload.exists() and provenance.exists() and time.time()-payload.stat().st_mtime<86400:
+        raw=payload.read_bytes()
+        source=json.loads(provenance.read_text())
+        if source.get("endpoint") in OVERPASS_ENDPOINTS and source.get("sha256")==hashlib.sha256(raw).hexdigest():
+            return raw,validate(raw),source["endpoint"],True
+    errors=[]
+    for endpoint in OVERPASS_ENDPOINTS:
+        try:
+            raw=request(endpoint+"?"+urlencode({"data":query}))
+            data=validate(raw)
+        except HTTPError as exc:
+            if exc.code not in (500,502,503,504):raise
+            errors.append(f"{endpoint}: HTTP {exc.code}")
+            continue
+        except (URLError,TimeoutError,ValueError) as exc:
+            errors.append(f"{endpoint}: {exc}")
+            continue
+        directory.mkdir(parents=True,exist_ok=True)
+        payload.write_bytes(raw)
+        provenance.write_text(json.dumps({"endpoint":endpoint,"sha256":hashlib.sha256(raw).hexdigest()}))
+        return raw,data,endpoint,False
+    raise RuntimeError("No complete real OSM data: "+"; ".join(errors))
 
 def projection(lat,lon):
     if not (math.isfinite(lat) and math.isfinite(lon) and abs(lat)<84.9 and -180<=lon<=180):
@@ -126,16 +164,16 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
         rows.append(row)
     dem=out/"terrain.asc"
     dem.write_text(f"ncols {n}\nnrows {n}\nxllcenter {-half}\nyllcenter {-half}\ncellsize {step}\nNODATA_value -99999\n"+"\n".join(" ".join(map(str,row)) for row in rows)+"\n")
+    osm_endpoint="synthetic fixture"; osm_cached=False
     if osm_data is None:
         boxes=bbox_parts(inv,half)
         query="[out:json][timeout:35];("+"".join(f'way["highway"]({s},{w},{n},{e});way["building"]({s},{w},{n},{e});node["natural"="tree"]({s},{w},{n},{e});' for s,w,n,e in boxes)+");out geom;"
-        raw=fetch(OVERPASS,urlencode({"data":query}).encode())
-        osm_data=json.loads(raw)
+        raw,osm_data,osm_endpoint,osm_cached=fetch_osm(query,cache or out/"tile-cache")
     else:raw=json.dumps(osm_data).encode()
     (out/"osm.json").write_bytes(raw)
     fmap=out/"map.json";fmap.write_text(json.dumps(map_features(osm_data,fwd,half)))
     target=out/"survey.glb"
-    meta=convert(dem,target,crs,"synthetic fixture" if synthetic else TERRAIN,"CC0" if synthetic else ATTR,synthetic,fmap,"synthetic fixture" if synthetic else OVERPASS,"CC0" if synthetic else "ODbL-1.0",road_spawn=not synthetic)
+    meta=convert(dem,target,crs,"synthetic fixture" if synthetic else TERRAIN,"CC0" if synthetic else ATTR,synthetic,fmap,osm_endpoint,"CC0" if synthetic else "ODbL-1.0",road_spawn=not synthetic)
     vegetation=mapped_trees(osm_data,fwd,half,step,rows,meta["origin_elevation"])
     vegetation["synthetic"]=synthetic
     vegetation["license"]="CC0" if synthetic else "ODbL-1.0"
@@ -144,7 +182,7 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
     meta["vegetation"]["sha256"]=hashlib.sha256((out/"vegetation.json").read_bytes()).hexdigest()
     center_lon,center_lat=(lon,lat) if offset==(0,0) else inv.transform(0,0)
     meta.update(center_wgs84={"lat":center_lat,"lon":center_lon},frame_wgs84={"lat":lat,"lon":lon},frame_offset_m=list(offset),extent_m=[size,size],sample_grid_m=step,terrain_zoom=zoom,
-                tile_sha256=elevation.sources,osm_raw_sha256=hashlib.sha256(raw).hexdigest(),
+                tile_sha256=elevation.sources,osm_endpoint=osm_endpoint,osm_cached=osm_cached,osm_raw_sha256=hashlib.sha256(raw).hexdigest(),
                 generated_utc=datetime.now(timezone.utc).isoformat(),
                 note="DEM sample spacing is not native source accuracy; geometry and estimates are not photographic; roads may be absent.")
     target.with_suffix(".source.json").write_text(json.dumps(meta,indent=2)+"\n")
