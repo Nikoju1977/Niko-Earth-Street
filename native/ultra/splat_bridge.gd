@@ -18,6 +18,13 @@ static func attach(parent: Node3D, env: WorldEnvironment, registered: bool = fal
 	var gaussian := ResourceLoader.load(raw,"",ResourceLoader.CACHE_MODE_IGNORE) as Resource
 	if gaussian == null or int(gaussian.get("point_count"))!=expected:
 		return 0
+	return mount(parent,env,registered,meta,gaussian)
+
+# Scene/GPU work stays on the main thread.
+static func mount(parent: Node3D, env: WorldEnvironment, registered: bool, meta: Dictionary, gaussian: Resource) -> int:
+	var expected := int(meta.get("points",0))
+	if gaussian == null or expected<1 or expected>250000 or int(gaussian.get("point_count"))!=expected:
+		return 0
 	var script := load(NODE_SCRIPT) as GDScript
 	if script == null or not script.can_instantiate():
 		return 0

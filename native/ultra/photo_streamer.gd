@@ -10,6 +10,10 @@ var failed: Dictionary = {}
 var env: WorldEnvironment
 var total_points := 0
 var synthetic := false
+var worker: Thread
+var pending_id := ""
+var pending_points := 0
+var discard_pending := false
 
 func configure(environment: WorldEnvironment) -> bool:
 	env = environment
@@ -66,7 +70,7 @@ func tick(observer: Vector3, level: int) -> void:
 	for id in order:
 		if failed.has(id):
 			continue
-		var threshold: float = RADII[level][1 if loaded.has(id) else 0]
+		var threshold: float = RADII[level][1 if loaded.has(id) or id==pending_id else 0]
 		var count := int(entries[id].points)
 		if distance_to_tile(id,observer)>threshold or budget+count>LIMITS[level] or wanted.size()>=COUNTS[level]:
 			continue
@@ -79,25 +83,64 @@ func tick(observer: Vector3, level: int) -> void:
 			remove_child(node)
 			node.queue_free()
 			loaded.erase(id)
-	# At most one new resource per tick; unloads precede loads.
+	# One worker maximum. Retain its reservation until it exits, even if obsolete.
+	if worker != null:
+		if not wanted.has(pending_id):
+			discard_pending = true
+		if worker.is_alive():
+			return
+		var prepared: Variant = worker.wait_to_finish()
+		worker = null
+		var id := pending_id
+		var discard := discard_pending
+		pending_id = ""
+		pending_points = 0
+		discard_pending = false
+		if discard or not wanted.has(id):
+			return
+		if not prepared is Dictionary or prepared.is_empty():
+			failed[id]=true
+			return
+		var node := Registration.mount(self,env,prepared)
+		if node==null:
+			failed[id]=true
+			return
+		var actual := int(node.get_meta("points",0))
+		if actual!=int(entries[id].points) or total_points+actual>LIMITS[level]:
+			remove_child(node)
+			node.queue_free()
+			failed[id]=true
+			return
+		loaded[id]=node
+		total_points+=actual
+		return
 	for id in order:
 		if wanted.has(id) and not loaded.has(id):
+			var count := int(entries[id].points)
+			if total_points+count>LIMITS[level]:
+				continue
 			var directory: String = entries[id].directory
-			var node := Registration.attach(self,env,directory,directory+"registration.json")
-			if node==null:
-				failed[id] = true
-				break
-			var actual := int(node.get_meta("points",0))
-			if actual!=int(entries[id].points):
-				remove_child(node)
-				node.queue_free()
+			var task := Thread.new()
+			var error := task.start(Registration.prepare.bind(directory,directory+"registration.json"))
+			if error!=OK:
 				failed[id]=true
-				break
-			loaded[id]=node
-			total_points+=actual
-			break
+				return
+			worker=task
+			pending_id=id
+			pending_points=count
+			discard_pending=false
+			return
+
+func _exit_tree() -> void:
+	# A thread must be joined before its owner is destroyed.
+	if worker != null:
+		worker.wait_to_finish()
+		worker=null
+		pending_id=""
+		pending_points=0
 
 func release_all() -> void:
+	discard_pending=true
 	for node in loaded.values():
 		remove_child(node)
 		node.queue_free()
