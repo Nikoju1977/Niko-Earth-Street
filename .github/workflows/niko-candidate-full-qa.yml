@@ -29,6 +29,10 @@ jobs:
       - name: Install
         working-directory: frontend
         run: npm ci
+      - name: Local photo-to-GLB bridge tests
+        run: python3 -m unittest discover -s reality -p test_photo_to_glb.py
+      - name: Reality Asset GLB tests
+        run: node --test frontend/tests/reality-asset.test.mjs
       - name: Audio, map and atmosphere unit tests
         run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-cross-mode.mts photoreal/test-road-geometry.mts photoreal/test-earth-live.mts photoreal/test-geo-label-cache.mts
       - name: Verify public API CORS
@@ -120,6 +124,27 @@ jobs:
             assert.equal(await page.getByRole('button',{name:'Radar',exact:true}).count(),0);
             assert.equal(await page.getByTestId('niko-radar').count(),0);
             assert.equal(await page.evaluate(()=>localStorage.getItem('niko-radar-local-v1')),null);
+            // Exercise the new local GLB authoring mode, on a loaded geographic terrain.
+            await page.getByTestId('mode-reality-assets').click();
+            const assets=page.getByTestId('reality-asset-panel');
+            await assets.waitFor({state:'visible'});
+            await page.waitForFunction(()=>{
+              const e=window.__france3d;if(!e||e.stats().busy)return false;
+              const p=e.camera.position,d=e.camera.getWorldDirection(p.clone());d.y=0;
+              if(d.lengthSq()<.001)d.set(0,0,-1);d.normalize();
+              return Number.isFinite(e.tiles.heightAt(p.x+d.x*8,p.z+d.z*8));
+            },null,{timeout:45000});
+            await assets.getByTestId('demo-reality-asset').click();
+            await assets.getByRole('status').filter({hasText:'16 triangles'}).waitFor({timeout:15000});
+            const placed=await page.evaluate(()=>{
+              const a=window.__france3d.realityAssets.asset;
+              return a?{visible:a.group.visible,attached:!!a.group.parent,lat:a.lat,lon:a.lon}:null;
+            });
+            assert(placed&&placed.visible&&placed.attached&&Number.isFinite(placed.lat)&&Number.isFinite(placed.lon),JSON.stringify(placed));
+            await assets.getByRole('button',{name:'Retirer / annuler'}).click();
+            assert.equal(await page.evaluate(()=>window.__france3d.realityAssets.asset===null),true);
+            await page.getByRole('button',{name:'Fermer le panneau'}).click();
+            console.log('Real GLB demo placement, georeference and disposal verified',JSON.stringify(placed));
             const friends=page.getByRole('button',{name:'Amis',exact:true});
             try {
               await friends.waitFor({state:'visible'});
