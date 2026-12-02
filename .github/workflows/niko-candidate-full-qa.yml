@@ -30,7 +30,7 @@ jobs:
         working-directory: frontend
         run: npm ci
       - name: Audio, map and atmosphere unit tests
-        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-cross-mode.mts photoreal/test-road-geometry.mts
+        run: node --experimental-strip-types --test photoreal/test-radio.mts photoreal/test-mapping.mts photoreal/test-sky.mts photoreal/test-traffic.mts photoreal/test-radar.mts photoreal/test-interior.mts photoreal/test-local-mesh.mts photoreal/test-reality-fix.mts photoreal/test-reality-georef.mts photoreal/test-depth-cloud.mts photoreal/test-depth-surface.mts photoreal/test-rf-fusion.mts photoreal/test-live-depth.mts photoreal/test-native-scan.mts photoreal/test-scan-quality.mts photoreal/test-scan-preview.mts photoreal/test-acquisition.mts photoreal/test-dense-acquisition.mts photoreal/test-avatar.mts photoreal/test-scan-continuity.mts photoreal/test-garage.mts photoreal/test-car-damage.mts photoreal/test-ultra-scan.mts photoreal/test-voice.mts photoreal/test-rave.mts photoreal/test-stadium.mts photoreal/test-psy-audio.mts photoreal/test-live-source.mts photoreal/test-cross-mode.mts photoreal/test-road-geometry.mts photoreal/test-earth-live.mts photoreal/test-geo-label-cache.mts
       - name: Verify public API CORS
         run: |
           curl --fail --silent --show-error --max-time 30 -H 'Origin: https://nikoju1977.github.io' -D /tmp/headers https://raus-photoreal-v6.vercel.app/api/ -o /tmp/api.json
@@ -141,12 +141,21 @@ jobs:
             await page.getByRole('button',{name:'Fermer le panneau'}).click({timeout:90000});
             await page.waitForFunction(()=>!document.querySelector('[data-testid="niko-connect"]')?.open);
             assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),false);
+            // The CSS hides interior notices while a panel/overlay is active.
+            // Verify the actual React-controlled visibility state, not only the native details element.
+            await page.waitForFunction(()=>{const root=document.querySelector('[data-testid="france-3d-explorer-container"]');return root?.getAttribute('data-panel')===''&&root.getAttribute('data-overlay')==='';},null,{timeout:15000});
             // Wait for the real terrain load to finish, rather than entering during teleport.
             await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
             // Inject only a synthetic nearby building fixture; no real private interior is inferred.
             const interior=await page.evaluate(()=>{const e=window.__france3d,original=e.tiles.buildingAt;try{e.tiles.buildingAt=()=>({r:3,cx:0,cz:0});return e.toggleInterior();}finally{e.tiles.buildingAt=original;}});
             assert(interior);
-            await page.getByTestId('interior-notice').waitFor({timeout:15000});
+            try {
+              await page.getByTestId('interior-notice').waitFor({timeout:15000});
+            } catch(error) {
+              console.error('INTERIOR_NOTICE_DIAGNOSTICS',await page.evaluate(()=>{const root=document.querySelector('[data-testid="france-3d-explorer-container"]'),notice=document.querySelector('[data-testid="interior-notice"]'),e=window.__france3d;return {mode:root?.getAttribute('data-mode'),panel:root?.getAttribute('data-panel'),overlay:root?.getAttribute('data-overlay'),engineInterior:!!e?.interior,engineDisposed:e?.disposed,visibility:notice?getComputedStyle(notice).visibility:null,display:notice?getComputedStyle(notice).display:null,rect:notice?.getBoundingClientRect()?.toJSON(),diagnostics:e?.scanDiagnostics(),documentVisibility:document.visibilityState};}).catch(e=>String(e)));
+              await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-interior-notice-failure.png',timeout:15000}).catch(()=>{});
+              throw error;
+            }
             await page.waitForTimeout(500);
             const cloud=await page.evaluate(()=>window.__france3d.scanInterior());
             assert.equal(cloud.source,'synthetic-interior-raycast');assert(cloud.points.length>100);assert(cloud.points.every(p=>p.length===3&&p.every(Number.isFinite)));
@@ -168,23 +177,28 @@ jobs:
             await page.setViewportSize({width:640,height:480});
             console.log('Quick dock, mobile viewport, interior raycast and exit verified',cloud.points.length);
             // Explicit opt-in handoff from independent engine, without sending private scans.
+            // Keep the main world's GPU idle while checking the independent pages.
+            await page.evaluate(()=>window.__france3d.setScanPaused(true));
             const bridgePage=await browser.newPage({locale:'fr-FR',viewport:{width:390,height:844}});
             try {
+              await bridgePage.bringToFront();
               await bridgePage.goto('http://127.0.0.1:8080/Niko-Earth-Street/#niko=1&lat=47.559508&lon=-1.401836&area=120&height=5&alt=70',{waitUntil:'domcontentloaded'});
               const bridge=bridgePage.getByTestId('niko-reality-bridge');
               await bridge.getByText(/Emprise : 120.0 m²/).waitFor({timeout:15000});
               await bridge.getByRole('button',{name:'Ignorer',exact:true}).click();
               await bridge.waitFor({state:'hidden'});
               assert.equal(new URL(bridgePage.url()).hash,'');
-            }finally{await bridgePage.close();}
+            }finally{await bridgePage.close();await page.bringToFront();await page.evaluate(()=>window.__france3d.setScanPaused(false));}
             await page.getByRole('button',{name:'Métrologie NIKO',exact:true}).waitFor();
             const link=await page.evaluate(()=>{let received='';const original=window.open;try{window.open=(url)=>{received=String(url);return null;};document.querySelector('[aria-label="Métrologie NIKO"]').click();return received;}finally{window.open=original;}});
             assert.equal(new URL(link).pathname,'/Niko-Earth-Street/metrology/');
             assert.equal(new URLSearchParams(new URL(link).hash.slice(1)).get('niko'),'1');
             console.log('NIKO Reality Bridge handoff consent and outgoing map link verified');
             // Isolate map interaction from provider availability with a deterministic MapLibre module.
+            await page.evaluate(()=>window.__france3d.setScanPaused(true));
             const metro=await browser.newPage({locale:'fr-FR',viewport:{width:390,height:844}});
             try {
+              await metro.bringToFront();
               await metro.route('https://unpkg.com/maplibre-gl@6.20.0/dist/maplibre-gl.mjs',route=>route.fulfill({contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:`
                 export class NavigationControl{}
                 export class Map{constructor(o){this.events={};this.map=document.getElementById(o.container);this.map.addEventListener('click',()=>this.events.click?.({point:{x:1,y:1},lngLat:{lat:47.55,lng:-1.4}}));}addControl(){}on(k,fn){this.events[k]=fn;if(k==='style.load'||k==='idle')queueMicrotask(fn)}isStyleLoaded(){return true}getStyle(){return{layers:[{id:'building-3d',type:'fill-extrusion','source-layer':'building'}]}}getSource(){return true}setTerrain(){}getTerrain(){return{source:'dem'}}queryTerrainElevation(){return -2}areTilesLoaded(){return true}queryRenderedFeatures(){return[{properties:{render_height:9,render_min_height:2},geometry:{type:'Polygon',coordinates:[[[-1.4,47.55],[-1.3999,47.55],[-1.3999,47.5501],[-1.4,47.5501],[-1.4,47.55]]]}}]}}
@@ -197,7 +211,7 @@ jobs:
               await metro.getByRole('button',{name:'Explorer la cible'}).click();
               await metro.getByTestId('niko-reality-bridge').getByText(/Hauteur : 7.0 m/).waitFor();
               console.log('Integrated metrology fixture selection, negative DEM and return to immersive game verified');
-            }finally{await metro.close();}
+            }finally{await metro.close();await page.bringToFront();await page.evaluate(()=>window.__france3d.setScanPaused(false));}
 
             // Test navigation and image rendering with deterministic provider fixtures.
             await page.setViewportSize({width:390,height:844});
@@ -555,8 +569,11 @@ jobs:
               assert.equal(await p2.getByText('Test Alice · à pied',{exact:true}).count(),0);
               assert.equal(await second.evaluate(()=>window.__france3d.remotes.avatars.size),0);
               assert.deepEqual(runtimeErrors,[]);
-              await second.evaluate(()=>window.__france3d.setScanPaused(false));
-              await second.waitForTimeout(500);
+              // Network assertions are complete. Capture a fresh frame, then suspend rendering
+              // so software WebGL does not contend with Chromium's screenshot compositor.
+              const captureFrame=await second.evaluate(()=>{const e=window.__france3d;const frame=e.renderer.info.render.frame;e.setScanPaused(false);return frame;});
+              await second.waitForFunction(frame=>window.__france3d.renderer.info.render.frame>frame,captureFrame,{timeout:30000});
+              await second.evaluate(()=>window.__france3d.setScanPaused(true));
               await second.screenshot({path:process.env.RUNNER_TEMP+'/niko-connect.png'});
               console.log('Two browser sessions: room, avatar registry, chat, block verified');
             } finally {

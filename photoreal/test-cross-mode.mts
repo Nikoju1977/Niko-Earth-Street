@@ -22,3 +22,23 @@ test("adaptive quality responds to sustained slow frames and recovers gradually"
  let q={level:0,slow:0,fast:0};q=nextQuality(q,25);assert.equal(q.level,0);q=nextQuality(q,25);assert.equal(q.level,1);
  for(let i=0;i<5;i++)q=nextQuality(q,60);assert.equal(q.level,1);q=nextQuality(q,60);assert.equal(q.level,0);
 });
+
+import {waitForDestination} from "../frontend/src/viewer/resourceLifecycle.ts";
+test("destination wait completes without retaining its long watchdog",async()=>{
+ const signal=new AbortController().signal;
+ assert.equal(await waitForDestination([Promise.resolve()],signal,60000),"ready");
+});
+test("disposed engine lifetime cancels an outstanding tile wait",async()=>{
+ const ctrl=new AbortController();
+ let finish!:()=>void;
+ const tile=new Promise<void>(r=>{finish=r;});
+ const result=waitForDestination([tile],ctrl.signal,60000);
+ ctrl.abort();
+ assert.equal(await result,"cancelled");
+ finish();
+ assert.equal(await waitForDestination([],ctrl.signal),"cancelled");
+});
+test("destination timeout and rejected tasks settle correctly",async()=>{
+ assert.equal(await waitForDestination([new Promise<void>(()=>{})],new AbortController().signal,5),"timeout");
+ await assert.rejects(waitForDestination([Promise.reject(Error("tile failed"))],new AbortController().signal,60000),/tile failed/);
+});

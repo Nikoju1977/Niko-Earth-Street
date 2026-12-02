@@ -1,0 +1,3 @@
+# Géocodage inverse — budget mémoire et réseau
+
+Le cache des libellés de rues est limité à 256 cellules, avec éviction LRU et expiration après 10 minutes. Une cellule non cachée doit rester active 180 ms avant envoi ; les demandes précédentes sont annulées lors d'un changement de cellule ou du démontage. Délai maximal client : environ 10 secondes après envoi. Le serveur peut néanmoins avoir déjà traité une requête annulée. Les libellés sont bornés et les résultats obsolètes ignorés. Aucun mode ni fournisseur retiré. Tests Node sur cache, validation et annulation ; gain de RAM, de trafic ou de FPS sur matériel réel non mesuré. Les contrôles PR incluent désormais également le test du flux USGS.

@@ -1,5 +1,6 @@
 import { readBridge,metrologyUrl } from "@/viewer/realityBridge";
 import { API_BASE } from "@/lib/api";
+import { GeoLabelCache, EMPTY_GEO_LABEL, geoCell, fetchGeoLabel } from "@/viewer/geoLabelCache";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GraphicsMode } from "@/viewer/motion";
 import { AnimatePresence, motion } from "motion/react";
@@ -86,32 +87,46 @@ export default function Explorer() {
   const [travel, setTravel] = useState<{ phase: TeleportPhase; label: string } | null>(null);
   const [place, setPlace] = useState("");
   const [geoInfo, setGeoInfo] = useState<{ city: string; country: string; road: string }>({ city: "", country: "", road: "" });
-  const revCache = useRef(new Map<string, { city: string; country: string; road: string }>());
+  const revCache = useRef(new GeoLabelCache());
   const splash = origin === null;
-  useEffect(()=>{const el=root.current;if(!el||splash)return;const dock=el.querySelector<HTMLElement>(".niko-dock"),tray=el.querySelector<HTMLElement>(".niko-media-tray");if(!dock)return;const measure=()=>{const r=el.getBoundingClientRect(),b=dock.getBoundingClientRect();el.style.setProperty("--niko-dock-bottom",Math.ceil(b.bottom-r.top)+"px");const media=tray?.getBoundingClientRect();el.style.setProperty("--niko-media-reserve",media&&tray?.querySelector("aside")?Math.ceil(media.height+8)+"px":"0px");};const ro=new ResizeObserver(measure);ro.observe(el);ro.observe(dock);if(tray)ro.observe(tray);const mo=new MutationObserver(measure);if(tray)mo.observe(tray,{childList:true,subtree:true});measure();return()=>{ro.disconnect();mo.disconnect();};},[splash]);
+  useEffect(()=>{
+    const el=root.current;if(!el||splash)return;
+    const dock=el.querySelector<HTMLElement>(".niko-dock"),tray=el.querySelector<HTMLElement>(".niko-media-tray");if(!dock)return;
+    let pending=0;
+    const setLength=(name:string,value:string)=>{if(el.style.getPropertyValue(name)!==value)el.style.setProperty(name,value);};
+    const measure=()=>{pending=0;const r=el.getBoundingClientRect(),b=dock.getBoundingClientRect(),media=tray?.getBoundingClientRect();
+      setLength("--niko-dock-bottom",Math.ceil(b.bottom-r.top)+"px");
+      setLength("--niko-media-reserve",media&&tray?.querySelector("aside")?Math.ceil(media.height+8)+"px":"0px");};
+    const schedule=()=>{if(!pending)pending=requestAnimationFrame(measure);};
+    const ro=new ResizeObserver(schedule);ro.observe(el);ro.observe(dock);if(tray)ro.observe(tray);
+    const mo=new MutationObserver(schedule);if(tray)mo.observe(tray,{childList:true,subtree:true});
+    measure();return()=>{ro.disconnect();mo.disconnect();if(pending)cancelAnimationFrame(pending);};
+  },[splash]);
 
-  // Résolution ville/village + pays par cellule ~500 m (Nominatim caché côté serveur)
-  const cellKey = hud ? `${(Math.round(hud.lat * 200) / 200).toFixed(3)},${(Math.round(hud.lon * 200) / 200).toFixed(3)}` : "";
+  // Reverse geocoding: bounded LRU cache, short debounce and cancellation on cell changes.
+  const cellKey = hud ? geoCell(hud.lat,hud.lon) : "";
   useEffect(() => {
     if (!cellKey || !hud) return;
     const cached = revCache.current.get(cellKey);
     if (cached) { setGeoInfo(cached); return; }
-    let cancelled = false;
-    fetch(`${API_BASE}/reverse?lat=${hud.lat.toFixed(5)}&lon=${hud.lon.toFixed(5)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { city?: string; country?: string; road?: string } | null) => {
-        if (!d || cancelled) return;
-        const info = { city: d.city || "", country: d.country || "", road: d.road || "" };
-        revCache.current.set(cellKey, info);
+    setGeoInfo(EMPTY_GEO_LABEL);
+    const ctrl = new AbortController();
+    const lat=hud.lat,lon=hud.lon;
+    const delay=window.setTimeout(() => {
+      void fetchGeoLabel(API_BASE,lat,lon,ctrl.signal).then(info=>{
+        if(!info||ctrl.signal.aborted)return;
+        revCache.current.set(cellKey,info);
         setGeoInfo(info);
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
+      }).catch(()=>{}).finally(()=>window.clearTimeout(timeout));
+    },180);
+    const timeout=window.setTimeout(()=>ctrl.abort(),10180);
+    return ()=>{window.clearTimeout(delay);window.clearTimeout(timeout);ctrl.abort();};
   }, [cellKey]);
 
   useEffect(() => {
     if (!origin || !mount.current || engine.current) return;
     let e: Engine;
+    let travelTimer:number|undefined;
     try {
       e = new Engine(
         mount.current,
@@ -121,9 +136,10 @@ export default function Explorer() {
             setModeState(s.mode);
           },
           onTeleport: (phase, label) => {
+            window.clearTimeout(travelTimer);
             setTravel(phase === "done" ? null : { phase, label });
             if (phase !== "done") {
-              window.setTimeout(() => setTravel((t) => (t && t.phase === phase ? null : t)), 30000);
+              travelTimer=window.setTimeout(() => setTravel((t) => (t && t.phase === phase ? null : t)), 30000);
             }
           },
           onError: (m) => {if(m.startsWith("Garage indisponible")){engine.current?.setGarageProfile(garageCommitted.current);setGarageEngine(null);}notifyEngineError(m);},
@@ -143,8 +159,12 @@ export default function Explorer() {
     w.__eraus = e;
     void e.goTo(origin.lat, origin.lon, { label: origin.label, instant: true });
     return () => {
+      window.clearTimeout(travelTimer);
+      if(w.__france3d===e)delete w.__france3d;
+      if(w.__rausmap===e)delete w.__rausmap;
+      if(w.__eraus===e)delete w.__eraus;
       e.dispose();
-      engine.current = null;
+      if(engine.current===e)engine.current=null;
     };
   }, [origin !== null]);
 

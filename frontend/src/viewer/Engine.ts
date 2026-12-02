@@ -1,4 +1,5 @@
 import {cameraClearance} from "./immersionPolicy";
+import {waitForDestination} from "./resourceLifecycle";
 import {CarHeadlights,nextHeadlightMode,type HeadlightMode} from "./carHeadlights";
 // Three.js engine: daylight scene, first-person walk + fly controls, streaming world.
 import * as THREE from "three";
@@ -246,6 +247,7 @@ export class Engine {
   private anim: { from: number; to: number; t0: number; dur: number; resolve: () => void } | null = null;
   private drag: { id:number; x: number; y: number; moved: number; type:string } | null = null;
   private disposed = false;
+  private lifetime = new AbortController();
   private cleanup: Array<() => void> = [];
   private overlays: OverlayLayer;
   private moveListeners = new Set<(e: MoveEvent) => void>();
@@ -349,7 +351,10 @@ export class Engine {
 
   // ---------- public API ----------
   dispose() {
+    if(this.disposed)return;
     this.disposed = true;
+    this.lifetime.abort();
+    this.anim?.resolve();this.anim=null;
     this.weatherRequest?.abort();this.weatherRequest=null;
     cancelAnimationFrame(this.raf);
     this.cleanup.forEach((f) => f());
@@ -366,7 +371,10 @@ export class Engine {
     this.headlights.dispose();
     this.muscleCar.dispose();
     this.walker.dispose();
+    this.groundPlane.geometry.dispose();
+    this.sun.shadow.dispose();
     this.mats.dispose();
+    this.scene.clear();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -420,7 +428,9 @@ export class Engine {
   }
 
   toggleInterior(){
+    if(this.disposed)return false;
     if(this.interior){this.leaveInterior();return true;}
+    if(this.garageStage||this.scanPaused||this.contextLost||this.renderFailed){this.cb.onError("Fermez le panneau de capture ou le garage et rétablissez le rendu avant d’entrer.");return false;}
     if(this.busy||this.mode!=="walk"){this.cb.onError("Passez à pied et attendez la fin du chargement.");return false;}
     const p=this.camera.position;let near=false;
     for(const radius of [0,2,4,6,9,12]){for(let i=0;i<12;i++){const a=i*Math.PI/6;if(this.tiles.buildingAt(p.x+radius*Math.cos(a),p.z+radius*Math.sin(a))){near=true;break;}}if(near)break;}
@@ -767,7 +777,7 @@ export class Engine {
 
   /** Fly to any French location. The view lifts off, the new area streams in, then you land on the nearest street. */
   async teleport(lat: number, lon: number, label: string, instant = false) {
-    if (this.busy) return;
+    if (this.busy||this.disposed) return;
     this.leaveInterior();
     this.busy = true;
     // Stream destinations at a conservative budget; recover detail from measured FPS.
@@ -782,6 +792,7 @@ export class Engine {
         this.cb.onTeleport("leaving", label);
         await this.tweenY(this.agl + 70, 700);
       }
+      if(this.disposed)return;
       this.cb.onTeleport("loading", label);
       this.traffic.clear();this.tiles.reset(makeOrigin(lat, lon));
       this.overlays.sync();
@@ -800,10 +811,8 @@ export class Engine {
           attente.push(this.tiles.waitReady(tileKey(tx + ax, ty + ay), 26000));
         }
       }
-      await Promise.race([
-        Promise.all(attente).then(() => undefined),
-        new Promise<void>((r) => setTimeout(r, 28000)),
-      ]);
+      const outcome=await waitForDestination(attente,this.lifetime.signal);
+      if(this.disposed||outcome==="cancelled")return;
       const target = lonLatToWorld(this.tiles.origin, lat, lon);
       const inside = this.tiles.buildingAt(target.x, target.z);
       const spot = inside
@@ -822,8 +831,10 @@ export class Engine {
       await this.tweenY(finalY, instant ? 1600 : 1300);
     } finally {
       this.busy = false;
-      this.cb.onTeleport("done", label);
-      this.publish(true);
+      if(!this.disposed){
+        this.cb.onTeleport("done", label);
+        this.publish(true);
+      }
     }
   }
 
@@ -1236,6 +1247,7 @@ export class Engine {
   }
 
   private publish(force: boolean) {
+    if(this.disposed)return;
     const now = performance.now();
     if (!force && now - this.lastHud < 150) return;
     this.lastHud = now;
