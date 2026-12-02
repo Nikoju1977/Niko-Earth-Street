@@ -6,8 +6,16 @@ export function normalizeAvatar(value:unknown):AvatarProfile{
  const p=(value&&typeof value==="object"?value:{}) as Partial<AvatarProfile>;
  return {skin:color(p.skin,defaultAvatar.skin),jacket:color(p.jacket,defaultAvatar.jacket),trousers:color(p.trousers,defaultAvatar.trousers),boots:color(p.boots,defaultAvatar.boots),hair:color(p.hair,defaultAvatar.hair),hairstyle:p.hairstyle==="short"||p.hairstyle==="long"?p.hairstyle:"bald",height:bounded(p.height,1.45,2.05,1.75),build:bounded(p.build,.8,1.25,1)};
 }
-export function loadAvatar():AvatarProfile{try{return normalizeAvatar(JSON.parse(localStorage.getItem("niko-avatar-v1")??"null"));}catch{return {...defaultAvatar};}}
-export function saveAvatar(p:AvatarProfile){try{localStorage.setItem("niko-avatar-v1",JSON.stringify(normalizeAvatar(p)));}catch{}}
+const AVATAR_KEY="niko-avatar-v1";
+const SHOULDER_KEY="niko-avatar-shoulder-v1";
+export type AvatarShoulder="left"|"center"|"right";
+export const AVATAR_SHOULDER_OFFSET:Record<AvatarShoulder,number>={left:-.45,center:0,right:.45};
+export function loadAvatar():AvatarProfile{try{return normalizeAvatar(JSON.parse(localStorage.getItem(AVATAR_KEY)??"null"));}catch{return {...defaultAvatar};}}
+export function saveAvatar(p:AvatarProfile){try{localStorage.setItem(AVATAR_KEY,JSON.stringify(normalizeAvatar(p)));}catch{}}
+export function normalizeAvatarShoulder(v:unknown):AvatarShoulder{return v==="left"||v==="center"?v:"right";}
+export function loadAvatarShoulder():AvatarShoulder{try{return normalizeAvatarShoulder(localStorage.getItem(SHOULDER_KEY));}catch{return "right";}}
+export function saveAvatarShoulder(v:AvatarShoulder){try{localStorage.setItem(SHOULDER_KEY,normalizeAvatarShoulder(v));}catch{}}
+export function hasSavedAvatar(){try{const p=JSON.parse(localStorage.getItem(AVATAR_KEY)??"null");return !!p&&typeof p==="object"&&!Array.isArray(p);}catch{return false;}}
 export function smoothGait(state:{speed:number;phase:number;gait:number;run:number},speed:number,dt:number){
  const t=Number.isFinite(dt)?Math.max(0,Math.min(dt,.1)):0;
  const v=Number.isFinite(speed)?Math.max(0,Math.min(speed,10)):0;

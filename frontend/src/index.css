@@ -704,3 +704,26 @@
 @media (max-height:480px) and (orientation:landscape) {
  .raus-world.niko-quick-ui[data-touch=true][data-more-tools=true] .niko-dock{grid-template-columns:repeat(9,minmax(0,1fr))}
 }
+
+/* Dedicated avatar panel, with the same safe-area and touch rules as the other world panels. */
+.raus-world .niko-avatar-panel{position:absolute;z-index:42;right:max(12px,env(safe-area-inset-right));top:var(--niko-panel-top);width:min(420px,calc(100% - 24px));max-height:calc(100dvh - var(--niko-panel-top) - var(--niko-panel-bottom));overflow:auto;overscroll-behavior:contain;border:1px solid #47737c;background:#0d1924fb;color:#f1f7f5;border-radius:14px;touch-action:pan-y}
+.raus-world .niko-avatar-panel:not([open]){display:none}
+.niko-avatar-panel>summary{list-style:none;padding:12px 64px 12px 14px;min-height:44px;background:#203d49;font-weight:700;cursor:pointer}
+.niko-avatar-panel>summary::-webkit-details-marker{display:none}
+.niko-avatar-panel [data-testid=avatar-editor]{padding:6px 12px 14px;font-size:13px}
+.niko-avatar-panel .avatar-edit-note,.niko-avatar-panel small{color:#c4d5df}
+.niko-avatar-panel .avatar-controls input[type=color]{min-width:44px;height:34px}
+.niko-avatar-panel .avatar-controls input[type=range]{width:min(112px,28vw)}
+.niko-avatar-panel .avatar-actions,.niko-avatar-panel .avatar-presets{display:flex;flex-wrap:wrap;gap:6px}
+.niko-avatar-panel button,.avatar-settings-link{min-height:44px}
+.niko-avatar-panel .avatar-actions button:last-child{background:#ace7de;color:#123238;font-weight:700}
+.niko-avatar-panel [role=status]{min-height:1.5em;color:#9be0d5}
+.raus-world .world-avatar-shortcut{position:absolute;z-index:28;right:calc(max(10px,env(safe-area-inset-right)) + 128px);bottom:126px;display:flex;align-items:center;gap:6px;min-width:44px;min-height:44px;padding:5px 9px;border:1px solid #527b86;border-radius:9px;background:#112331ec;color:#fff;cursor:pointer;touch-action:manipulation}
+.world-avatar-shortcut svg{width:18px;height:18px}
+@media (max-width:1050px) {
+ .raus-world.niko-quick-ui[data-touch=true] .world-avatar-shortcut{right:calc(max(10px,env(safe-area-inset-right)) + 52px);bottom:calc(var(--touch-bottom) + 120px);width:44px;justify-content:center;padding:0}
+ .raus-world.niko-quick-ui[data-touch=true] .world-avatar-shortcut span{display:none}
+}
+@media (max-height:480px) and (orientation:landscape) {
+ .raus-world.niko-quick-ui[data-touch=true] .world-avatar-shortcut{right:128px;bottom:calc(var(--touch-bottom) + 62px)}
+}

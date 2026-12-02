@@ -12,7 +12,7 @@ import {GarageStage} from "./GarageStage";
 import type {Spectrum} from "./psyAudio";
 import {loadGarage,normalizeGarage,type GarageProfile} from "./garageProfile";
 import { Walker } from "./Walker";
-import { loadAvatar, normalizeAvatar, prefersReferenceAvatar, type AvatarProfile } from "./avatarProfile";
+import { loadAvatar, normalizeAvatar, hasSavedAvatar, loadAvatarShoulder, AVATAR_SHOULDER_OFFSET, type AvatarProfile } from "./avatarProfile";
 import { Atmosphere } from "./Atmosphere";
 import { ContactPatch } from "./ContactPatch";
 import { Traffic } from "./Traffic";
@@ -217,7 +217,7 @@ export class Engine {
   private walkLook=new THREE.Vector3();
   private walkDistance=3.6;
   private avatarHeight=1.75;
-  private walkShoulder=0.45;
+  private walkShoulder=AVATAR_SHOULDER_OFFSET[loadAvatarShoulder()];
   private chaseCamera=new THREE.PerspectiveCamera(65,1,.2,14000);
   private chaseReady=false;
   private chaseView=true;
@@ -272,7 +272,7 @@ export class Engine {
     this.chaseCamera.aspect=this.camera.aspect;this.chaseCamera.updateProjectionMatrix();
     this.walkCamera.aspect=this.camera.aspect;this.walkCamera.updateProjectionMatrix();
     const avatar=loadAvatar();this.walker.setProfile(avatar);this.avatarHeight=avatar.height;
-    if(!prefersReferenceAvatar(avatar))this.referenceAvatarChoice="procedural";
+    if(hasSavedAvatar())this.referenceAvatarChoice="procedural";
     this.scene.add(this.muscleCar.group,this.walker.group);
     this.muscleCar.group.add(this.headlights.group);
     this.muscleCar.setGarage(loadGarage());

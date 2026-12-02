@@ -49,3 +49,10 @@ test("animated reference is default only and saved character customization survi
  assert(!prefersReferenceAvatar({...defaultAvatar,jacket:"#ff0000"}));
  assert(!prefersReferenceAvatar({...defaultAvatar,build:1.2}));
 });
+
+import {normalizeAvatarShoulder,AVATAR_SHOULDER_OFFSET} from "../frontend/src/viewer/avatarProfile.ts";
+test("shoulder choice is constrained to left, center, or right",()=>{
+ assert.equal(AVATAR_SHOULDER_OFFSET[normalizeAvatarShoulder("left")],-.45);
+ assert.equal(AVATAR_SHOULDER_OFFSET[normalizeAvatarShoulder("center")],0);
+ assert.equal(AVATAR_SHOULDER_OFFSET[normalizeAvatarShoulder("__proto__")],.45);
+});

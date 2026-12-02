@@ -683,6 +683,15 @@ jobs:
                 await page.getByTestId("hud-crosshair").waitFor();
                 await page.getByTestId("walk-view-toggle").click();
                 await page.getByTestId("hud-crosshair").waitFor({state:"hidden"});
+                await page.getByTestId("avatar-shortcut").click();
+                const editor=page.getByTestId("avatar-editor");
+                await editor.getByRole("button",{name:"Urbain",exact:true}).click();
+                await editor.getByRole("combobox",{name:"Caméra épaule"}).selectOption("left");
+                await editor.getByRole("button",{name:"Voir mon avatar"}).click();
+                await editor.waitFor({state:"hidden"});
+                assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko-avatar-v1")).jacket),"#294452");
+                assert.equal(await page.evaluate(()=>localStorage.getItem("niko-avatar-shoulder-v1")),"left");
+
               }
               await openTools();
               for(const id of ["mode-garage"]){const b=await page.getByTestId(id).boundingBox();assert(b&&b.x>=0&&b.y>=0&&b.x+b.width<=viewport.width+1&&b.y+b.height<=viewport.height+1,"Mode outside viewport: "+id);}
