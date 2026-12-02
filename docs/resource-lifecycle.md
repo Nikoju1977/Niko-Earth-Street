@@ -1,0 +1,3 @@
+# Cycle de vie du moteur 3D
+
+Le moteur annule désormais sa navigation asynchrone quand il est détruit, libère le watchdog de destination dès que les tuiles sont prêtes, clôt l'animation et ignore les publications de télémétrie après destruction. Le plan de sol et la shadow map sont explicitement libérés. Les références globales de diagnostic et le minuteur de transition sont retirés au démontage de l'Explorer, uniquement si elles correspondent au moteur démonté. Les tests de `photoreal/test-cross-mode.mts` couvrent l'annulation, la résolution, l'échéance et les erreurs des attentes. La QA complète doit encore confirmer l'intégration ; aucun gain de FPS ou RAM mesuré sur appareil physique. Aucun mode ni dépendance supprimé.

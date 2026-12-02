@@ -112,6 +112,7 @@ export default function Explorer() {
   useEffect(() => {
     if (!origin || !mount.current || engine.current) return;
     let e: Engine;
+    let travelTimer:number|undefined;
     try {
       e = new Engine(
         mount.current,
@@ -121,9 +122,10 @@ export default function Explorer() {
             setModeState(s.mode);
           },
           onTeleport: (phase, label) => {
+            window.clearTimeout(travelTimer);
             setTravel(phase === "done" ? null : { phase, label });
             if (phase !== "done") {
-              window.setTimeout(() => setTravel((t) => (t && t.phase === phase ? null : t)), 30000);
+              travelTimer=window.setTimeout(() => setTravel((t) => (t && t.phase === phase ? null : t)), 30000);
             }
           },
           onError: (m) => {if(m.startsWith("Garage indisponible")){engine.current?.setGarageProfile(garageCommitted.current);setGarageEngine(null);}notifyEngineError(m);},
@@ -143,8 +145,12 @@ export default function Explorer() {
     w.__eraus = e;
     void e.goTo(origin.lat, origin.lon, { label: origin.label, instant: true });
     return () => {
+      window.clearTimeout(travelTimer);
+      if(w.__france3d===e)delete w.__france3d;
+      if(w.__rausmap===e)delete w.__rausmap;
+      if(w.__eraus===e)delete w.__eraus;
       e.dispose();
-      engine.current = null;
+      if(engine.current===e)engine.current=null;
     };
   }, [origin !== null]);
 
