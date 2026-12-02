@@ -1,4 +1,20 @@
-# RAUS — Réseau Actif d'Utilité Sociale
+# NIKO Earth Street — exploration 3D du monde
+
+**Studio Niko Design · dérivé du moteur RAUS** (attribution conservée).
+
+- Application : [NIKO Earth Street sur GitHub Pages](https://nikoju1977.github.io/Niko-Earth-Street/).
+- Architecture : frontend Three.js/TypeScript dans `frontend/`, backend dans `backend/`, reconstruction dans `reality/`, outils de validation dans `photoreal/`.
+- Démarrage frontend : `cd frontend && npm ci && npm run dev`. Certaines fonctions nécessitent les services backend configurés.
+- Vérification : `cd frontend && npm run build` et, à la racine avec Node 24, `node --experimental-strip-types --test photoreal/test-*.mts`.
+- Dernière publication observée avant cette révision : [workflow réussi](https://github.com/Nikoju1977/Niko-Earth-Street/actions/runs/46751373301) au commit `c252ae8`. Ce résultat ne garantit ni photoréalisme ni toutes les fonctions sur appareils physiques.
+- Maintenance : [AutoCoder Studio Niko](https://github.com/Nikoju1977/AutoCoder-Studio-Niko) — inventaire public et propositions contrôlées, sans garantie de correction automatique.
+- Droits : [LICENSE](LICENSE), [ATTRIBUTION.md](ATTRIBUTION.md), [OPEN-WORLD-NOTICE.md](OPEN-WORLD-NOTICE.md) et [OPEN-WORLD-ROUTING-NOTICE.md](OPEN-WORLD-ROUTING-NOTICE.md).
+
+## Documentation historique du moteur RAUS
+
+Les URL, captures, instructions de déploiement et annonces de cette partie concernent le projet d'origine et ne sont pas une preuve de l'état actuel de NIKO Earth Street.
+
+### RAUS — Réseau Actif d'Utilité Sociale
 
 **RAUS** · **[www.lechasseur.art](https://www.lechasseur.art)** · **[Démo en ligne](https://roadwalk-3d.vercel.app)**
 
