@@ -1,0 +1,112 @@
+"""Projected map geometry: EPSG:2154 coordinates, metres; no invented footprints."""
+import math
+
+def number(value, default):
+    try:
+        n=float(value)
+        return n if math.isfinite(n) and n>0 else default
+    except (ValueError,TypeError):
+        return default
+
+def build_features(data,nx,ny,d,east,north,rows,base):
+    if data.get("type")!="FeatureCollection":
+        raise ValueError("expected FeatureCollection")
+    groups={"Roads":[], "BuildingWalls":[], "BuildingRoofs":[]}
+    counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0)
+    def local(q):
+        x,z=float(q[0])-east,north-float(q[1])
+        if not (0<=x<=(nx-1)*d and 0<=z<=(ny-1)*d):
+            raise ValueError("outside grid")
+        return x,z
+    def h(x,z):
+        if not (0<=x<=(nx-1)*d and 0<=z<=(ny-1)*d):
+            raise ValueError("outside grid")
+        u,v=x/d,z/d
+        i,j=min(int(u),nx-2),min(int(v),ny-2)
+        a,b=u-i,v-j
+        # Same diagonal as DEM mesh, not bilinear interpolation.
+        p,q,r,s=rows[j][i],rows[j][i+1],rows[j+1][i],rows[j+1][i+1]
+        return (p+(q-p)*a+(r-p)*b if a+b<=1 else s+(r-s)*(1-a)+(q-s)*(1-b))-base
+    def cross(a,b,c):
+        return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+    def roof_triangles(poly):
+        # Ear clipping for simple polygons. Reject degeneracy rather than invent a roof.
+        if len(poly)<3 or len(set(poly))!=len(poly): raise ValueError("invalid ring")
+        if sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(poly,poly[1:]+poly[:1]))<0:
+            poly=poly[::-1]
+        idx=list(range(len(poly))); result=[]
+        while len(idx)>3:
+            for k,b in enumerate(idx):
+                a,c=idx[k-1],idx[(k+1)%len(idx)]
+                A,B,C=poly[a],poly[b],poly[c]
+                if cross(A,B,C)<=1e-8: continue
+                if any(min(cross(A,B,poly[t]),cross(B,C,poly[t]),cross(C,A,poly[t]))>=-1e-8 for t in idx if t not in (a,b,c)): continue
+                result.append((A,C,B));idx.pop(k);break
+            else: raise ValueError("non-simple/degenerate ring")
+        a,b,c=(poly[t] for t in idx)
+        if cross(a,b,c)<=1e-8: raise ValueError("degenerate roof")
+        result.append((a,c,b))
+        return result
+    for f in data.get("features",[]):
+        g=f.get("geometry") or {}; p=f.get("properties") or {}
+        coords=g.get("coordinates",[])
+        try:
+            if g.get("type")=="LineString" and p.get("highway"):
+                if p.get("bridge") not in (None,"no",False) or p.get("tunnel") not in (None,"no",False):
+                    raise ValueError("grade-separated road")
+                width=number(p.get("width"),None)
+                estimated=width is None
+                width=width if width is not None else (3.5 if p.get("highway") in ("service","track") else 6.0)
+                if width>30: raise ValueError("unsupported width")
+                points=[local(q) for q in coords]; tris=[]
+                for a,b in zip(points,points[1:]):
+                    dx,dz=b[0]-a[0],b[1]-a[1]; length=math.hypot(dx,dz)
+                    if length<.01: continue
+                    steps=max(1,math.ceil(length/max(.5,d/2)))
+                    ox,oz=-dz/length*width/2,dx/length*width/2
+                    def edge(t,side):
+                        x,z=a[0]+dx*t+side*ox,a[1]+dz*t+side*oz
+                        return x,h(x,z)+.06,z
+                    for k in range(steps):
+                        A,B,C,D=edge(k/steps,-1),edge(k/steps,1),edge((k+1)/steps,-1),edge((k+1)/steps,1)
+                        # Choose top-facing winding in x/y/z.
+                        for tri in [(A,B,C),(B,D,C)]:
+                            x,y,z=tri
+                            normal=(y[2]-x[2])*(z[0]-x[0])-(y[0]-x[0])*(z[2]-x[2])
+                            tris.append(tri if normal>0 else (x,z,y))
+                if not tris: raise ValueError("empty road")
+                groups["Roads"].extend(tris);counts["roads"]+=1;counts["estimated_widths"]+=int(estimated)
+            elif g.get("type")=="Polygon" and p.get("building") not in (None,"no",False):
+                if len(coords)!=1 or len(coords[0])<4 or coords[0][0]!=coords[0][-1]:
+                    raise ValueError("holes or open ring unsupported")
+                poly=[local(q) for q in coords[0][:-1]]
+                if len(poly)>512: raise ValueError("large footprint")
+                roof=roof_triangles(poly)
+                height=number(p.get("height"),None);estimated=height is None
+                height=height if height is not None else 3*number(p.get("building:levels"),2)
+                if height>150: raise ValueError("unsupported height")
+                top=max(h(*a) for a in poly)+height
+                walls=[]
+                for a,b in zip(poly,poly[1:]+poly[:1]):
+                    A=(a[0],h(*a),a[1]); B=(b[0],h(*b),b[1])
+                    C=(a[0],top,a[1]); D=(b[0],top,b[1])
+                    walls.extend([(A,B,C),(B,D,C)])
+                groups["BuildingWalls"].extend(walls)
+                groups["BuildingRoofs"].extend(tuple((x,top,z) for x,z in tri) for tri in roof)
+                counts["buildings"]+=1;counts["estimated_heights"]+=int(estimated)
+            else:
+                counts["skipped"]+=1
+        except (ValueError,TypeError,IndexError,OverflowError):
+            counts["skipped"]+=1
+    return groups,counts
+
+def mesh_data(tris):
+    positions=[];normals=[];uv=[]
+    for a,b,c in tris:
+        u=[b[i]-a[i] for i in range(3)];v=[c[i]-a[i] for i in range(3)]
+        n=(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])
+        norm=math.sqrt(sum(t*t for t in n))
+        if norm<1e-8: continue
+        for p in (a,b,c):
+            positions.append(p);normals.append(tuple(t/norm for t in n));uv.append((p[0]/4,p[2]/4))
+    return positions,normals,uv

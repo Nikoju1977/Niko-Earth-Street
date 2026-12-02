@@ -25,9 +25,10 @@ jobs:
       - name: Validate terrain conversion and generate synthetic survey
         working-directory: native/ultra/tools
         run: |
-          python3 -m unittest -v test_dem_to_glb
+          python3 -m unittest -v test_dem_to_glb test_map_geometry
           python3 -c 'from pathlib import Path; from test_dem_to_glb import fixture; fixture(Path("fixture.asc"))'
-          python3 dem_to_glb.py fixture.asc ../assets/survey.glb --crs EPSG:2154 --source-url "synthetic CI fixture" --license CC0 --synthetic
+          python3 -c 'from pathlib import Path; from test_map_geometry import map_fixture; map_fixture(Path("map.json"))'
+          python3 dem_to_glb.py fixture.asc ../assets/survey.glb --crs EPSG:2154 --source-url "synthetic CI fixture" --license CC0 --synthetic --features map.json --feature-source "synthetic map fixture" --feature-license CC0
       - name: Import and parse project
         shell: bash
         run: |

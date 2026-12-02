@@ -12,3 +12,8 @@ Depuis native/ultra :
 python3 tools/dem_to_glb.py /chemin/mnt.asc assets/survey.glb --crs EPSG:2154 --source-url "URL officielle du jeu de données" --license "Etalab-2.0"
 ```
 Le GLB contient le relief triangulé, les normales, les UV et le marqueur de départ ; survey.source.json conserve origine, résolution, empreinte SHA256 et provenance déclarée. Réimporter dans Godot. Le départ est automatique au quart de la grille, pas garanti sur une route réelle. Aucun bâtiment ni chaussée n'est généré par ce convertisseur. Les tests utilisent une grille synthétique, pas une mesure IGN.
+
+## Routes et bâtiments géographiques (lot 3)
+Fournir une FeatureCollection en coordonnées projetées EPSG:2154 (format JSON de géométrie, pas du GeoJSON RFC7946 en longitude/latitude). Utiliser GDAL/ogr2ogr pour reprojeter une extraction OSM locale, et renommer/normaliser ses champs: highway, width (m), bridge, tunnel, building, height (m), building:levels. Les lignes et polygones doivent être complètement dans le MNT.
+Ajouter au script : --features carte.json --feature-source "URL de l'extraction" --feature-license ODbL-1.0.
+Les routes sont des bandes 3D drapées sur le relief, les maisons des volumes à toiture plate. Hauteurs et largeurs absentes sont estimées, comptabilisées dans le manifeste; les ponts/tunnels, trous et géométries non prises en charge sont ignorés et comptés. Pas de raccord de carrefour, ni toit réel, ni façade photographique à ce stade. Le départ reste celui du MNT. Conserver l'attribution OSM et appliquer les obligations ODbL aux données dérivées.

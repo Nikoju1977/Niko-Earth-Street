@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import struct
+from map_geometry import build_features, mesh_data
 
 def read_grid(path):
     with path.open(encoding="utf-8") as f:
@@ -33,7 +34,7 @@ def read_grid(path):
             raise ValueError("invalid coordinates")
         return nx,ny,step,east,north,rows
 
-def convert(source, output, crs, provenance, license_id, synthetic=False):
+def convert(source, output, crs, provenance, license_id, synthetic=False, features=None, feature_source=None, feature_license=None):
     if crs != "EPSG:2154":
         raise ValueError("v1 requires Lambert-93 metric EPSG:2154; reproject upstream")
     if not provenance.strip() or not license_id.strip():
@@ -63,7 +64,7 @@ def convert(source, output, crs, provenance, license_id, synthetic=False):
         while len(blob)%4: blob.append(0)
         views.append(dict(buffer=0,byteOffset=offset,byteLength=length,target=target))
         a=dict(bufferView=len(views)-1,componentType=component,count=len(data),type=typ)
-        if not accessors:
+        if typ=="VEC3" and target==34962 and (len(accessors)==0 or len(accessors)%4==0):
             a.update(min=[min(v[k] for v in data) for k in range(3)],max=[max(v[k] for v in data) for k in range(3)])
         accessors.append(a)
         return len(accessors)-1
@@ -82,6 +83,28 @@ def convert(source, output, crs, provenance, license_id, synthetic=False):
               meshes=[dict(primitives=[dict(attributes=dict(POSITION=pos,NORMAL=nor,TEXCOORD_0=tex),indices=idx,material=0)])],
               materials=[dict(pbrMetallicRoughness=dict(baseColorFactor=[.19,.25,.13,1],metallicFactor=0,roughnessFactor=.94))],
               buffers=[dict(byteLength=len(blob))],bufferViews=views,accessors=accessors,extras=meta)
+    if features is not None:
+        if not feature_source or not feature_license:
+            raise ValueError("feature source and license required")
+        data=json.loads(features.read_text(encoding="utf-8"))
+        groups,counts=build_features(data,nx,ny,d,east,north,rows,base)
+        meta["map_features"]=dict(counts,source=feature_source,license=feature_license,
+                                  input_sha256=hashlib.sha256(features.read_bytes()).hexdigest())
+        colors={"Roads":[.075,.078,.082,1],"BuildingWalls":[.57,.51,.43,1],"BuildingRoofs":[.24,.15,.12,1]}
+        for name,tris in groups.items():
+            pos_data,nor_data,uv_data=mesh_data(tris)
+            if not pos_data: continue
+            p=add(pos_data,"fff","VEC3",5126,34962)
+            n=add(nor_data,"fff","VEC3",5126,34962)
+            t=add(uv_data,"ff","VEC2",5126,34962)
+            k=add(list(range(len(pos_data))),"I","SCALAR",5125,34963)
+            mat=len(gltf["materials"])
+            gltf["materials"].append(dict(doubleSided=True,pbrMetallicRoughness=dict(baseColorFactor=colors[name],metallicFactor=0,roughnessFactor=.9)))
+            mesh=len(gltf["meshes"])
+            gltf["meshes"].append(dict(primitives=[dict(attributes=dict(POSITION=p,NORMAL=n,TEXCOORD_0=t),indices=k,material=mat)]))
+            gltf["scenes"][0]["nodes"].append(len(gltf["nodes"]))
+            gltf["nodes"].append(dict(name=name,mesh=mesh))
+        gltf["buffers"][0]["byteLength"]=len(blob)
     raw=json.dumps(gltf,separators=(",",":"),allow_nan=False).encode()
     raw+=b" "*((-len(raw))%4)
     output.parent.mkdir(parents=True,exist_ok=True)
@@ -95,7 +118,8 @@ def main():
     p.add_argument("source",type=Path); p.add_argument("output",type=Path)
     p.add_argument("--crs",required=True); p.add_argument("--source-url",required=True)
     p.add_argument("--license",required=True); p.add_argument("--synthetic",action="store_true")
+    p.add_argument("--features",type=Path); p.add_argument("--feature-source"); p.add_argument("--feature-license")
     args=p.parse_args()
-    print(json.dumps(convert(args.source,args.output,args.crs,args.source_url,args.license,args.synthetic)))
+    print(json.dumps(convert(args.source,args.output,args.crs,args.source_url,args.license,args.synthetic,args.features,args.feature_source,args.feature_license)))
 if __name__=="__main__":
     main()
