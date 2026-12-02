@@ -3,7 +3,7 @@ const ROOT = "res://assets/splat/"
 const NODE_SCRIPT = "res://addons/gdgs/runtime/nodes/gaussian_splat_node.gd"
 const EFFECT_SCRIPT = "res://addons/gdgs/runtime/compositor/gaussian_compositor_effect.gd"
 
-static func attach(parent: Node3D, env: WorldEnvironment) -> int:
+static func attach(parent: Node3D, env: WorldEnvironment, registered: bool = false) -> int:
 	if not FileAccess.file_exists(ROOT+"splat.json") or not ResourceLoader.exists(NODE_SCRIPT):
 		return 0
 	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(ROOT+"splat.json"))
@@ -24,14 +24,14 @@ static func attach(parent: Node3D, env: WorldEnvironment) -> int:
 	var node := script.new() as Node3D
 	if node == null:
 		return 0
-	var p: Array = meta.position
-	var r: Array = meta.rotation_degrees
+	var p: Array = [0,0,0] if registered else meta.position
+	var r: Array = [0,0,180] if registered else meta.rotation_degrees
 	if p.size()!=3 or r.size()!=3:
 		node.free()
 		return 0
 	node.position = Vector3(float(p[0]),float(p[1]),float(p[2]))
 	node.rotation_degrees = Vector3(float(r[0]),float(r[1]),float(r[2]))
-	node.scale = Vector3.ONE*float(meta.scale)
+	node.scale = Vector3.ONE*(1.0 if registered else float(meta.scale))
 	if not node.position.is_finite() or not node.rotation.is_finite() or not node.scale.is_finite() or node.scale.x<.001 or node.scale.x>1000:
 		node.free()
 		return 0

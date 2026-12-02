@@ -2,6 +2,10 @@ extends Node3D
 const Car = preload("res://vehicle.gd")
 const Scan = preload("res://scan_scene.gd")
 const Splats = preload("res://splat_bridge.gd")
+const Registration = preload("res://geo_splat_scene.gd")
+var registered: Node3D
+var smoke_registered := false
+var want_registered := false
 var splat_points := 0
 var smoke_splat := false
 var capture_done := false
@@ -36,6 +40,8 @@ var spawn := Vector3(0,0.8,-150)
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
+	smoke_registered = "--smoke-registered" in OS.get_cmdline_user_args()
+	want_registered = smoke_registered or "--registered" in OS.get_cmdline_user_args()
 	smoke_splat = "--smoke-splat" in OS.get_cmdline_user_args()
 	smoke_scan = "--smoke-scan" in OS.get_cmdline_user_args() or smoke_splat
 	smoke_assets = "--smoke-assets" in OS.get_cmdline_user_args()
@@ -43,7 +49,7 @@ func _ready() -> void:
 	smoke_geo_trees = "--smoke-geo-trees" in OS.get_cmdline_user_args()
 	smoke_pack = "--smoke-pack" in OS.get_cmdline_user_args() or smoke_geo_trees
 	smoke_real_sector = "--smoke-real-sector" in OS.get_cmdline_user_args()
-	smoke_survey = "--smoke-survey" in OS.get_cmdline_user_args() or smoke_pbr or smoke_real_sector
+	smoke_survey = "--smoke-survey" in OS.get_cmdline_user_args() or smoke_pbr or smoke_real_sector or smoke_registered
 	smoke = "--smoke" in OS.get_cmdline_user_args() or smoke_survey or smoke_pack or smoke_assets or smoke_scan
 	rng.seed = 12345
 	lighting()
@@ -67,7 +73,7 @@ func _ready() -> void:
 			push_error("ULTRA_SCAN invalid bundle")
 			get_tree().quit(1)
 			return
-	if not surveyed and (not smoke or smoke_pack):
+	if not surveyed and not want_registered and (not smoke or smoke_pack):
 		var candidate := Streamer.new()
 		add_child(candidate)
 		if candidate.configure():
@@ -79,7 +85,7 @@ func _ready() -> void:
 				spawn.z = candidate.size_m/2-8
 		else:
 			candidate.queue_free()
-	if not surveyed and (not smoke or smoke_survey):
+	if not surveyed and (not smoke or smoke_survey or want_registered):
 		surveyed = import_scene()
 	if smoke_pack and stream == null:
 		push_error("ULTRA_PACK failed import")
@@ -88,6 +94,13 @@ func _ready() -> void:
 		push_error("ULTRA_SURVEY failed import")
 		get_tree().quit(1)
 		return
+	if want_registered:
+		if surveyed:
+			registered = Registration.attach(self,world_environment)
+		if registered == null:
+			push_error("ULTRA_REGISTRATION missing or invalid alignment")
+			get_tree().quit(1)
+			return
 	if not surveyed:
 		test_world()
 	car = Car.new()
@@ -253,6 +266,9 @@ func _physics_process(delta: float) -> void:
 	if smoke and elapsed > 7.0:
 		var distance := car.position.distance_to(initial)
 		var passed := distance > 2.0 and car.position.y > spawn.y-10.0 and car.position.is_finite()
+		if smoke_registered:
+			passed = passed and registered != null and int(registered.get_meta("points",0))==100 and registered.position.distance_to(Vector3(105,4,65))<.01 and absf(registered.scale.x-1.5)<.01
+			print("ULTRA_REGISTERED_DRIVE pass=",passed)
 		if smoke_real_sector:
 			var forward := Vector3(sin(spawn_yaw),0,cos(spawn_yaw))
 			var delta_pos := car.position-initial
@@ -284,13 +300,13 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if car == null:
 		return
-	if smoke_splat and elapsed > 2.0 and not capture_done and OS.has_environment("ULTRA_SPLAT_CAPTURE"):
+	if (smoke_splat or smoke_registered) and elapsed > 2.0 and not capture_done and OS.has_environment("ULTRA_SPLAT_CAPTURE"):
 		capture_done = true
 		capture_frame()
 	var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
 	cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
 	cam.look_at(car.global_position+car.global_basis*Vector3(0,0.9,10),Vector3.UP)
-	hud.text = "NIKO / ULTRA REALITY   %03d km/h\n%s\nZQSD / WASD / flèches · ESPACE frein · C caméra · N nuit · R reset" % [int(car.linear_velocity.length()*3.6),("SCAN SYNTHÉTIQUE" if scan.synthetic else "SCAN IMPORTÉ · provenance déclarée") if scan != null else ("PACK SYNTHÉTIQUE" if stream.synthetic else "PACK GÉOGRAPHIQUE · détails estimés") if stream != null else "SCÈNE IMPORTÉE — origine à vérifier" if surveyed else "ZONE DE TEST PROCÉDURALE — PAS UNE CARTE RÉELLE"]
+	hud.text = "NIKO / ULTRA REALITY   %03d km/h\n%s\nZQSD / WASD / flèches · ESPACE frein · C caméra · N nuit · R reset" % [int(car.linear_velocity.length()*3.6),("FUSION SYNTHÉTIQUE" if registered.get_meta("synthetic") else "CAPTURE RECALÉE · points de contrôle déclarés") if registered != null else ("SCAN SYNTHÉTIQUE" if scan.synthetic else "SCAN IMPORTÉ · provenance déclarée") if scan != null else ("PACK SYNTHÉTIQUE" if stream.synthetic else "PACK GÉOGRAPHIQUE · détails estimés") if stream != null else "SCÈNE IMPORTÉE — origine à vérifier" if surveyed else "ZONE DE TEST PROCÉDURALE — PAS UNE CARTE RÉELLE"]
 
 func capture_frame() -> void:
 	await RenderingServer.frame_post_draw

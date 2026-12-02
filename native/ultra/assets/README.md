@@ -83,3 +83,11 @@ osmium extract -b -1.41,47.55,-1.39,47.57 -s complete_ways regional.osm.pbf -o l
 python tools/global_sector.py assets --lat 47.56 --lon -1.40 --osm-extract local.osm --osm-source "Geofabrik / OSM, URL et date de l'extrait" --cache /chemin/cache
 ```
 Le parseur XML borné accepte les voies complètes et arbres individuels, refuse les références manquantes, conserve l'empreinte du fichier source. Après mise en cache des tuiles d'altitude, ajouter --offline pour interdire toute récupération réseau du secteur. Les coordonnées de l'extrait doivent couvrir le secteur demandé; le programme ne certifie pas l'exhaustivité cartographique ni la provenance déclarée. Les relations multipolygones ne sont pas reconstruites. Aucun téléchargement massif automatique. La CI teste le parseur sur un extrait synthétique et l'interdiction de réseau en cas de tuile manquante; elle ne prouve pas encore la conduite issue d'un PBF réel.
+
+## Fusion métrique terrain + Gaussian (lot 17)
+Mode --registered: superpose une capture Gaussian au secteur unique survey.glb, conserve terrain, routes et collisions du secteur. Le recalage est une similitude horizontale (rotation Y, échelle uniforme, translation XYZ); la capture doit déjà être redressée. Mesurer au moins 3 points non colinéaires après recentrage et correction Z180 de GDGS, et leurs correspondances en mètres locaux du terrain. JSON: [{"capture_xyz":[x,y,z],"survey_xyz":[x,y,z]}, ...]. Depuis native/ultra:
+```sh
+python tools/geo_splat_registration.py assets/survey.glb assets/splat controls.json assets/registration.json
+godot --path . -- --registered
+```
+Le calcul rejette des résidus excessifs (RMSE 0.5 m par défaut, max 1 m), lie par SHA256 le secteur, capture et métadonnées; interdit la fusion d'un terrain réel avec une capture synthétique et inversement. Les correspondances sont déclarées, pas des mesures certifiées; le résidu d'ajustement n'est pas une précision géodésique indépendante. Le test CI utilise deux sources synthétiques, vérifie le transform, la conduite et une capture PNG. Pas de preuve de fusion de deux sources réelles, pas de remplacement des bâtiments sous le splat, pas de streaming des captures, pas de collisions spécifiques aux splats.

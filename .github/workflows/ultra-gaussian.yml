@@ -19,9 +19,9 @@ jobs:
       - name: Install pinned GDGS and prepare synthetic data
         working-directory: native/ultra/tools
         run: |
-          python3 -m unittest -v test_splat_bundle
+          python3 -m unittest -v test_splat_bundle test_geo_splat_registration
           python3 install_gdgs.py --raster-only
-          python3 -c 'from pathlib import Path; from splat_bundle import fixture; fixture(Path("../assets/splat")); from test_scan_bundle import fixture as scan; scan(Path("../assets/scan"))'
+          python3 -c 'from pathlib import Path; from splat_bundle import fixture; fixture(Path("../assets/splat")); from test_scan_bundle import fixture as scan; scan(Path("../assets/scan")); from geo_splat_registration import fixture as registration; registration(Path("../assets"))'
       - name: Install Godot reference version
         run: |
           curl --fail --location --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
@@ -52,6 +52,15 @@ jobs:
           grep 'ULTRA_SPLAT points=100 pass=true' "$RUNNER_TEMP/splat-drive.log"
           grep -E 'ULTRA_SCAN visual=.*proxy=.*pass=true' "$RUNNER_TEMP/splat-drive.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Shader compilation failed' "$RUNNER_TEMP/splat-drive.log"; then exit 1; fi
+      - name: Validate registered Gaussian overlay and terrain driving
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ULTRA_SPLAT_CAPTURE="$RUNNER_TEMP/registered-preview.png" Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy -- --smoke-registered 2>&1 | tee "$RUNNER_TEMP/registered-drive.log"
+          grep 'ULTRA_REGISTERED_DRIVE pass=true' "$RUNNER_TEMP/registered-drive.log"
+          grep 'ULTRA_CAPTURE result=0' "$RUNNER_TEMP/registered-drive.log"
+          test -s "$RUNNER_TEMP/registered-preview.png"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Shader compilation failed' "$RUNNER_TEMP/registered-drive.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -63,3 +72,6 @@ jobs:
             ${{ runner.temp }}/splat-probe.log
             ${{ runner.temp }}/splats-on.png
             ${{ runner.temp }}/splats-off.png
+            ${{ runner.temp }}/registered-drive.log
+            ${{ runner.temp }}/registered-preview.png
+            native/ultra/assets/registration.json
