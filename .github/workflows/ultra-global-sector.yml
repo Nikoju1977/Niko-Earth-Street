@@ -1,0 +1,39 @@
+name: Ultra Reality global sector
+on:
+  workflow_dispatch:
+    inputs:
+      latitude:
+        description: WGS84 latitude (between -84.9 and 84.9)
+        required: true
+        default: '47.56'
+      longitude:
+        description: WGS84 longitude
+        required: true
+        default: '-1.40'
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SECTOR_LAT: ${{ inputs.latitude }}
+      SECTOR_LON: ${{ inputs.longitude }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Acquire one bounded sector
+        working-directory: native/ultra/tools
+        run: |
+          python3 -m pip install --disable-pip-version-check -r requirements-global.txt
+          python3 global_sector.py "$RUNNER_TEMP/sector" --lat="$SECTOR_LAT" --lon="$SECTOR_LON"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: global-sector
+          path: |
+            ${{ runner.temp }}/sector/survey.glb
+            ${{ runner.temp }}/sector/survey.source.json
+            ${{ runner.temp }}/sector/osm.json
+            ${{ runner.temp }}/sector/map.json
+          if-no-files-found: error

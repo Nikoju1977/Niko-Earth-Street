@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "source": "Studio Niko original procedural avatar, visible outfit reference only",
+  "license": "original-authorized",
+  "attribution": "Studio Niko",
+  "synthetic": false,
+  "sha256": "f3ceb0e66dd539caa8fcaa693c1a30e659f5dfadbac0862ef2f4d06f5af6fede",
+  "bytes": 1560152,
+  "vertices": 19522,
+  "triangles": 30904,
+  "skinned_primitives": 13,
+  "clips": [
+    "fall",
+    "idle",
+    "jump",
+    "run",
+    "walk"
+  ],
+  "note": "V3 original stylized reference-inspired avatar; 20 finger/thumb bones, two eye bones, head movement, stylized eye closure by scale. No facial scan, eyelid mesh or validated Godot render.",
+  "quality_audit": {
+    "vertices": 19522,
+    "triangles": 30904,
+    "joints": 41,
+    "clips": 5,
+    "textures": 4,
+    "flipped": 0,
+    "degenerate": 0,
+    "fingerTracks": 100,
+    "blinkTracks": 2,
+    "headTracks": 5
+  }
+}

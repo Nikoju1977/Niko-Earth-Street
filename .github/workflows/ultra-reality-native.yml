@@ -1,0 +1,387 @@
+name: Ultra Reality native smoke
+on:
+  push:
+    branches: ['feature/ultra-reality-native']
+    paths: ['native/ultra/**', '.github/workflows/ultra-reality-native.yml']
+  pull_request:
+    paths: ['native/ultra/**', '.github/workflows/ultra-reality-native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  godot-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install reference Godot version
+        run: |
+          curl --fail --location --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Self-test independent native QA runner
+        working-directory: native/ultra/tools
+        run: python3 run_native_qa.py --self-test
+      - name: Verify reproducible avatar geometry and skinning
+        working-directory: native/ultra/tools
+        run: node generate_avatar.mjs ../assets/avatar.glb --verify
+      - name: Validate global sector conversion offline
+        working-directory: native/ultra/tools
+        run: |
+          python3 -m pip install --disable-pip-version-check -r requirements-global.txt
+          python3 -c 'from pathlib import Path; import json; from avatar_preflight import inspect; p=Path("../assets/avatar.glb"); a=inspect(p); m=json.loads(p.with_suffix(".source.json").read_text()); assert all(a[k]==m[k] for k in ("sha256","bytes","vertices","triangles","clips"))'
+          python3 -m unittest -v test_avatar_preflight test_global_sector test_world_pack test_vegetation test_osm_source test_osm_extract test_street_furniture test_traffic_routes
+          python3 world_pack.py ../assets/world --lat 35.68 --lon 139.76 --size 200 --step 10 --fixture
+      - name: Validate terrain conversion and generate synthetic survey
+        working-directory: native/ultra/tools
+        run: |
+          python3 -m unittest -v test_dem_to_glb test_map_geometry
+          python3 -c 'from pathlib import Path; from test_dem_to_glb import fixture; fixture(Path("fixture.asc"))'
+          python3 -c 'from pathlib import Path; from test_map_geometry import map_fixture; map_fixture(Path("map.json"))'
+          python3 dem_to_glb.py fixture.asc ../assets/survey.glb --crs EPSG:2154 --source-url "synthetic CI fixture" --license CC0 --synthetic --features map.json --feature-source "synthetic map fixture" --feature-license CC0
+      - name: Test independent scan proxy and prepare fixture
+        working-directory: native/ultra/tools
+        run: |
+          python3 -m unittest -v test_scan_bundle
+          python3 -c 'from pathlib import Path; from test_scan_bundle import fixture; fixture(Path("../assets/scan"))'
+      - name: Prepare offline PBR test textures
+        working-directory: native/ultra/tools
+        run: python3 prepare_pbr.py --fixture
+      - name: Import and parse project
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Validate all road PBR bindings
+        id: road_pbr
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_road_pbr.gd 2>&1 | tee "$RUNNER_TEMP/road-pbr.log"
+          grep "ULTRA_ROAD_PBR materials=9 pass=true" "$RUNNER_TEMP/road-pbr.log"
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "$RUNNER_TEMP/road-pbr.log"; then exit 1; fi
+      - name: Validate physical wheel contact and road surface settings
+        id: road_contact
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --script res://test_road_contact.gd 2>&1 | tee "$RUNNER_TEMP/road-contact.log"
+          grep -E 'ULTRA_SURFACE_CONTACT road=[2-4] gravel=[2-4] pass=true' "$RUNNER_TEMP/road-contact.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/road-contact.log"; then exit 1; fi
+      - name: Validate bounded mapped night lighting
+        id: furniture
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_furniture.gd 2>&1 | tee "$RUNNER_TEMP/furniture.log"
+          grep 'ULTRA_FURNITURE objects=21 night=12 day=0 pass=true' "$RUNNER_TEMP/furniture.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/furniture.log"; then exit 1; fi
+      - name: Validate bounded visual traffic
+        id: traffic
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_traffic.gd 2>&1 | tee "$RUNNER_TEMP/traffic.log"
+          grep 'ULTRA_TRAFFIC routes=12 active=8 moving=8 pass=true' "$RUNNER_TEMP/traffic.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/traffic.log"; then exit 1; fi
+      - name: Validate opt-in traffic collision contact
+        id: traffic_collision
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_traffic_collision.gd 2>&1 | tee "$RUNNER_TEMP/traffic-collision.log"
+          grep 'ULTRA_TRAFFIC_COLLISION contact=true pass=true' "$RUNNER_TEMP/traffic-collision.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/traffic-collision.log"; then exit 1; fi
+      - name: Validate physical impact damage and stationary repair
+        id: vehicle_damage
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --script res://test_vehicle_damage.gd 2>&1 | tee "$RUNNER_TEMP/vehicle-damage.log"
+          grep -E 'ULTRA_VEHICLE_DAMAGE physical=true .*pass=true' "$RUNNER_TEMP/vehicle-damage.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/vehicle-damage.log"; then exit 1; fi
+      - name: Validate reversible visual body deformation
+        id: vehicle_crumple
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_vehicle_crumple.gd 2>&1 | tee "$RUNNER_TEMP/vehicle-crumple.log"
+          grep -E 'ULTRA_CRUMPLE shortened=.*restored=true pass=true' "$RUNNER_TEMP/vehicle-crumple.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/vehicle-crumple.log"; then exit 1; fi
+      - name: Validate stationary garage inspection and repair
+        id: garage
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_garage.gd 2>&1 | tee "$RUNNER_TEMP/garage.log"
+          grep 'ULTRA_GARAGE paint_repair_resume=true pass=true' "$RUNNER_TEMP/garage.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/garage.log"; then exit 1; fi
+      - name: Validate articulated avatar animation states
+        id: avatar_fallback
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_avatar_rig.gd 2>&1 | tee "$RUNNER_TEMP/avatar.log"
+          grep -E 'ULTRA_AVATAR states=5 pose=.*pass=true' "$RUNNER_TEMP/avatar.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/avatar.log"; then exit 1; fi
+      - name: Validate actual skinned avatar import
+        id: avatar_import
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_avatar_import.gd 2>&1 | tee "$RUNNER_TEMP/avatar-import.log"
+          grep 'ULTRA_AVATAR_IMPORTED clips=5 pass=true' "$RUNNER_TEMP/avatar-import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/avatar-import.log"; then exit 1; fi
+      - name: Validate physical walk and vehicle transitions
+        id: walk
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 40s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --script res://test_walk.gd 2>&1 | tee "$RUNNER_TEMP/walk.log"
+          grep -E 'ULTRA_WALK exit=true distance=.*entry=true pass=true' "$RUNNER_TEMP/walk.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/walk.log"; then exit 1; fi
+      - name: Simulate physical driving
+        id: drive
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke 2>&1 | tee "$RUNNER_TEMP/drive.log"
+          grep -E 'ULTRA_SMOKE distance=.*pass=true' "$RUNNER_TEMP/drive.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/drive.log"; then exit 1; fi
+      - name: Validate imported terrain driving
+        id: survey
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-survey 2>&1 | tee "$RUNNER_TEMP/survey.log"
+          grep -E 'ULTRA_SMOKE distance=.*pass=true surveyed=true' "$RUNNER_TEMP/survey.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/survey.log"; then exit 1; fi
+      - name: Validate PBR material binding on imported geometry
+        id: pbr
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-pbr 2>&1 | tee "$RUNNER_TEMP/pbr.log"
+          grep -E 'ULTRA_PBR applied=[3-9][0-9]* pass=true' "$RUNNER_TEMP/pbr.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/pbr.log"; then exit 1; fi
+      - name: Validate driving on independent scan collision proxy
+        id: scan
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-scan 2>&1 | tee "$RUNNER_TEMP/scan.log"
+          grep -E 'ULTRA_SCAN visual=[1-9][0-9]* proxy=[1-9][0-9]* pass=true' "$RUNNER_TEMP/scan.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/scan.log"; then exit 1; fi
+      - name: Validate physical crossing of adjacent sectors
+        id: pack
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 35s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility -- --smoke-pack 2>&1 | tee "$RUNNER_TEMP/pack.log"
+          grep 'ULTRA_PACK crossed=true' "$RUNNER_TEMP/pack.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/pack.log"; then exit 1; fi
+      - name: Enforce all native test results
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          QA_ROAD_PBR: ${{ steps.road_pbr.outcome }}
+          QA_ROAD_CONTACT: ${{ steps.road_contact.outcome }}
+          QA_FURNITURE: ${{ steps.furniture.outcome }}
+          QA_TRAFFIC: ${{ steps.traffic.outcome }}
+          QA_TRAFFIC_COLLISION: ${{ steps.traffic_collision.outcome }}
+          QA_VEHICLE_DAMAGE: ${{ steps.vehicle_damage.outcome }}
+          QA_VEHICLE_CRUMPLE: ${{ steps.vehicle_crumple.outcome }}
+          QA_GARAGE: ${{ steps.garage.outcome }}
+          QA_AVATAR_FALLBACK: ${{ steps.avatar_fallback.outcome }}
+          QA_AVATAR_IMPORT: ${{ steps.avatar_import.outcome }}
+          QA_WALK: ${{ steps.walk.outcome }}
+          QA_DRIVE: ${{ steps.drive.outcome }}
+          QA_SURVEY: ${{ steps.survey.outcome }}
+          QA_PBR: ${{ steps.pbr.outcome }}
+          QA_SCAN: ${{ steps.scan.outcome }}
+          QA_PACK: ${{ steps.pack.outcome }}
+        run: |
+          set -eu
+          failed=0
+          {
+            echo "## Native smoke test outcomes"
+            echo "| Test | Raw outcome |"
+            echo "| --- | --- |"
+            echo "| road_pbr | $QA_ROAD_PBR |"
+            if [ "$QA_ROAD_PBR" != success ]; then failed=1; fi
+            echo "| road_contact | $QA_ROAD_CONTACT |"
+            if [ "$QA_ROAD_CONTACT" != success ]; then failed=1; fi
+            echo "| furniture | $QA_FURNITURE |"
+            if [ "$QA_FURNITURE" != success ]; then failed=1; fi
+            echo "| traffic | $QA_TRAFFIC |"
+            if [ "$QA_TRAFFIC" != success ]; then failed=1; fi
+            echo "| traffic_collision | $QA_TRAFFIC_COLLISION |"
+            if [ "$QA_TRAFFIC_COLLISION" != success ]; then failed=1; fi
+            echo "| vehicle_damage | $QA_VEHICLE_DAMAGE |"
+            if [ "$QA_VEHICLE_DAMAGE" != success ]; then failed=1; fi
+            echo "| vehicle_crumple | $QA_VEHICLE_CRUMPLE |"
+            if [ "$QA_VEHICLE_CRUMPLE" != success ]; then failed=1; fi
+            echo "| garage | $QA_GARAGE |"
+            if [ "$QA_GARAGE" != success ]; then failed=1; fi
+            echo "| avatar_fallback | $QA_AVATAR_FALLBACK |"
+            if [ "$QA_AVATAR_FALLBACK" != success ]; then failed=1; fi
+            echo "| avatar_import | $QA_AVATAR_IMPORT |"
+            if [ "$QA_AVATAR_IMPORT" != success ]; then failed=1; fi
+            echo "| walk | $QA_WALK |"
+            if [ "$QA_WALK" != success ]; then failed=1; fi
+            echo "| drive | $QA_DRIVE |"
+            if [ "$QA_DRIVE" != success ]; then failed=1; fi
+            echo "| survey | $QA_SURVEY |"
+            if [ "$QA_SURVEY" != success ]; then failed=1; fi
+            echo "| pbr | $QA_PBR |"
+            if [ "$QA_PBR" != success ]; then failed=1; fi
+            echo "| scan | $QA_SCAN |"
+            if [ "$QA_SCAN" != success ]; then failed=1; fi
+            echo "| pack | $QA_PACK |"
+            if [ "$QA_PACK" != success ]; then failed=1; fi
+          } | tee "$RUNNER_TEMP/native-test-outcomes.md"
+          cat "$RUNNER_TEMP/native-test-outcomes.md" >> "$GITHUB_STEP_SUMMARY"
+          # The pipeline above uses a subshell. Check the original environment
+          # again here so no failed or skipped test can be masked.
+          if [ "$QA_ROAD_PBR" != success ]; then failed=1; fi
+          if [ "$QA_ROAD_CONTACT" != success ]; then failed=1; fi
+          if [ "$QA_FURNITURE" != success ]; then failed=1; fi
+          if [ "$QA_TRAFFIC" != success ]; then failed=1; fi
+          if [ "$QA_TRAFFIC_COLLISION" != success ]; then failed=1; fi
+          if [ "$QA_VEHICLE_DAMAGE" != success ]; then failed=1; fi
+          if [ "$QA_VEHICLE_CRUMPLE" != success ]; then failed=1; fi
+          if [ "$QA_GARAGE" != success ]; then failed=1; fi
+          if [ "$QA_AVATAR_FALLBACK" != success ]; then failed=1; fi
+          if [ "$QA_AVATAR_IMPORT" != success ]; then failed=1; fi
+          if [ "$QA_WALK" != success ]; then failed=1; fi
+          if [ "$QA_DRIVE" != success ]; then failed=1; fi
+          if [ "$QA_SURVEY" != success ]; then failed=1; fi
+          if [ "$QA_PBR" != success ]; then failed=1; fi
+          if [ "$QA_SCAN" != success ]; then failed=1; fi
+          if [ "$QA_PACK" != success ]; then failed=1; fi
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ultra-smoke-logs
+          path: |
+            ${{ runner.temp }}/import.log
+            ${{ runner.temp }}/drive.log
+            ${{ runner.temp }}/survey.log
+            ${{ runner.temp }}/pack.log
+            ${{ runner.temp }}/pbr.log
+            ${{ runner.temp }}/road-pbr.log
+            ${{ runner.temp }}/road-contact.log
+            ${{ runner.temp }}/furniture.log
+            ${{ runner.temp }}/traffic.log
+            ${{ runner.temp }}/traffic-collision.log
+            ${{ runner.temp }}/vehicle-damage.log
+            ${{ runner.temp }}/vehicle-crumple.log
+            ${{ runner.temp }}/garage.log
+            ${{ runner.temp }}/walk.log
+            ${{ runner.temp }}/avatar.log
+            ${{ runner.temp }}/avatar-import.log
+            ${{ runner.temp }}/native-test-outcomes.md
+            ${{ runner.temp }}/scan.log
+
+  cc0-materials:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Acquire and verify real 1K CC0 materials
+        working-directory: native/ultra/tools
+        run: |
+          python3 -m pip install --disable-pip-version-check -r requirements-global.txt
+          python3 prepare_pbr.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ultra-cc0-pbr
+          path: native/ultra/assets/pbr/
+          if-no-files-found: error
+
+  cc0-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Acquire and normalize versioned CC0 models
+        working-directory: native/ultra/tools
+        run: |
+          python3 prepare_models.py
+          npm install --ignore-scripts --no-audit --no-fund --save-exact @gltf-transform/core@4.2.1 @gltf-transform/extensions@4.2.1 @gltf-transform/functions@4.2.1 meshoptimizer@0.24.0
+          node normalize_models.mjs
+      - name: Install Godot reference version
+        run: |
+          curl --fail --location --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - name: Prepare geolocated vegetation fixture
+        working-directory: native/ultra/tools
+        run: |
+          python3 -m pip install --disable-pip-version-check -r requirements-global.txt
+          python3 -c 'from pathlib import Path; from test_vegetation import fixture; fixture(Path("../assets/world"))'
+      - name: Import actual models and test physical vehicle binding
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/models-import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Error importing|Failed loading resource' "$RUNNER_TEMP/models-import.log"; then exit 1; fi
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --fixed-fps 60 --quit-after 900 -- --smoke-assets 2>&1 | tee "$RUNNER_TEMP/models-drive.log"
+          grep -E 'ULTRA_MODELS car=true trees=[1-9][0-9]* pass=true' "$RUNNER_TEMP/models-drive.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/models-drive.log"; then exit 1; fi
+      - name: Validate real traffic model budget and light states
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_traffic_models.gd 2>&1 | tee "$RUNNER_TEMP/traffic-models.log"
+          grep 'ULTRA_TRAFFIC_MODELS details=4 pass=true' "$RUNNER_TEMP/traffic-models.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/traffic-models.log"; then exit 1; fi
+      - name: Validate geographic vegetation in contiguous sectors
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 35s Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility -- --smoke-geo-trees 2>&1 | tee "$RUNNER_TEMP/geo-trees.log"
+          grep -E 'ULTRA_GEO_TREES count=[2-9][0-9]* pass=true' "$RUNNER_TEMP/geo-trees.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/geo-trees.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ultra-cc0-models
+          path: |
+            native/ultra/assets/models/
+            ${{ runner.temp }}/models-import.log
+            ${{ runner.temp }}/models-drive.log
+            ${{ runner.temp }}/geo-trees.log
+            ${{ runner.temp }}/traffic-models.log

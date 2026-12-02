@@ -1,0 +1,54 @@
+name: Ultra Reality real Gaussian capture
+on:
+  push:
+    branches: ['feature/ultra-reality-native']
+    paths: ['native/ultra/tools/acquire_real_splat.py','native/ultra/splat_render_probe.gd','.github/workflows/ultra-real-capture.yml']
+  pull_request:
+    paths: ['native/ultra/tools/acquire_real_splat.py','native/ultra/splat_render_probe.gd','.github/workflows/ultra-real-capture.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Acquire bounded CC0 Scaniverse capture
+        working-directory: native/ultra/tools
+        run: |
+          python3 -m unittest -v test_acquire_real_splat
+          python3 install_gdgs.py --raster-only
+          python3 acquire_real_splat.py
+      - name: Install reference Godot
+        run: |
+          curl --fail --location --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - name: Import real capture
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/real-import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Error importing' "$RUNNER_TEMP/real-import.log"; then exit 1; fi
+      - name: Capture actual scan A/B preview
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 180s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ULTRA_REAL_CAPTURE=1 ULTRA_PROBE_DIR="$RUNNER_TEMP" Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://splat_render_probe.gd 2>&1 | tee "$RUNNER_TEMP/real-render.log"
+          grep 'rendering backend: Raster' "$RUNNER_TEMP/real-render.log"
+          grep -E 'ULTRA_RENDER_PROBE changed_pixels=[0-9]+ pass=true' "$RUNNER_TEMP/real-render.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Shader compilation failed' "$RUNNER_TEMP/real-render.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ultra-real-capture-preview
+          path: |
+            native/ultra/assets/splat/splat.json
+            ${{ runner.temp }}/real-import.log
+            ${{ runner.temp }}/real-render.log
+            ${{ runner.temp }}/splats-on.png
+            ${{ runner.temp }}/splats-off.png
