@@ -20,8 +20,9 @@ jobs:
         working-directory: native/ultra/tools
         run: |
           python3 -m unittest -v test_splat_bundle test_geo_splat_registration
+          python3 -m pip install --disable-pip-version-check -r requirements-global.txt
           python3 install_gdgs.py --raster-only
-          python3 -c 'from pathlib import Path; from splat_bundle import fixture; fixture(Path("../assets/splat")); from test_scan_bundle import fixture as scan; scan(Path("../assets/scan")); from geo_splat_registration import fixture as registration; registration(Path("../assets")); from photo_stream_fixture import fixture as stream; stream(Path("../assets"))'
+          python3 -c 'from pathlib import Path; from splat_bundle import fixture; fixture(Path("../assets/splat")); from test_scan_bundle import fixture as scan; scan(Path("../assets/scan")); from geo_splat_registration import fixture as registration; registration(Path("../assets")); from photo_stream_fixture import fixture as stream; stream(Path("../assets")); from photo_pack_fixture import fixture as pack; pack(Path("../assets"))'
       - name: Install Godot reference version
         run: |
           curl --fail --location --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
@@ -48,6 +49,13 @@ jobs:
           timeout 90s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy --script res://test_photo_stream.gd 2>&1 | tee "$RUNNER_TEMP/photo-stream.log"
           grep 'ULTRA_PHOTO_STREAM pass=true' "$RUNNER_TEMP/photo-stream.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/photo-stream.log"; then exit 1; fi
+      - name: Validate neighboring registered photo sectors
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy --script res://test_photo_pack.gd 2>&1 | tee "$RUNNER_TEMP/photo-pack.log"
+          grep 'ULTRA_PHOTO_PACK pass=true' "$RUNNER_TEMP/photo-pack.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/photo-pack.log"; then exit 1; fi
       - name: Prove visible Gaussian raster contribution (fixed-camera A/B)
         shell: bash
         run: |
@@ -88,6 +96,7 @@ jobs:
             ${{ runner.temp }}/splats-off.png
             ${{ runner.temp }}/quality.log
             ${{ runner.temp }}/photo-stream.log
+            ${{ runner.temp }}/photo-pack.log
             ${{ runner.temp }}/registered-drive.log
             ${{ runner.temp }}/registered-preview.png
             native/ultra/assets/registration.json

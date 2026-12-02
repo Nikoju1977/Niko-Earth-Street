@@ -10,16 +10,19 @@ var failed: Dictionary = {}
 var env: WorldEnvironment
 var total_points := 0
 var synthetic := false
+var terrain: Node3D
 var worker: Thread
 var pending_id := ""
 var pending_points := 0
 var discard_pending := false
 
-func configure(environment: WorldEnvironment) -> bool:
+func configure(environment: WorldEnvironment, terrain_stream: Node3D = null) -> bool:
 	env = environment
-	if not FileAccess.file_exists(ROOT+"index.json"):
+	terrain = terrain_stream
+	var index_path := ROOT+("pack-index.json" if terrain != null else "index.json")
+	if not FileAccess.file_exists(index_path):
 		return false
-	var index: Variant = JSON.parse_string(FileAccess.get_file_as_string(ROOT+"index.json"))
+	var index: Variant = JSON.parse_string(FileAccess.get_file_as_string(index_path))
 	if not index is Dictionary or index.get("version")!=1 or not index.get("synthetic") is bool:
 		return false
 	var tiles: Variant = index.get("tiles")
@@ -27,9 +30,14 @@ func configure(environment: WorldEnvironment) -> bool:
 		return false
 	var id_pattern := RegEx.new()
 	id_pattern.compile("^[a-z0-9_-]{1,32}$")
-	var survey_hash := FileAccess.get_sha256("res://assets/survey.glb")
-	if survey_hash.is_empty() or survey_hash!=index.get("survey_sha256"):
-		return false
+	var survey_hash := ""
+	if terrain == null:
+		survey_hash = FileAccess.get_sha256("res://assets/survey.glb")
+		if survey_hash.is_empty() or survey_hash!=index.get("survey_sha256"):
+			return false
+	else:
+		if FileAccess.get_sha256("res://assets/world/world.json")!=index.get("world_sha256") or terrain.synthetic!=index.synthetic:
+			return false
 	var staged: Dictionary = {}
 	for row in tiles:
 		if not row is Dictionary:
@@ -38,6 +46,19 @@ func configure(environment: WorldEnvironment) -> bool:
 		if id_pattern.search(id)==null or staged.has(id):
 			return false
 		var directory := ROOT+id+"/"
+		var key := Vector2i.ZERO
+		var offset := Vector3.ZERO
+		var survey_path := "res://assets/survey.glb"
+		if terrain != null:
+			var sector: Variant = row.get("sector")
+			if not sector is Array or sector.size()!=2:
+				return false
+			key=Vector2i(int(sector[0]),int(sector[1]))
+			if not terrain.entries.has(key):
+				return false
+			survey_path=terrain.path_for(key)
+			survey_hash=FileAccess.get_sha256(survey_path)
+			offset=Vector3(key.x*terrain.size_m-terrain.size_m/2,float(terrain.entries[key].elevation)-terrain.datum,key.y*terrain.size_m-terrain.size_m/2)
 		var m: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory+"registration.json"))
 		var g: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory+"splat.json"))
 		if not m is Dictionary or not g is Dictionary or m.get("survey_sha256")!=survey_hash or m.get("synthetic")!=index.synthetic or g.get("synthetic")!=index.synthetic:
@@ -50,7 +71,7 @@ func configure(environment: WorldEnvironment) -> bool:
 		var radius := float(row.get("radius_m",0))
 		if not center.is_finite() or points<1 or points>250000 or not is_finite(radius) or radius<0 or radius>100:
 			return false
-		staged[id] = {"center":center,"radius":radius,"points":points,"directory":directory}
+		staged[id] = {"center":center+offset,"radius":radius,"points":points,"directory":directory,"sector":key,"offset":offset,"survey":survey_path}
 	entries = staged
 	synthetic = index.synthetic
 	return true
@@ -68,7 +89,7 @@ func tick(observer: Vector3, level: int) -> void:
 	var wanted: Dictionary = {}
 	var budget := 0
 	for id in order:
-		if failed.has(id):
+		if failed.has(id) or (terrain != null and not terrain.loaded.has(entries[id].sector)):
 			continue
 		var threshold: float = RADII[level][1 if loaded.has(id) or id==pending_id else 0]
 		var count := int(entries[id].points)
@@ -101,6 +122,7 @@ func tick(observer: Vector3, level: int) -> void:
 		if not prepared is Dictionary or prepared.is_empty():
 			failed[id]=true
 			return
+		prepared["point"] = prepared["point"] + entries[id].offset
 		var node := Registration.mount(self,env,prepared)
 		if node==null:
 			failed[id]=true
@@ -121,7 +143,7 @@ func tick(observer: Vector3, level: int) -> void:
 				continue
 			var directory: String = entries[id].directory
 			var task := Thread.new()
-			var error := task.start(Registration.prepare.bind(directory,directory+"registration.json"))
+			var error := task.start(Registration.prepare.bind(directory,directory+"registration.json",entries[id].survey))
 			if error!=OK:
 				failed[id]=true
 				return

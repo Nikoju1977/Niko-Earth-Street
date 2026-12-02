@@ -7,6 +7,7 @@ const Quality = preload("res://photo_quality.gd")
 const PhotoStream = preload("res://photo_streamer.gd")
 var photo_stream: PhotoStream
 var want_photo_stream := false
+var want_photo_pack := false
 var photo_tick := 0.0
 var photo_quality := Quality.new()
 var quality_index := 1
@@ -51,7 +52,8 @@ var rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	smoke_registered = "--smoke-registered" in OS.get_cmdline_user_args()
 	want_registered = smoke_registered or "--registered" in OS.get_cmdline_user_args()
-	want_photo_stream = "--photo-stream" in OS.get_cmdline_user_args()
+	want_photo_pack = "--photo-pack" in OS.get_cmdline_user_args()
+	want_photo_stream = "--photo-stream" in OS.get_cmdline_user_args() or want_photo_pack
 	smoke_splat = "--smoke-splat" in OS.get_cmdline_user_args()
 	smoke_scan = "--smoke-scan" in OS.get_cmdline_user_args() or smoke_splat
 	smoke_assets = "--smoke-assets" in OS.get_cmdline_user_args()
@@ -83,7 +85,7 @@ func _ready() -> void:
 			push_error("ULTRA_SCAN invalid bundle")
 			get_tree().quit(1)
 			return
-	if not surveyed and not want_registered and not want_photo_stream and (not smoke or smoke_pack):
+	if not surveyed and not want_registered and (not want_photo_stream or want_photo_pack) and (not smoke or smoke_pack):
 		var candidate := Streamer.new()
 		add_child(candidate)
 		if candidate.configure():
@@ -112,13 +114,13 @@ func _ready() -> void:
 			get_tree().quit(1)
 			return
 	if want_photo_stream:
-		if not surveyed or want_registered:
-			push_error("ULTRA_PHOTO_STREAM requires single survey and exclusive mode")
+		if not surveyed or want_registered or (want_photo_pack and stream==null):
+			push_error("ULTRA_PHOTO_STREAM requires matching survey/pack and exclusive mode")
 			get_tree().quit(1)
 			return
 		photo_stream = PhotoStream.new()
 		add_child(photo_stream)
-		if not photo_stream.configure(world_environment):
+		if not photo_stream.configure(world_environment,stream if want_photo_pack else null):
 			push_error("ULTRA_PHOTO_STREAM invalid index")
 			get_tree().quit(1)
 			return

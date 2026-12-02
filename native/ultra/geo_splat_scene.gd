@@ -5,18 +5,19 @@ static func attach(parent: Node3D, env: WorldEnvironment, directory: String = RO
 	return mount(parent,env,prepare(directory,registration_path))
 
 # CPU-only validation and resource decoding. No scene nodes or rendering calls.
-static func prepare(directory: String, registration_path: String) -> Dictionary:
+static func prepare(directory: String, registration_path: String, survey_path: String = ROOT+"survey.glb") -> Dictionary:
 	var path := registration_path
 	if not FileAccess.file_exists(path):
 		return {}
 	var m: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not m is Dictionary or m.get("version")!=1:
 		return {}
-	var pairs := {ROOT+"survey.glb":"survey_sha256",ROOT+"survey.source.json":"survey_metadata_sha256",directory+"capture.ply":"capture_sha256",directory+"splat.json":"capture_metadata_sha256"}
+	var survey_meta := survey_path.get_basename()+".source.json"
+	var pairs := {survey_path:"survey_sha256",survey_meta:"survey_metadata_sha256",directory+"capture.ply":"capture_sha256",directory+"splat.json":"capture_metadata_sha256"}
 	for file in pairs:
 		if not FileAccess.file_exists(file) or FileAccess.get_sha256(file)!=m.get(pairs[file]):
 			return {}
-	var sm: Variant = JSON.parse_string(FileAccess.get_file_as_string(ROOT+"survey.source.json"))
+	var sm: Variant = JSON.parse_string(FileAccess.get_file_as_string(survey_meta))
 	var gm: Variant = JSON.parse_string(FileAccess.get_file_as_string(directory+"splat.json"))
 	if not sm is Dictionary or not gm is Dictionary or not m.get("synthetic") is bool or sm.get("synthetic")!=m.synthetic or gm.get("synthetic")!=m.synthetic:
 		return {}
