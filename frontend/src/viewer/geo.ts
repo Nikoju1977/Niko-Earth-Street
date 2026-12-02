@@ -3,8 +3,12 @@ export const TILE_Z = 14;
 export const N_TILES = 2 ** TILE_Z;
 export const MERCATOR_MAX_LAT = Math.atan(Math.sinh(Math.PI))*180/Math.PI;
 const mod = (x:number,n:number) => ((x%n)+n)%n;
-export const wrapTileX = (x:number) => mod(x,N_TILES);
-export const hasTileRow = (y:number) => Number.isInteger(y)&&y>=0&&y<N_TILES;
+export const wrapTileX = (x:number,z=TILE_Z) => mod(x,2**z);
+export const hasTileRow = (y:number,z=TILE_Z) => Number.isInteger(y)&&y>=0&&y<2**z;
+export function shortestTileDelta(dx:number,z=TILE_Z){
+ const n=2**z;
+ return dx>=-n/2&&dx<=n/2?dx:wrapTileX(dx+n/2,z)-n/2;
+}
 const clampLatitude = (lat:number) => Math.max(-MERCATOR_MAX_LAT,Math.min(MERCATOR_MAX_LAT,lat));
 const EARTH_CIRC = 40075016.686;
 
@@ -46,8 +50,7 @@ export function worldToLonLat(o: Origin, x: number, z: number) {
 
 export function lonLatToWorld(o: Origin, lat: number, lon: number) {
   const g = lonLatToGlobal(lat, lon);
-  const dx=g.gx-o.gx0, wrapped=dx>=-N_TILES/2&&dx<=N_TILES/2?dx:wrapTileX(dx+N_TILES/2)-N_TILES/2;
-  return { x: wrapped * o.mpt, z: (g.gy - o.gy0) * o.mpt };
+  return { x: shortestTileDelta(g.gx-o.gx0) * o.mpt, z: (g.gy - o.gy0) * o.mpt };
 }
 
 export const tileKey = (x: number, y: number) => `${TILE_Z}/${x}/${y}`;
