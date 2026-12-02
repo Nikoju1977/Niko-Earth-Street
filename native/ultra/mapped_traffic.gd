@@ -61,7 +61,10 @@ static func tick(tree: SceneTree,observer: Vector3,delta: float) -> int:
 		active+=1
 		# Visual-only agents: pause close to player; no traffic collision claims.
 		if car.global_position.distance_to(observer)<8.:continue
-		var length:=car.get_parent().curve.get_baked_length()
+		var route := car.get_parent() as Path3D
+		if route == null or route.curve == null:
+			continue
+		var length: float = route.curve.get_baked_length()
 		var next:=car.progress+float(car.get_meta("speed"))*delta
 		if next>=length:
 			car.visible=false
