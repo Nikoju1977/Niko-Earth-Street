@@ -1,7 +1,9 @@
 extends RefCounted
 # Shared triplanar PBR resources; scale is in world metres, independent of UVs.
 const ROOT = "res://assets/pbr/"
-const SURFACES = {"Terrain":"path","Roads":"asphalt","BuildingWalls":"plaster"}
+const SURFACES = {"Terrain":"path","Roads":"asphalt","BuildingWalls":"plaster","RoadConcrete":"concrete","RoadPaving":"paving","RoadGravel":"gravel","RoadEarth":"earth"}
+# Approximate physical tile repeats (world metres); not measured at each road.
+const UV_SCALE = {"asphalt":0.5,"concrete":0.5,"paving":0.43,"gravel":0.435,"earth":0.476,"path":0.33,"plaster":0.33}
 static var cache: Dictionary = {}
 
 static func get_material(label: String) -> StandardMaterial3D:
@@ -22,7 +24,7 @@ static func get_material(label: String) -> StandardMaterial3D:
 	mat.metallic = 0.0
 	mat.uv1_triplanar = true
 	mat.uv1_world_triplanar = true
-	mat.uv1_scale = Vector3.ONE * (0.5 if label == "asphalt" else 0.33)
+	mat.uv1_scale = Vector3.ONE * float(UV_SCALE.get(label,0.33))
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.texture_repeat = true
 	cache[label] = mat

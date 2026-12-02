@@ -9,7 +9,8 @@ from pathlib import Path
 from PIL import Image
 
 ROOT=Path(__file__).resolve().parents[1]/"assets/pbr"
-LABELS=("asphalt","plaster","path")
+ROAD_ASSETS={"concrete":"concrete_floor_01","paving":"cobblestone_01","gravel":"gravel_floor","earth":"dirt_floor"}
+LABELS=("asphalt","plaster","path",*ROAD_ASSETS)
 KINDS=("color","normal","roughness")
 
 def validate(root, synthetic=False):
@@ -46,6 +47,8 @@ def acquire(root):
     mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
     mod.ROOT=root
     mod.ASSETS={k:v for k,v in mod.ASSETS.items() if k in LABELS}
+    mod.ASSETS.update(ROAD_ASSETS)
+    if set(mod.ASSETS)!=set(LABELS):raise ValueError("incomplete texture catalogue")
     mod.main()
 
 if __name__=="__main__":

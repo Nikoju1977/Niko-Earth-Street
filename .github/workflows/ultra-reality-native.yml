@@ -49,6 +49,13 @@ jobs:
           set -o pipefail
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Validate all road PBR bindings
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path native/ultra --rendering-method gl_compatibility --script res://test_road_pbr.gd 2>&1 | tee "$RUNNER_TEMP/road-pbr.log"
+          grep "ULTRA_ROAD_PBR materials=7 pass=true" "$RUNNER_TEMP/road-pbr.log"
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "$RUNNER_TEMP/road-pbr.log"; then exit 1; fi
       - name: Simulate physical driving
         shell: bash
         run: |
@@ -94,6 +101,7 @@ jobs:
             ${{ runner.temp }}/survey.log
             ${{ runner.temp }}/pack.log
             ${{ runner.temp }}/pbr.log
+            ${{ runner.temp }}/road-pbr.log
             ${{ runner.temp }}/scan.log
 
   cc0-materials:
