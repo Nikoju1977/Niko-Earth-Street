@@ -74,6 +74,14 @@ class TestMap(unittest.TestCase):
         self.assertAlmostEqual(candidate["position"][2],20)
         self.assertAlmostEqual(candidate["yaw"],1.57079632679)
         self.assertEqual(candidate["segment_m"],60)
+    def test_centered_spawn_prefers_nearby_road(self):
+        def way(y, a, b):
+            return {"geometry":{"type":"LineString","coordinates":[[a,y],[b,y]]},
+                    "properties":{"highway":"residential","width":6}}
+        data={"type":"FeatureCollection","features":[way(95,5,95),way(55,40,90)]}
+        args=(data,11,11,10,0,100,[[0]*11 for _ in range(11)],0)
+        self.assertEqual(build_features(*args)[1]["road_spawn"]["position"][2],5)
+        self.assertEqual(build_features(*args,spawn_center=True)[1]["road_spawn"]["position"][2],45)
     def test_explicit_center_markings(self):
         tags={"highway":"residential","width":6,"lanes":"2","lane_markings":"yes","oneway":"no"}
         feature={"geometry":{"type":"LineString","coordinates":[[10,50],[90,50]]},"properties":tags}

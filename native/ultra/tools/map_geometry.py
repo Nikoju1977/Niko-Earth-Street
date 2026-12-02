@@ -14,12 +14,16 @@ def number(value, default):
     except (ValueError,TypeError):
         return default
 
-def build_features(data,nx,ny,d,east,north,rows,base):
+def build_features(data,nx,ny,d,east,north,rows,base,spawn_center=False):
     if data.get("type")!="FeatureCollection":
         raise ValueError("expected FeatureCollection")
     groups={"Roads":[], "BuildingWalls":[], "BuildingRoofs":[]}
     counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0,gabled_roofs=0,estimated_roof_heights=0,unsupported_roof_shapes=0,estimated_windows=0,estimated_doors=0,facade_budget_omissions=0,road_spawn=None,illustrative_marking_segments=0,marking_budget_omissions=0,junction_fills=0,surface_counts={},unclassified_surface_segments=0,sidewalk_sides=0,estimated_sidewalk_dimensions=0,sidewalk_budget_omissions=0)
     junctions={}
+    center=((nx-1)*d/2,(ny-1)*d/2)
+    def spawn_rank(candidate):
+        x,_,z=candidate["position"]
+        return (math.dist((x,z),center),-candidate["segment_m"]) if spawn_center else (-candidate["segment_m"],)
     def local(q):
         x,z=float(q[0])-east,north-float(q[1])
         if not (0<=x<=(nx-1)*d and 0<=z<=(ny-1)*d):
@@ -114,7 +118,7 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                         counts["estimated_sidewalk_dimensions"]+=walk_estimated
                     else:counts["sidewalk_budget_omissions"]+=1
                 for candidate in spawn_candidates:
-                    if counts["road_spawn"] is None or candidate["segment_m"]>counts["road_spawn"]["segment_m"]:
+                    if counts["road_spawn"] is None or spawn_rank(candidate)<spawn_rank(counts["road_spawn"]):
                         counts["road_spawn"]=candidate
             elif g.get("type")=="Polygon" and p.get("building") not in (None,"no",False):
                 if len(coords)!=1 or len(coords[0])<4 or coords[0][0]!=coords[0][-1]:

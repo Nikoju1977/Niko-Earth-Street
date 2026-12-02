@@ -42,3 +42,16 @@ Thumbs.db
 
 .vercel
 .env*
+
+# Local La Meilleraye assets (regenerate with build_la_meilleraye.py)
+/native/ultra/.pilot-cache/
+/native/ultra/.godot/
+/native/ultra/assets/survey.glb
+/native/ultra/assets/survey.source.json
+/native/ultra/assets/furniture.json
+/native/ultra/assets/traffic.json
+/native/ultra/assets/vegetation.json
+/native/ultra/assets/pbr/
+/native/ultra/assets/models/
+/native/ultra/**/*.uid
+/native/ultra/**/*.import
