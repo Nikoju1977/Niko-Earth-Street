@@ -5,6 +5,8 @@ import tempfile
 import unittest
 from dem_to_glb import convert
 from test_dem_to_glb import fixture
+from roof_geometry import gabled_roof
+from map_geometry import build_features
 
 def map_fixture(path):
     def feature(kind,coords,props):
@@ -32,5 +34,24 @@ class TestMap(unittest.TestCase):
                 p=mesh["primitives"][0]["attributes"]["POSITION"]
                 self.assertIn("min",g["accessors"][p])
                 self.assertIn("max",g["accessors"][p])
+    def test_gabled_roof(self):
+        for poly in [[(0,0),(10,0),(10,6),(0,6)],[(0,6),(10,6),(10,0),(0,0)]]:
+            g=gabled_roof(poly,8,2)
+            self.assertEqual(g["eave"],6)
+            self.assertEqual(len(g["roof"]),4)
+            self.assertEqual(len(g["gables"]),2)
+            self.assertEqual(max(v[1] for t in g["roof"] for v in t),8)
+            for a,b,c in g["roof"]:
+                self.assertGreater((b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]),0)
+        self.assertIsNone(gabled_roof([(0,0),(10,0),(5,5),(0,6)],8,2))
+    def test_mapped_roof_geometry(self):
+        polygon=[[20,80],[40,80],[40,70],[20,70],[20,80]]
+        data={"type":"FeatureCollection","features":[{"geometry":{"type":"Polygon","coordinates":[polygon]},"properties":{"building":"house","height":8,"roof:shape":"gabled","roof:height":2}}]}
+        groups,counts=build_features(data,11,11,10,0,100,[[0]*11 for _ in range(11)],0)
+        self.assertEqual(counts["gabled_roofs"],1)
+        self.assertEqual(counts["estimated_roof_heights"],0)
+        self.assertEqual(len(groups["BuildingRoofs"]),4)
+        self.assertEqual(len(groups["BuildingWalls"]),10)
+        self.assertEqual(max(p[1] for t in groups["BuildingRoofs"] for p in t),8)
 if __name__=="__main__":
     unittest.main()

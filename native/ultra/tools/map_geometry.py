@@ -1,5 +1,6 @@
 """Projected map geometry: EPSG:2154 coordinates, metres; no invented footprints."""
 import math
+from roof_geometry import gabled_roof
 
 def number(value, default):
     try:
@@ -12,7 +13,7 @@ def build_features(data,nx,ny,d,east,north,rows,base):
     if data.get("type")!="FeatureCollection":
         raise ValueError("expected FeatureCollection")
     groups={"Roads":[], "BuildingWalls":[], "BuildingRoofs":[]}
-    counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0)
+    counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0,gabled_roofs=0,estimated_roof_heights=0,unsupported_roof_shapes=0)
     def local(q):
         x,z=float(q[0])-east,north-float(q[1])
         if not (0<=x<=(nx-1)*d and 0<=z<=(ny-1)*d):
@@ -86,13 +87,27 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                 height=height if height is not None else 3*number(p.get("building:levels"),2)
                 if height>150: raise ValueError("unsupported height")
                 top=max(h(*a) for a in poly)+height
+                shape=p.get("roof:shape","flat")
+                rise=number(p.get("roof:height"),None)
+                # OSM height includes roof. Never exceed declared total height.
+                estimated_rise=rise is None
+                if rise is None:rise=min(2.5,height*.3)
+                pitched=gabled_roof(poly,top,rise,p.get("roof:orientation","along")) if shape=="gabled" and rise<height-.5 else None
+                if shape!="flat" and pitched is None:counts["unsupported_roof_shapes"]+=1
+                eave=pitched["eave"] if pitched else top
                 walls=[]
                 for a,b in zip(poly,poly[1:]+poly[:1]):
                     A=(a[0],h(*a),a[1]); B=(b[0],h(*b),b[1])
-                    C=(a[0],top,a[1]); D=(b[0],top,b[1])
+                    C=(a[0],eave,a[1]); D=(b[0],eave,b[1])
                     walls.extend([(A,B,C),(B,D,C)])
+                if pitched:
+                    walls.extend(pitched["gables"])
+                    groups["BuildingRoofs"].extend(pitched["roof"])
+                    counts["gabled_roofs"]+=1
+                    counts["estimated_roof_heights"]+=int(estimated_rise)
+                else:
+                    groups["BuildingRoofs"].extend(tuple((x,top,z) for x,z in tri) for tri in roof)
                 groups["BuildingWalls"].extend(walls)
-                groups["BuildingRoofs"].extend(tuple((x,top,z) for x,z in tri) for tri in roof)
                 counts["buildings"]+=1;counts["estimated_heights"]+=int(estimated)
             else:
                 counts["skipped"]+=1

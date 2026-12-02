@@ -3,8 +3,9 @@ const Models = preload("res://detailed_models.gd")
 
 static func mesh_bounds(node: Node, root: Node3D, boxes: Array[AABB]) -> void:
 	if node is MeshInstance3D and node.mesh:
-		var relative := root.global_transform.affine_inverse() * node.global_transform
-		boxes.append(relative * node.get_aabb())
+		var mesh_node := node as MeshInstance3D
+		var relative: Transform3D = root.global_transform.affine_inverse() * mesh_node.global_transform
+		boxes.append(relative * mesh_node.get_aabb())
 	for child in node.get_children():
 		mesh_bounds(child,root,boxes)
 
