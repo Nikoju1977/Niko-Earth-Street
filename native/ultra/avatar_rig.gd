@@ -144,3 +144,12 @@ func animate(dt: float,speed: float,grounded: bool,vertical_speed: float) -> voi
 		shoulders[i].rotation.x=lerpf(shoulders[i].rotation.x,arm_angle,rate)
 		elbows[i].rotation.x=lerpf(elbows[i].rotation.x,-.16-.35*blend,rate)
 	current_clip=clip
+
+# Optional authored clip; the locomotion contract still requires five clips.
+func play_driver_pose() -> bool:
+	if not imported or not animation_player.has_animation(&"drive"):return false
+	animation_player.get_animation(&"drive").loop_mode=Animation.LOOP_LINEAR
+	animation_player.speed_scale=1.0
+	animation_player.play(&"drive",.12)
+	current_clip=&"drive"
+	return true

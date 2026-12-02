@@ -20,6 +20,7 @@ func run_test() -> void:
 		ok=ok and rig.current_clip==&"walk"
 		rig.animate(.1,2.4,false,3.)
 		ok=ok and rig.current_clip==&"jump" and is_equal_approx(rig.animation_player.speed_scale,1.)
+		ok=ok and rig.play_driver_pose() and rig.current_clip==&"drive"
 		var bones:=rig.find_children("*","Skeleton3D",true,false)
 		ok=ok and bones.size()>0
 		if bones.size()>0:ok=ok and (bones[0] as Skeleton3D).get_bone_count()>=41

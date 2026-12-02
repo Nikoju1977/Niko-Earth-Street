@@ -88,16 +88,21 @@ function buildAvatar(){
  for(let m=0;m<groups.length;m++){let g=groups[m];if(!g.p.length)continue;let count=g.p.length/3;if(count>=65536)throw Error("index budget");vertices+=count;triangles+=g.i.length/3;primitives.push({attributes:{POSITION:add(g.p,"VEC3",5126,true,34962),NORMAL:add(g.n,"VEC3",5126,false,34962),TEXCOORD_0:add(g.uv,"VEC2",5126,false,34962),JOINTS_0:add(g.j,"VEC4",5123,false,34962),WEIGHTS_0:add(g.w,"VEC4",5126,false,34962)},indices:add(g.i,"SCALAR",5123,false,34963),material:m})}
  const joints=nodes.map((_,i)=>i),ibm=[];for(const [x,y,z] of world)ibm.push(1,0,0,0,0,1,0,0,0,0,1,0,-x,-y,-z,1);
  const skins=[{joints,skeleton:h,inverseBindMatrices:add(ibm,"MAT4",5126)}];const meshNode=nodes.length;nodes.push({name:"NikoAvatar",mesh:0,skin:0});let animations=[];
- for(const [name,duration] of [["idle",3],["walk",.84],["run",.58],["jump",.45],["fall",.6]]){const frames=61,times=Array.from({length:frames},(_,i)=>duration*i/(frames-1));const input=add(times,"SCALAR",5126,true);let channels=[],samplers=[];
+ for(const [name,duration] of [["idle",3],["walk",.84],["run",.58],["jump",.45],["fall",.6],["drive",3]]){const frames=61,times=Array.from({length:frames},(_,i)=>duration*i/(frames-1));const input=add(times,"SCALAR",5126,true);let channels=[],samplers=[];
  function track(node,fn,axis=0){let values=[];for(let i=0;i<frames;i++){const p=i/(frames-1),a=fn(p),q=[0,0,0,Math.cos(a/2)];q[axis]=Math.sin(a/2);values.push(...q)}let out=add(values,"VEC4",5126);channels.push({sampler:samplers.length,target:{node,path:"rotation"}});samplers.push({input,output:out,interpolation:"LINEAR"})}
  function scaleTrack(node,fn){let values=[];for(let i=0;i<frames;i++)values.push(1,fn(i/(frames-1)),1);let out=add(values,"VEC3",5126);channels.push({sampler:samplers.length,target:{node,path:"scale"}});samplers.push({input,output:out,interpolation:"LINEAR"})}
- track(ch,p=>name==="idle"?.018*Math.sin(p*2*Math.PI):name==="run"?-.10:0);
+ if(name==="drive"){
+  const values=[];for(let i=0;i<frames;i++)values.push(0,.49,0);
+  channels.push({sampler:samplers.length,target:{node:h,path:"translation"}});
+  samplers.push({input,output:add(values,"VEC3",5126),interpolation:"LINEAR"});
+ }
+ track(ch,p=>name==="idle"?.018*Math.sin(p*2*Math.PI):name==="run"?-.10:name==="drive"?-.06:0);
  track(head,p=>name==="idle"?.095*Math.sin(p*2*Math.PI):name==="walk"?.025*Math.sin(p*2*Math.PI):0,1);
  track(neck,p=>name==="run"?-.06:name==="fall"?.07:0);
- for(const {s,hip,knee,foot,arm,elbow,eye,fingers,thumb,thumbTip} of sides){const wave=p=>Math.sin(p*2*Math.PI+(s===1?Math.PI:0));const moving=name==="walk"||name==="run";const amp=name==="run"?.65:.40;track(hip,p=>moving?wave(p)*amp:name==="jump"?-.3:name==="fall"?-.15:0);track(knee,p=>moving?Math.max(0,-wave(p))*.70:name==="jump"?.55:name==="fall"?.25:0);track(foot,p=>moving?wave(p)*.14:0);track(arm,p=>moving?-wave(p)*amp*.85:name==="jump"?-.30:0);track(elbow,p=>moving?-.30-Math.abs(wave(p))*.25:-.12);
- for(const {a,b} of fingers){track(a,p=>name==="run"?.45:name==="jump"?.15:.12+.08*Math.abs(wave(p)));track(b,p=>name==="run"?.55:.12+.06*Math.abs(wave(p)))}
+ for(const {s,hip,knee,foot,arm,elbow,eye,fingers,thumb,thumbTip} of sides){const wave=p=>Math.sin(p*2*Math.PI+(s===1?Math.PI:0));const moving=name==="walk"||name==="run";const amp=name==="run"?.65:.40;track(hip,p=>moving?wave(p)*amp:name==="jump"?-.3:name==="fall"?-.15:name==="drive"?-1.42:0);track(knee,p=>moving?Math.max(0,-wave(p))*.70:name==="jump"?.55:name==="fall"?.25:name==="drive"?1.55:0);track(foot,p=>moving?wave(p)*.14:0);track(arm,p=>moving?-wave(p)*amp*.85:name==="jump"?-.30:name==="drive"?-1.05:0);track(elbow,p=>moving?-.30-Math.abs(wave(p))*.25:name==="drive"?-.52:-.12);
+ for(const {a,b} of fingers){track(a,p=>name==="run"||name==="drive"?.45:name==="jump"?.15:.12+.08*Math.abs(wave(p)));track(b,p=>name==="run"||name==="drive"?.55:.12+.06*Math.abs(wave(p)))}
  track(thumb,p=>name==="run"?.25:.08);track(thumbTip,p=>name==="run"?.25:.06);
- scaleTrack(eye,p=>name==="idle"?1-.92*Math.max(0,1-Math.abs(p-.5)/.027):1);
+ scaleTrack(eye,p=>name==="idle"||name==="drive"?1-.92*Math.max(0,1-Math.abs(p-.5)/.027):1);
  }
  animations.push({name,channels,samplers})}
  const images=[],textures=[];
@@ -113,7 +118,7 @@ function buildAvatar(){
  while(bytes.length%4)bytes.push(0);
  const data={asset:{version:"2.0",generator:"Studio Niko original procedural humanoid"},scene:0,scenes:[{nodes:[h,meshNode]}],nodes,meshes:[{name:"NikoOutfit",primitives}],materials,images,textures,samplers:[{magFilter:9729,minFilter:9987,wrapS:10497,wrapT:10497}],skins,animations,bufferViews:views,accessors,buffers:[{byteLength:bytes.length}]};
  let json=JSON.stringify(data);while(json.length%4)json+=" ";const out=new Uint8Array(28+json.length+bytes.length),dv=new DataView(out.buffer);dv.setUint32(0,0x46546c67,true);dv.setUint32(4,2,true);dv.setUint32(8,out.length,true);dv.setUint32(12,json.length,true);dv.setUint32(16,0x4e4f534a,true);for(let i=0;i<json.length;i++)out[20+i]=json.charCodeAt(i);dv.setUint32(20+json.length,bytes.length,true);dv.setUint32(24+json.length,0x004e4942,true);out.set(bytes,28+json.length);
- if(vertices>100000||triangles>120000||joints.length<15||animations.length!==5)throw Error("avatar budget");
+ if(vertices>100000||triangles>120000||joints.length<15||animations.length!==6)throw Error("avatar budget");
  return {out,vertices,triangles,joints:joints.length,clips:animations.map(a=>a.name),primitives:primitives.length};
 }
 
@@ -132,16 +137,17 @@ function auditAvatar(out){
   for(let i=0;i<ix.length;i+=3){let [a,b,c]=ix.slice(i,i+3);if(Math.max(a,b,c)>=n)throw Error("index");const u=[0,1,2].map(k=>pos[b*3+k]-pos[a*3+k]),v=[0,1,2].map(k=>pos[c*3+k]-pos[a*3+k]);const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const magnitude=Math.hypot(...cross);if(magnitude<1e-14){degenerate++;continue}const dot=cross.reduce((s,x,k)=>s+x*(norm[a*3+k]+norm[b*3+k]+norm[c*3+k]),0);if(dot<=0)flipped++}
  }
  if(flipped||degenerate)throw Error("triangle quality "+JSON.stringify({flipped,degenerate}));
- let fingerTracks=0,blinkTracks=0,headTracks=0;
- for(const a of j.animations)for(const ch of a.channels){const s=a.samplers[ch.sampler],t=read(s.input),q=read(s.output),node=j.nodes[ch.target.node].name,path=ch.target.path,n=path==="scale"?3:4;
+ let fingerTracks=0,blinkTracks=0,headTracks=0,seatTracks=0;
+ for(const a of j.animations)for(const ch of a.channels){const s=a.samplers[ch.sampler],t=read(s.input),q=read(s.output),node=j.nodes[ch.target.node].name,path=ch.target.path,n=path==="rotation"?4:3;
  if(q.length!==t.length*n||t.some((x,i)=>i>0&&x<=t[i-1]))throw Error("animation timeline");
  if(path==="rotation"){for(let i=0;i<q.length;i+=4)if(Math.abs(Math.hypot(...q.slice(i,i+4))-1)>1e-5)throw Error("animation quaternion");if(node.startsWith("Finger_")||node.startsWith("Thumb_"))fingerTracks++;if(node==="Head")headTracks++}
- else if(path==="scale"){if(!node.startsWith("Eye_")||q.some(x=>x<=0||x>1.00001))throw Error("eye scale");if(a.name==="idle"&&Math.min(...q)<.1)blinkTracks++}
+ else if(path==="scale"){if(!node.startsWith("Eye_")||q.some(x=>x<=0||x>1.00001))throw Error("eye scale");if((a.name==="idle"||a.name==="drive")&&Math.min(...q)<.1)blinkTracks++}
+ else if(path==="translation"){if(a.name!=="drive"||node!=="Hips"||q.some((x,i)=>Math.abs(x-(i%3===1?.49:0))>1e-5))throw Error("seat translation");seatTracks++}
  else throw Error("unsupported animation track");
  }
- if(fingerTracks!==100||blinkTracks!==2||headTracks!==5)throw Error("articulation coverage");
+ if(fingerTracks!==120||blinkTracks!==4||headTracks!==6||seatTracks!==1)throw Error("articulation coverage");
  for(const im of j.images){const v=j.bufferViews[im.bufferView],off=start+v.byteOffset;if(dv.getUint32(off,false)!==0x89504e47||dv.getUint32(off+16,false)!==64||dv.getUint32(off+20,false)!==64)throw Error("texture PNG")}
- return {vertices,triangles,joints:j.skins[0].joints.length,clips:j.animations.length,textures:j.images.length,flipped,degenerate,fingerTracks,blinkTracks,headTracks};
+ return {vertices,triangles,joints:j.skins[0].joints.length,clips:j.animations.length,textures:j.images.length,flipped,degenerate,fingerTracks,blinkTracks,headTracks,seatTracks};
 }
 
 const path=process.argv[2]||"../assets/avatar.glb";const a=buildAvatar();const qa=auditAvatar(a.out);if(process.argv.includes("--verify")){const existing=readFileSync(path);if(!existing.equals(Buffer.from(a.out)))throw Error("generated asset mismatch");}else{writeFileSync(path,a.out)}console.log(JSON.stringify({...qa,bytes:a.out.length,sha256:createHash("sha256").update(a.out).digest("hex")}));

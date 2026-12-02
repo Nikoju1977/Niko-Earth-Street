@@ -1,7 +1,7 @@
 name: Ultra Reality native smoke
 on:
   push:
-    branches: ['feature/ultra-reality-native']
+    branches: ['feature/ultra-reality-native', 'feature/ultra-driver-cinema']
     paths: ['native/ultra/**', '.github/workflows/ultra-reality-native.yml']
   pull_request:
     paths: ['native/ultra/**', '.github/workflows/ultra-reality-native.yml']

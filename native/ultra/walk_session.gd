@@ -39,6 +39,7 @@ func exit_car(target: VehicleBody3D) -> bool:
 		add_child(walker)
 		walker.global_position=point
 		walker.facing=target.global_rotation.y
+		if target.has_method("pulse_door"):target.call("pulse_door",int(side))
 		return true
 	return false
 
@@ -48,7 +49,10 @@ func enter_car() -> bool:
 	var exclude: Array[RID]=[car.get_rid(),walker.get_rid()]
 	var ray:=PhysicsRayQueryParameters3D.create(walker.global_position+Vector3.UP*1.1,car.global_position+Vector3.UP*.55,3,exclude)
 	if not car.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():return false
+	var target:=car
+	var side: int=-1 if target.to_local(walker.global_position).x<0.0 else 1
 	clear()
+	if target.has_method("pulse_door"):target.call("pulse_door",side)
 	return true
 
 func clear() -> void:

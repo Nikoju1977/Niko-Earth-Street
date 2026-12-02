@@ -194,3 +194,9 @@ Le prévalidateur vérifie les limites, l'alignement et le pas des accessors, y 
 
 ## Locomotion adaptative (lot 50)
 Les transitions repos/marche et marche/course utilisent des seuils distincts pour limiter les oscillations. La cadence des clips s'adapte à la vitesse mesurée (marche référence 2,4 m/s, course 4,8 m/s), avec variation progressive et cadence normale en l'air. Le modèle de secours interpole également l'amplitude et la fréquence de marche/course. Les tests existants sont étendus aux seuils, à la cadence et au saut. Ce réglage n'est pas une synchronisation IK des pieds; glissement résiduel possible. Aucun résultat Godot disponible à la création du commit.
+
+## Conducteur assis — prototype (lot 51)
+Le GLB contient désormais six clips, dont drive, avec bassin abaissé, jambes pliées, bras en avant et doigts semi-fléchis. Le contrat de locomotion à cinq clips reste inchangé; drive est optionnel pour les autres modèles. L'audit numérique a réussi (41 os, 120 pistes de doigts, 1 piste de translation du bassin). Lancer Godot avec `-- --driver-preview` pour activer le conducteur expérimental. Il est masqué en vue cockpit et à pied. Position estimée, habitacle opaque possible, pas de portière animée ni IK volant; aucun rendu ou ajustement réel validé. Le test d'import vérifie aussi le clip drive.
+
+## Portières articulées — prototype (lot 52)
+`--door-preview` ou `--driver-preview` active les deux panneaux latéraux à charnières sur le véhicule procédural uniquement. Une sortie/entrée réussie déclenche le côté correspondant, ouverture maximale 58°, fermeture temporisée, fermeture si le véhicule roule. Les tests existants de marche sont étendus aux deux charnières, à leur fermeture et au reset. La transition du personnage reste instantanée, le volume central et les collisions restent inchangés, pas encore d'habitacle détaillé ni de charnières sur le modèle importé. Aucun résultat Godot disponible à la création du commit.

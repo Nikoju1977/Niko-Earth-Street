@@ -13,6 +13,9 @@ var road_surface := "unknown"
 var detailed_model := false
 var automatic_test := false
 var visual: Node3D
+const Doors=preload("res://vehicle_doors.gd")
+var doors: Doors
+var door_preview_enabled:=false
 var wheels: Array[VehicleWheel3D] = []
 
 func material(color: Color, roughness: float, metallic: float = 0.0) -> StandardMaterial3D:
@@ -50,7 +53,16 @@ func _ready() -> void:
 	var glass := material(Color(0.08,0.15,0.2),0.16,0.25)
 	var chrome := material(Color(0.66,0.68,0.7),0.22,0.9)
 	var rubber := material(Color(0.025,0.025,0.025),0.95)
-	box(visual,Vector3(1.86,0.63,4.55),Vector3(0,0.49,0),paint)
+	if door_preview_enabled:
+		# Recess the central sill and split the outside into front/rear body sections.
+		box(visual,Vector3(1.67,.63,4.55),Vector3(0,.49,0),paint)
+		for side in [-1.,1.]:
+			box(visual,Vector3(.095,.63,1.625),Vector3(side*.8825,.49,1.4625),paint)
+			box(visual,Vector3(.095,.63,1.545),Vector3(side*.8825,.49,-1.5025),paint)
+		doors=Doors.new()
+		doors.configure(visual,paint)
+	else:
+		box(visual,Vector3(1.86,0.63,4.55),Vector3(0,0.49,0),paint)
 	box(visual,Vector3(1.57,0.52,1.8),Vector3(0,1.05,-0.15),glass)
 	box(visual,Vector3(1.62,0.08,1.65),Vector3(0,1.33,-0.15),paint)
 	for z in [-2.26,2.26]:
@@ -152,6 +164,7 @@ func repair_damage() -> bool:
 	return true
 
 func _process(_delta: float) -> void:
+	if doors!=null:doors.advance(_delta,linear_velocity.length()>1.0)
 	if damage_enabled and previous_crush!=damage.crush:
 		crumple.update(damage.crush)
 		previous_crush=damage.crush
@@ -175,3 +188,10 @@ func set_paint(color: Color) -> bool:
 				custom_paint.append(copy)
 	for mat in custom_paint:mat.albedo_color=color
 	return not custom_paint.is_empty()
+
+func pulse_door(side: int) -> void:
+	if doors==null or not visual.visible or linear_velocity.length()>1.0:return
+	doors.trigger(side)
+
+func close_doors() -> void:
+	if doors!=null:doors.reset()
