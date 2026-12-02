@@ -89,7 +89,19 @@ export default function Explorer() {
   const [geoInfo, setGeoInfo] = useState<{ city: string; country: string; road: string }>({ city: "", country: "", road: "" });
   const revCache = useRef(new GeoLabelCache());
   const splash = origin === null;
-  useEffect(()=>{const el=root.current;if(!el||splash)return;const dock=el.querySelector<HTMLElement>(".niko-dock"),tray=el.querySelector<HTMLElement>(".niko-media-tray");if(!dock)return;const measure=()=>{const r=el.getBoundingClientRect(),b=dock.getBoundingClientRect();el.style.setProperty("--niko-dock-bottom",Math.ceil(b.bottom-r.top)+"px");const media=tray?.getBoundingClientRect();el.style.setProperty("--niko-media-reserve",media&&tray?.querySelector("aside")?Math.ceil(media.height+8)+"px":"0px");};const ro=new ResizeObserver(measure);ro.observe(el);ro.observe(dock);if(tray)ro.observe(tray);const mo=new MutationObserver(measure);if(tray)mo.observe(tray,{childList:true,subtree:true});measure();return()=>{ro.disconnect();mo.disconnect();};},[splash]);
+  useEffect(()=>{
+    const el=root.current;if(!el||splash)return;
+    const dock=el.querySelector<HTMLElement>(".niko-dock"),tray=el.querySelector<HTMLElement>(".niko-media-tray");if(!dock)return;
+    let pending=0;
+    const setLength=(name:string,value:string)=>{if(el.style.getPropertyValue(name)!==value)el.style.setProperty(name,value);};
+    const measure=()=>{pending=0;const r=el.getBoundingClientRect(),b=dock.getBoundingClientRect(),media=tray?.getBoundingClientRect();
+      setLength("--niko-dock-bottom",Math.ceil(b.bottom-r.top)+"px");
+      setLength("--niko-media-reserve",media&&tray?.querySelector("aside")?Math.ceil(media.height+8)+"px":"0px");};
+    const schedule=()=>{if(!pending)pending=requestAnimationFrame(measure);};
+    const ro=new ResizeObserver(schedule);ro.observe(el);ro.observe(dock);if(tray)ro.observe(tray);
+    const mo=new MutationObserver(schedule);if(tray)mo.observe(tray,{childList:true,subtree:true});
+    measure();return()=>{ro.disconnect();mo.disconnect();if(pending)cancelAnimationFrame(pending);};
+  },[splash]);
 
   // Reverse geocoding: bounded LRU cache, short debounce and cancellation on cell changes.
   const cellKey = hud ? geoCell(hud.lat,hud.lon) : "";
