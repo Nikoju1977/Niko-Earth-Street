@@ -103,6 +103,11 @@ func _ready() -> void:
 		crumple.capture(self,get_meta("detail_visual_root",visual) as Node3D)
 
 func _physics_process(delta: float) -> void:
+	if freeze:
+		engine_force=0.0
+		steering=0.0
+		brake=42.0
+		return
 	update_surface(delta)
 	var throttle := float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_UP))
 	var reverse := float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN))

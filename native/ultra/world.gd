@@ -4,6 +4,8 @@ const Walk = preload("res://walk_session.gd")
 var walk: Walk
 var walk_requested:=false
 var walk_notice:=0.0
+var walk_camera_position:=Vector3.ZERO
+var walk_camera_focus:=Vector3.ZERO
 const Garage = preload("res://garage_ui.gd")
 var garage: Garage
 var garage_notice := 0.0
@@ -328,6 +330,7 @@ func _physics_process(delta: float) -> void:
 		var input:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),float(Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)))
 		walk.walker.walk_step(input,Input.is_physical_key_pressed(KEY_SHIFT),Input.is_physical_key_pressed(KEY_SPACE),delta,car.global_position,walk_position_allowed)
 		if walk.walker.global_position.y<car.global_position.y-12.:walk.clear()
+		else:update_walk_camera()
 	if traffic_collisions:
 		car.collision_mask = car.collision_mask | 2
 	traffic_active=Traffic.tick(get_tree(),walk.walker.global_position if walk!=null and walk.active() else car.global_position,delta,night,traffic_collisions)
@@ -341,6 +344,7 @@ func _physics_process(delta: float) -> void:
 			push_error("ULTRA_SMOKE fell below ground")
 			get_tree().quit(1)
 			return
+		if walk!=null:walk.clear()
 		reset_car()
 	if smoke and elapsed > 7.0:
 		var distance := car.position.distance_to(initial)
@@ -383,14 +387,9 @@ func _process(delta: float) -> void:
 		capture_done = true
 		capture_frame()
 	if walk!=null and walk.active():
-		var player:=walk.walker
-		var focus:=player.global_position+Vector3.UP*1.35
-		var desired:=focus+Basis(Vector3.UP,player.facing)*Vector3(0,1.2,-4.5)
-		var ray:=PhysicsRayQueryParameters3D.create(focus,desired,3,[player.get_rid()])
-		var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
-		if not hit.is_empty():desired=Vector3(hit.position)+Vector3(hit.normal)*.2
-		cam.global_position=desired
-		cam.look_at(focus,Vector3.UP)
+		cam.global_position=walk_camera_position
+		if walk_camera_position.distance_squared_to(walk_camera_focus)>.001:
+			cam.look_at(walk_camera_focus,Vector3.UP)
 	else:
 		var target := car.global_position + car.global_basis * (Vector3(0,1.15,0.4) if cockpit else Vector3(0,3,-7))
 		cam.global_position = cam.global_position.lerp(target,1.0-exp(-delta*9))
@@ -445,3 +444,14 @@ func capture_frame() -> void:
 
 func walk_position_allowed(p: Vector3) -> bool:
 	return stream==null or stream.loaded.has(stream.key_at(p))
+
+# All direct-space queries run during the physics step, including camera occlusion.
+func update_walk_camera() -> void:
+	var player:=walk.walker
+	walk_camera_focus=player.global_position+Vector3.UP*1.35
+	var desired:=walk_camera_focus+Basis(Vector3.UP,player.facing)*Vector3(0,1.2,-4.5)
+	var exclude: Array[RID]=[player.get_rid()]
+	var ray:=PhysicsRayQueryParameters3D.create(walk_camera_focus,desired,3,exclude)
+	var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty():desired=Vector3(hit.position)+Vector3(hit.normal)*.2
+	walk_camera_position=desired

@@ -176,3 +176,6 @@ Le fichier avatar.glb contient 15093 sommets, 24320 triangles, 19 os, cinq clips
 
 ## Stabilisation Godot 4.4 (lot 44)
 Corrections issues des journaux Actions 46924762589, 46925086088 et 46926215190 : vérification explicite des quatre composantes Color au lieu d'une méthode inexistante; typage Vector3 et conversion float pour le point latéral du piéton; contrôle des blend shapes seulement sur ArrayMesh, pas sur BoxMesh. Le choc précédent a mesuré 50.728 % d'intégrité et pass=true, mais le job échouait sur l'erreur BoxMesh. Les assertions existantes restent intactes. Nouvelle validation CI requise.
+
+## Stabilisation des transitions piéton (lot 45)
+Les deux sorties latérales sont refusées si une paroi bloque le trajet du torse, si le volume est occupé ou si le sol diffère de plus de 1.4 m de la hauteur du véhicule. Retour au volant soumis à une ligne de vue libre. Le véhicule gelé ne traite plus les commandes de conduite; les requêtes de caméra sont effectuées dans la boucle physique, la pose est réutilisée au rendu. Le test WORLD WALK ajoute deux barrières pour vérifier le refus de sortie, puis une barrière empêchant le retour. Les tests précédents restent obligatoires. Aucun résultat Godot disponible pour ce commit au moment de sa création.

@@ -3,6 +3,17 @@ const Car=preload("res://vehicle.gd")
 const Walk=preload("res://walk_session.gd")
 func _initialize() -> void:
 	call_deferred("run_test")
+func barrier(parent: Node3D,x: float) -> StaticBody3D:
+	var body:=StaticBody3D.new()
+	var collision:=CollisionShape3D.new()
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(.25,3,6)
+	collision.shape=shape
+	body.add_child(collision)
+	body.position=Vector3(x,1.5,0)
+	parent.add_child(body)
+	return body
+
 func run_test() -> void:
 	var scene:=Node3D.new()
 	root.add_child(scene)
@@ -25,6 +36,15 @@ func run_test() -> void:
 	car.linear_velocity=Vector3(0,0,3)
 	var ok:=not session.exit_car(car)
 	car.linear_velocity=Vector3.ZERO
+	var left:=barrier(scene,-1.5)
+	var right:=barrier(scene,1.5)
+	await physics_frame
+	await physics_frame
+	ok=ok and not session.exit_car(car) and not car.freeze
+	left.queue_free()
+	right.queue_free()
+	await physics_frame
+	await physics_frame
 	var exited:=session.exit_car(car)
 	ok=ok and exited and car.freeze
 	if not exited:
@@ -40,6 +60,13 @@ func run_test() -> void:
 	for i in range(120):
 		await physics_frame
 		session.walker.walk_step(Vector2(0,-1),false,false,1./60.,car.global_position)
+	var wall:=barrier(scene,-1.5 if session.walker.global_position.x<0.0 else 1.5)
+	await physics_frame
+	await physics_frame
+	ok=ok and not session.enter_car() and car.freeze
+	wall.queue_free()
+	await physics_frame
+	await physics_frame
 	var entered:=session.enter_car()
 	ok=ok and entered and not car.freeze and not session.active()
 	print("ULTRA_WALK exit=",exited," distance=",distance," entry=",entered," pass=",ok)
