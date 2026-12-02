@@ -157,3 +157,10 @@ Le personnage de secours utilise des pivots articulés bassin, hanches, genoux, 
 
 ## Avatar principal — apparence de référence (lot 39)
 Le personnage procédural par défaut reprend les caractéristiques visibles de la référence fournie : crâne rasé, monture fine, veste bleu très sombre à col relevé, chemise claire, jean bleu foncé, baskets montantes noires à semelles crème. Les volumes, proportions et couleurs sont des approximations artistiques et non des mesures biométriques. Aucun fichier photo original, texture du visage, décor ou image de tiers n'est publié. La locomotion articulée reste inchangée; un GLB animé compatible peut remplacer cet avatar. Test de présence des détails ajouté au test des cinq états. Ce modèle est stylisé, pas une reconstruction photoréaliste.
+
+## Pipeline humanoïde hors ligne (lot 40)
+MPFB pour Blender : https://extensions.blender.org/add-ons/mpfb/ ; licence du code GPL-3.0 et ressources de base CC0 selon https://github.com/makehumancommunity/mpfb2/blob/master/LICENSE.md . Vérifier chaque vêtement et animation tiers séparément. Créer manuellement un humain chauve à partir de la référence visible, habiller, ajuster les lunettes, exporter GLB avec textures embarquées et clips sur place idle/walk/run/jump/fall. Ne pas publier la photo. Depuis native/ultra :
+```sh
+python tools/avatar_preflight.py assets/avatar.glb --source "MPFB + créations originales, versions et provenance détaillées" --license CC0-1.0
+```
+Le script crée avatar.source.json et contrôle structure, limites (48 MiB, 100000 sommets, 120000 triangles), squelette, présence des cinq clips et provenance déclarée. Le moteur demande le manifeste, vérifie le SHA quand le GLB source est accessible et conserve son contrôle Skeleton3D/AnimationPlayer. Ne pas déclarer CC0 si les droits ne le permettent pas. Ce précontrôle ne certifie pas la ressemblance, la validité complète de glTF ni la qualité des animations. Aucun GLB humain détaillé ni modèle photoréaliste n'est livré à ce stade. Le test utilise une structure synthétique non destinée au rendu.

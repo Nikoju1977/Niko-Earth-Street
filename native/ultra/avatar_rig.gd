@@ -63,6 +63,15 @@ func _ready() -> void:
 
 func try_import() -> bool:
 	if not ResourceLoader.exists(MODEL):return false
+	var source_path: String=MODEL.get_basename()+".source.json"
+	if not FileAccess.file_exists(source_path):return false
+	var meta: Variant=JSON.parse_string(FileAccess.get_file_as_string(source_path))
+	if not meta is Dictionary or meta.get("version")!=1 or meta.get("synthetic",true)!=false:return false
+	if meta.get("license") not in ["CC0-1.0","CC-BY-4.0","original-authorized"]:return false
+	if str(meta.get("source","")).strip_edges().is_empty():return false
+	if meta.get("license")=="CC-BY-4.0" and str(meta.get("attribution","")).strip_edges().is_empty():return false
+	# Source file may not be retained in exported PCK; verify in editor/build QA.
+	if FileAccess.file_exists(MODEL) and FileAccess.get_sha256(MODEL)!=str(meta.get("sha256","")):return false
 	var scene:=load(MODEL) as PackedScene
 	if scene==null:return false
 	var model:=scene.instantiate() as Node3D

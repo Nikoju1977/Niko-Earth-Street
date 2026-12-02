@@ -26,7 +26,7 @@ jobs:
         working-directory: native/ultra/tools
         run: |
           python3 -m pip install --disable-pip-version-check -r requirements-global.txt
-          python3 -m unittest -v test_global_sector test_world_pack test_vegetation test_osm_source test_osm_extract test_street_furniture test_traffic_routes
+          python3 -m unittest -v test_avatar_preflight test_global_sector test_world_pack test_vegetation test_osm_source test_osm_extract test_street_furniture test_traffic_routes
           python3 world_pack.py ../assets/world --lat 35.68 --lon 139.76 --size 200 --step 10 --fixture
       - name: Validate terrain conversion and generate synthetic survey
         working-directory: native/ultra/tools
