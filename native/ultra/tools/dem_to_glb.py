@@ -90,7 +90,7 @@ def convert(source, output, crs, provenance, license_id, synthetic=False, featur
         groups,counts=build_features(data,nx,ny,d,east,north,rows,base)
         meta["map_features"]=dict(counts,source=feature_source,license=feature_license,
                                   input_sha256=hashlib.sha256(features.read_bytes()).hexdigest())
-        colors={"Roads":[.075,.078,.082,1],"BuildingWalls":[.57,.51,.43,1],"BuildingRoofs":[.24,.15,.12,1]}
+        colors={"Roads":[.075,.078,.082,1],"BuildingWalls":[.57,.51,.43,1],"BuildingRoofs":[.24,.15,.12,1],"FacadeFrames":[.72,.69,.62,1],"FacadeGlazing":[.065,.13,.19,1],"FacadeDoors":[.16,.09,.055,1]}
         for name,tris in groups.items():
             pos_data,nor_data,uv_data=mesh_data(tris)
             if not pos_data: continue
@@ -99,7 +99,7 @@ def convert(source, output, crs, provenance, license_id, synthetic=False, featur
             t=add(uv_data,"ff","VEC2",5126,34962)
             k=add(list(range(len(pos_data))),"I","SCALAR",5125,34963)
             mat=len(gltf["materials"])
-            gltf["materials"].append(dict(doubleSided=True,pbrMetallicRoughness=dict(baseColorFactor=colors[name],metallicFactor=0,roughnessFactor=.9)))
+            gltf["materials"].append(dict(doubleSided=True,pbrMetallicRoughness=dict(baseColorFactor=colors[name],metallicFactor=.15 if name=="FacadeGlazing" else 0,roughnessFactor=.18 if name=="FacadeGlazing" else .9)))
             mesh=len(gltf["meshes"])
             gltf["meshes"].append(dict(primitives=[dict(attributes=dict(POSITION=p,NORMAL=n,TEXCOORD_0=t),indices=k,material=mat)]))
             gltf["scenes"][0]["nodes"].append(len(gltf["nodes"]))

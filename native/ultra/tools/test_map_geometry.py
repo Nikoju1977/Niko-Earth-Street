@@ -53,5 +53,18 @@ class TestMap(unittest.TestCase):
         self.assertEqual(len(groups["BuildingRoofs"]),4)
         self.assertEqual(len(groups["BuildingWalls"]),10)
         self.assertEqual(max(p[1] for t in groups["BuildingRoofs"] for p in t),8)
+    def test_facade_geometry(self):
+        polygon=[[20,80],[40,80],[40,70],[20,70],[20,80]]
+        data={"type":"FeatureCollection","features":[{"geometry":{"type":"Polygon","coordinates":[polygon]},"properties":{"building":"house","height":8,"building:levels":2,"roof:shape":"gabled","roof:height":2}}]}
+        groups,counts=build_features(data,11,11,10,0,100,[[0]*11 for _ in range(11)],0)
+        self.assertGreater(counts["estimated_windows"],0)
+        self.assertEqual(counts["estimated_doors"],1)
+        self.assertEqual(len(groups["FacadeGlazing"]),2*counts["estimated_windows"])
+        self.assertEqual(len(groups["FacadeDoors"]),2)
+        for key in ("FacadeFrames","FacadeGlazing","FacadeDoors"):
+            for tri in groups[key]:
+                for x,y,z in tri:
+                    self.assertTrue(0<y<6)
+                    self.assertTrue(x<20 or x>40 or z<20 or z>30)
 if __name__=="__main__":
     unittest.main()

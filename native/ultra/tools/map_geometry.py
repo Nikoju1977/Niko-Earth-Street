@@ -1,6 +1,7 @@
 """Projected map geometry: EPSG:2154 coordinates, metres; no invented footprints."""
 import math
 from roof_geometry import gabled_roof
+from facade_geometry import details
 
 def number(value, default):
     try:
@@ -13,7 +14,7 @@ def build_features(data,nx,ny,d,east,north,rows,base):
     if data.get("type")!="FeatureCollection":
         raise ValueError("expected FeatureCollection")
     groups={"Roads":[], "BuildingWalls":[], "BuildingRoofs":[]}
-    counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0,gabled_roofs=0,estimated_roof_heights=0,unsupported_roof_shapes=0)
+    counts=dict(roads=0,buildings=0,estimated_heights=0,estimated_widths=0,skipped=0,gabled_roofs=0,estimated_roof_heights=0,unsupported_roof_shapes=0,estimated_windows=0,estimated_doors=0,facade_budget_omissions=0)
     def local(q):
         x,z=float(q[0])-east,north-float(q[1])
         if not (0<=x<=(nx-1)*d and 0<=z<=(ny-1)*d):
@@ -108,6 +109,11 @@ def build_features(data,nx,ny,d,east,north,rows,base):
                 else:
                     groups["BuildingRoofs"].extend(tuple((x,top,z) for x,z in tri) for tri in roof)
                 groups["BuildingWalls"].extend(walls)
+                facade,windows,doors=details(poly,h,eave,p)
+                if counts["estimated_windows"]+windows<=12000:
+                    for key,tris in facade.items():groups.setdefault(key,[]).extend(tris)
+                    counts["estimated_windows"]+=windows;counts["estimated_doors"]+=doors
+                else:counts["facade_budget_omissions"]+=1
                 counts["buildings"]+=1;counts["estimated_heights"]+=int(estimated)
             else:
                 counts["skipped"]+=1
