@@ -17,3 +17,28 @@ export function wallUV(distance:number,height:number,plain:boolean,width=3.6,sto
 export const CONIFER_PROFILE_COARSE:readonly (readonly [number,number])[]=[
  [0,0],[.82,0],[1,.16],[.65,.23],[.80,.43],[.46,.51],[.58,.72],[.28,.78],[.37,1.02],[0,2.6]
 ];
+
+
+type RoofPoint=readonly [number,number];
+// A ridge projection is safe for convex footprints only; gables need nearly orthogonal eaves.
+export function inferResidentialRoof(ring:readonly RoofPoint[],seed:number):"gable"|"hip"|"flat"{
+ if(ring.length<3)return "flat";
+ let turn=0,orthogonal=ring.length===4;
+ for(let i=0;i<ring.length;i++){
+  const a=ring[i],b=ring[(i+1)%ring.length],c=ring[(i+2)%ring.length];
+  const ux=b[0]-a[0],uz=b[1]-a[1],vx=c[0]-b[0],vz=c[1]-b[1];
+  const length=Math.hypot(ux,uz)*Math.hypot(vx,vz);
+  if(length<.00001){orthogonal=false;continue;}
+  const cross=(ux*vz-uz*vx)/length;
+  if(Math.abs(cross)>.0001){const sign=Math.sign(cross);if(turn&&sign!==turn)return "flat";turn=sign;}
+  if(Math.abs((ux*vx+uz*vz)/length)>.055)orthogonal=false;
+ }
+ if(!turn)return "flat";
+ return orthogonal&&seed<.69?"gable":"hip";
+}
+
+export function inferredRoofFinish(lat:number,lon:number,seed:number):"slate"|"tile"{
+ // Regional appearance only; actual covering remains unknown unless observed in imagery.
+ const west=lat>=46.3&&lat<=49.9&&lon>=-5.7&&lon<=.6;
+ return seed<(west?.74:.18)?"slate":"tile";
+}

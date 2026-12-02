@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GraphicsMode } from "@/viewer/motion";
 import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Music2, Settings2, Search, Eye, X, House, Camera, Plane, Satellite, BookOpen } from "lucide-react";
+import { Compass, Crosshair, MapPinned, Footprints, Car, Users, Music2, Settings2, Search, Eye, X, House, Camera, Plane, Satellite, BookOpen, Grid2X2, UserRound } from "lucide-react";
 import { Toaster, notifyEngineError } from "@/components/ui/sonner";
 import SearchBar from "@/components/hud/SearchBar";
 import Telemetry from "@/components/hud/Telemetry";
@@ -58,6 +58,8 @@ export default function Explorer() {
   const [roomPlayers,setRoomPlayers]=useState<RemotePlayer[]>([]);
   const [socialToken,setSocialToken]=useState<string|null>(null);
   const [quickPanel,setQuickPanel]=useState("");
+  const [moreTools,setMoreTools]=useState(false);
+  const [showSources,setShowSources]=useState(false);
   const root=useRef<HTMLDivElement>(null);
   const [graphics,setGraphics]=useState<GraphicsMode>("auto");
   const [sensitivity,setSensitivity]=useState(1);
@@ -200,7 +202,7 @@ export default function Explorer() {
     engine.current?.setMode(m);
     setModeState(engine.current?.getMode()??m);
   };
-  const panelSelectors:Record<string,string>={social:".niko-connect",interiorScan:".niko-interior-scan",radio:".world-radio",settings:".world-options",destination:".niko-destination",home:".niko-home",capture:".niko-reality-direct"};
+  const panelSelectors:Record<string,string>={social:".niko-connect",interiorScan:".niko-interior-scan",radio:".world-radio",settings:".world-options",avatar:".niko-avatar-panel",destination:".niko-destination",home:".niko-home",capture:".niko-reality-direct"};
   const togglePanel=(name:string)=>{setSatellite(null);setStreetPhotos(false);const all=Object.values(panelSelectors);const target=root.current?.querySelector<HTMLDetailsElement>(panelSelectors[name]);const next=!!target&&quickPanel!==name;for(const selector of all){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}if(target&&next){target.open=true;setQuickPanel(name);if(document.pointerLockElement)document.exitPointerLock();}else setQuickPanel("");};
   const closePanels=()=>{for(const selector of Object.values(panelSelectors)){const el=root.current?.querySelector<HTMLDetailsElement>(selector);if(el)el.open=false;}setQuickPanel("");};
   useEffect(()=>{const el=root.current;if(!el)return;const changed=(event:Event)=>{const node=event.target;if(!(node instanceof HTMLDetailsElement))return;const entry=Object.entries(panelSelectors).find(([,selector])=>node.matches(selector));if(!entry)return;if(node.open){for(const [name,selector] of Object.entries(panelSelectors)){if(name===entry[0])continue;const other=el.querySelector<HTMLDetailsElement>(selector);if(other)other.open=false;}setQuickPanel(entry[0]);}else setQuickPanel(v=>{const active=v?el.querySelector<HTMLDetailsElement>(panelSelectors[v]):null;return active?.open?v:"";});};el.addEventListener("toggle",changed,true);const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){closePanels();setSatellite(null);setStreetPhotos(false);}};window.addEventListener("keydown",escape);return()=>{el.removeEventListener("toggle",changed,true);window.removeEventListener("keydown",escape);};},[]);
@@ -213,7 +215,7 @@ export default function Explorer() {
   };
 
   return (
-    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-garage={!!garageEngine} data-mode={hud?.indoors?"interior":mode} data-car-flight={!!hud?.carFlight&&hud.carFlight!=="jump"} data-overlay={satellite?"satellite":streetPhotos?"street":help?"help":""} data-touch={navigator.maxTouchPoints>0||matchMedia("(any-pointer: coarse)").matches} data-immersive={immersive} data-testid="france-3d-explorer-container">
+    <div ref={root} className="raus-world niko-quick-ui fixed inset-0 overflow-hidden bg-[#090D14] select-none" data-panel={quickPanel} data-garage={!!garageEngine} data-more-tools={moreTools} data-sources={showSources} data-mode={hud?.indoors?"interior":mode} data-car-flight={!!hud?.carFlight&&hud.carFlight!=="jump"} data-overlay={satellite?"satellite":streetPhotos?"street":help?"help":""} data-touch={navigator.maxTouchPoints>0||matchMedia("(any-pointer: coarse)").matches} data-immersive={immersive} data-testid="france-3d-explorer-container">
       <div ref={mount} className="absolute inset-0" />
       {plan && hud && !hud.indoors && !immersive && (
         <div data-testid="world-minimap"
@@ -255,7 +257,7 @@ export default function Explorer() {
       {!immersive && <TownSign engine={engine} mode={mode} />}
 
       {/* Crosshair */}
-      {!splash && (
+      {!splash && !(mode==="walk" && walkThird && !hud?.indoors) && (
         <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" data-testid="hud-crosshair">
           <Crosshair className="size-5 text-white/70 drop-shadow" strokeWidth={1.5} />
         </div>
@@ -277,7 +279,7 @@ export default function Explorer() {
             <details className="niko-destination"><summary>{t("Changer de lieu")}</summary><SearchBar onGo={r=>{onSearch(r);closePanels();}}/></details>
           </div>
           <div className="flex flex-col items-end gap-2">
-          <details className="world-options"><summary>{t("Réglages du monde")}</summary><LanguageSelect/><AvatarEditor engine={engine} onPreview={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");setWalkThird(true);engine.current?.setWalkView(true);}}/>
+          <details className="world-options"><summary>{t("Réglages du monde")}</summary><LanguageSelect/><button type="button" className="avatar-settings-link" onClick={()=>togglePanel("avatar")}>{t("Créer mon avatar")}</button>
           <div className="niko-settings-section"><h3>Ambiance et aide</h3><div className="world-settings" data-testid="manual-weather"><label>Conditions <select value={time==="manual"?"manual":time==="live"?"live":"preset"} onChange={ev=>{if(ev.target.value==="live")onTime("live");else if(ev.target.value==="manual")changeManual({});else onTime("noon");}}><option value="live">Météo réelle · Open-Meteo</option><option value="manual">Météo et heure manuelles</option><option value="preset">Éclairage prédéfini</option></select></label>{time==="manual"&&<><label>Météo <select value={manual.kind} onChange={ev=>changeManual({kind:ev.target.value as ManualWeatherKind})}>{Object.entries(MANUAL_WEATHER).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label><label>Heure solaire <input type="range" min="0" max="23.75" step=".25" value={manual.hour} onChange={ev=>changeManual({hour:Number(ev.target.value)})}/><output>{String(Math.floor(manual.hour)).padStart(2,"0")}:{String(Math.round(manual.hour%1*60)).padStart(2,"0")}</output></label><label>Précipitations <input type="range" min="0" max="1" step=".05" value={manual.intensity} onChange={ev=>changeManual({intensity:Number(ev.target.value)})}/><output>{Math.round(manual.intensity*100)}%</output></label><label>Vent <input type="range" min="0" max="90" step="5" value={manual.wind} onChange={ev=>changeManual({wind:Number(ev.target.value)})}/><output>{manual.wind} km/h</output></label></>}</div><ControlsBar mode={mode} onMode={onMode} time={time} onTime={onTime} weatherLabel={hud?.weatherLabel} onHelp={() => setHelp(true)} /></div>
           <h3 className="niko-settings-heading">Conduite et fluidité</h3><button type="button" data-testid="garage-settings" onClick={openGarage}>Garage 3D</button>
           <div className="world-settings"><label><input type="checkbox" checked={traffic} onChange={ev=>{setTraffic(ev.target.checked);engine.current?.setTraffic(ev.target.checked);}}/> Circulation et piétons simulés</label><label>Qualité <select value={graphics} onChange={ev=>{const v=ev.target.value as GraphicsMode;setGraphics(v);engine.current?.setGraphicsMode(v);}}><option value="auto">Automatique</option><option value="smooth">Fluidité</option><option value="detail">Détails</option></select></label>
@@ -298,9 +300,10 @@ export default function Explorer() {
             <EarthLivePanel onGo={(lat,lon,label)=>{clearRoute();goTo(lat,lon,label);closePanels();}} />
             <button type="button" aria-pressed={routeMode} disabled={!hud} onClick={() => {setRouteMode(v=>!v);clearRoute();}}>{routeMode ? "Destination GPS" : "Tracer un trajet"}</button>
           </div></details>
+          <div className="world-source-summary"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a><a href="https://www.lechasseur.art" target="_blank" rel="noopener noreferrer">RAUS</a><button type="button" aria-expanded={showSources} aria-controls="world-source-links" onClick={()=>setShowSources(v=>!v)}>Sources</button></div>
           <p
             className="pointer-events-auto max-w-[440px] text-right font-mono text-[9px] leading-tight text-slate-400/70 [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
-            data-testid="hud-attribution"
+            id="world-source-links" data-testid="hud-attribution"
           >
             <a href="https://www.lechasseur.art" target="_blank" rel="noopener noreferrer" className="hover:underline">Source RAUS · lechasseur.art</a>{" · "}
             <a href="https://cartes.gouv.fr/" target="_blank" rel="noopener noreferrer" className="hover:underline">© IGN · BD ORTHO</a>{" · "}
@@ -345,28 +348,32 @@ export default function Explorer() {
 
       {!splash && <>
         <nav className="niko-dock" aria-label={t("Commandes rapides")} data-testid="niko-dock">
-          <button type="button" aria-label={t("À pied")} aria-pressed={mode==="walk"&&!hud?.indoors} onClick={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");}}><Footprints/><span>{t("À pied")}</span></button>
-          <button type="button" aria-label={t("Voiture")} aria-pressed={mode==="car"} onClick={()=>{closePanels();onMode("car");}}><Car/><span>{t("Voiture")}</span></button>
-          <button type="button" data-testid="mode-garage" aria-label="Mode Garage" aria-pressed={!!garageEngine} onClick={openGarage}><Car/><span>Garage</span></button>
-          <button type="button" aria-label={t("Survol")} aria-pressed={mode==="fly"} disabled={!!hud?.carFlight} onClick={()=>{closePanels();onMode("fly");}}><Plane/><span>{t("Survol")}</span></button>
-          <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{closePanels();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?t("Sortir"):t("Intérieur")}</span></button>
-          <button type="button" aria-label="Mode satellite" aria-pressed={!!satellite} onClick={()=>{closePanels();setStreetPhotos(false);if(document.pointerLockElement)document.exitPointerLock();setSatellite(v=>v?null:"local");}}><Satellite/><span>Satellite</span></button>
-          <button type="button" aria-label="Photos de rue Panoramax" aria-pressed={streetPhotos} onClick={()=>{closePanels();setSatellite(null);if(document.pointerLockElement)document.exitPointerLock();setStreetPhotos(v=>!v);}}><Camera/><span>Rue réelle</span></button>
-          <button type="button" aria-label="Métrologie NIKO" disabled={!hud||hud.indoors} onClick={()=>{if(!hud||hud.indoors)return;const url=metrologyUrl(hud.lat,hud.lon);if(url)window.open(url,"_blank","noopener,noreferrer");}}><Crosshair/><span>Métrologie</span></button>
-          <button type="button" aria-label="Mode d’emploi" onClick={()=>{closePanels();setSatellite(null);setStreetPhotos(false);setHelp(true);}}><BookOpen/><span>Aide</span></button>
-          <button type="button" aria-label={t("Scanner le décor réel")} aria-expanded={quickPanel==="capture"} onClick={()=>{if(hud?.carFlight){toast.error("Atterrissez avant de scanner.");return;}if(mode!=="walk")onMode("walk");togglePanel("capture");}}><Camera/><span>{t("Scanner")}</span></button>
-          <button type="button" aria-label={t("Propriété privée")} aria-expanded={quickPanel==="home"} onClick={()=>togglePanel("home")}><House/><span>{t("Privé")}</span></button>
-          <i aria-hidden="true"/>
-          <button type="button" aria-label={t("Amis")} aria-expanded={quickPanel==="social"} onClick={()=>togglePanel("social")}><Users/><span>{t("Amis")}{socialToken?` (${roomPlayers.length+1})`:""}</span></button>
-          <button type="button" aria-label={t("Radio")} aria-expanded={quickPanel==="radio"} onClick={()=>togglePanel("radio")}><Music2/><span>{t("Radio")}</span></button>
-          <button type="button" aria-label={t("Destination")} aria-expanded={quickPanel==="destination"} onClick={()=>togglePanel("destination")}><Search/><span>{t("Lieu")}</span></button>
-          <button type="button" aria-label={t("Réglages")} aria-expanded={quickPanel==="settings"} onClick={()=>togglePanel("settings")}><Settings2/><span>{t("Options")}</span></button>
-          <button type="button" aria-label={t("Mode cinéma")} aria-pressed={immersive} onClick={()=>{closePanels();setImmersive(v=>!v);}}><Eye/><span>{t("Vue")}</span></button>
+          <button data-quick="true" type="button" aria-label={t("À pied")} aria-pressed={mode==="walk"&&!hud?.indoors} onClick={()=>{setMoreTools(false);closePanels();engine.current?.leaveInterior();onMode("walk");}}><Footprints/><span>{t("À pied")}</span></button>
+          <button data-quick="true" type="button" aria-label={t("Voiture")} aria-pressed={mode==="car"} onClick={()=>{setMoreTools(false);closePanels();onMode("car");}}><Car/><span>{t("Voiture")}</span></button>
+          <button data-quick="true" type="button" aria-label={t("Survol")} aria-pressed={mode==="fly"} disabled={!!hud?.carFlight} onClick={()=>{setMoreTools(false);closePanels();onMode("fly");}}><Plane/><span>{t("Survol")}</span></button>
+          <button data-quick="true" type="button" aria-label={t("Destination")} aria-expanded={quickPanel==="destination"} onClick={()=>{setMoreTools(false);togglePanel("destination");}}><Search/><span>{t("Lieu")}</span></button>
+          <button data-quick="true" type="button" aria-label={t("Réglages")} aria-expanded={quickPanel==="settings"} onClick={()=>{setMoreTools(false);togglePanel("settings");}}><Settings2/><span>{t("Options")}</span></button>
+          <button type="button" className="world-more-tools" aria-expanded={moreTools} onClick={()=>setMoreTools(v=>!v)}><Grid2X2/><span>{moreTools?"Moins":"Outils"}</span></button>
+          <button type="button" data-testid="mode-garage" aria-label="Mode Garage" aria-pressed={!!garageEngine} onClick={()=>{setMoreTools(false);openGarage();}}><Car/><span>Garage</span></button>
+          <button type="button" aria-label={hud?.indoors?"Sortir du bâtiment":"Visiter un bâtiment"} aria-pressed={!!hud?.indoors} onClick={()=>{setMoreTools(false);closePanels();engine.current?.toggleInterior();}}><House/><span>{hud?.indoors?t("Sortir"):t("Intérieur")}</span></button>
+          <button type="button" aria-label="Mode satellite" aria-pressed={!!satellite} onClick={()=>{setMoreTools(false);closePanels();setStreetPhotos(false);if(document.pointerLockElement)document.exitPointerLock();setSatellite(v=>v?null:"local");}}><Satellite/><span>Satellite</span></button>
+          <button type="button" aria-label="Photos de rue Panoramax" aria-pressed={streetPhotos} onClick={()=>{setMoreTools(false);closePanels();setSatellite(null);if(document.pointerLockElement)document.exitPointerLock();setStreetPhotos(v=>!v);}}><Camera/><span>Rue réelle</span></button>
+          <button type="button" aria-label="Métrologie NIKO" disabled={!hud||hud.indoors} onClick={()=>{setMoreTools(false);if(!hud||hud.indoors)return;const url=metrologyUrl(hud.lat,hud.lon);if(url)window.open(url,"_blank","noopener,noreferrer");}}><Crosshair/><span>Métrologie</span></button>
+          <button type="button" aria-label="Mode d’emploi" onClick={()=>{setMoreTools(false);closePanels();setSatellite(null);setStreetPhotos(false);setHelp(true);}}><BookOpen/><span>Aide</span></button>
+          <button type="button" aria-label={t("Scanner le décor réel")} aria-expanded={quickPanel==="capture"} onClick={()=>{setMoreTools(false);if(hud?.carFlight){toast.error("Atterrissez avant de scanner.");return;}if(mode!=="walk")onMode("walk");togglePanel("capture");}}><Camera/><span>{t("Scanner")}</span></button>
+          <button type="button" aria-label={t("Propriété privée")} aria-expanded={quickPanel==="home"} onClick={()=>{setMoreTools(false);togglePanel("home");}}><House/><span>{t("Privé")}</span></button>
+          <button type="button" aria-label={t("Amis")} aria-expanded={quickPanel==="social"} onClick={()=>{setMoreTools(false);togglePanel("social");}}><Users/><span>{t("Amis")}{socialToken?` (${roomPlayers.length+1})`:""}</span></button>
+          <button type="button" aria-label={t("Radio")} aria-expanded={quickPanel==="radio"} onClick={()=>{setMoreTools(false);togglePanel("radio");}}><Music2/><span>{t("Radio")}</span></button>
+          <button type="button" aria-label={t("Mode cinéma")} aria-pressed={immersive} onClick={()=>{setMoreTools(false);closePanels();setImmersive(v=>!v);}}><Eye/><span>{t("Vue")}</span></button>
         </nav>
         <div className="niko-mode-strip" data-testid="niko-mode-strip"><strong>{hud?.depthRoom?"Reconstruction réelle":hud?.photoRoom?"Décor photo":hud?.indoors?"Visite intérieure":hud?.worldScanVisible?"Monde + relevé privé":mode==="car"?"Conduite":mode==="fly"?"Survol":"Exploration à pied"}</strong><span>{hud?.depthRoom?"Surfaces mesurées · local":hud?.photoRoom?"Projection · local":hud?.indoors?"Intérieur privé ou simulé":mode==="car"?`${Math.round(hud?.speedKmh??0)} km/h`:mode==="fly"?`${Math.round(hud?.altitude??0)} m AGL`:hud?.worldScanVisible?(hud.worldScanGeoreferenced?"Recalage GPS/Wi-Fi · estimé":"Placement virtuel · non GPS"):"Monde 3D · carte"}</span></div>
         {streetPhotos&&hud&&<StreetPhotos lat={hud.lat} lon={hud.lon} onClose={()=>setStreetPhotos(false)} onGo={(lat,lon)=>{setStreetPhotos(false);goTo(lat,lon,"Point de vue Panoramax");}} onFacade={(canvas,photo)=>{if(!engine.current)throw Error("Moteur indisponible");engine.current.applyFacadePhoto(canvas,photo);setFacadeCredits(old=>old.some(v=>v.image===photo.image)?old:[...old,{author:photo.author,license:photo.license,url:photo.licenseUrl,image:photo.image}]);setStreetPhotos(false);toast.success("Façade photographique locale appliquée");}}/>}
         {facadeCredits.length>0&&<details style={{position:"fixed",bottom:8,left:8,zIndex:75,background:"#111d",color:"white",fontSize:11,padding:"4px 8px",maxWidth:"70vw",maxHeight:"30vh",overflow:"auto"}}><summary>Crédits des façades Panoramax · aperçu local</summary>{facadeCredits.map(v=><div key={v.image}>© {v.author} · <a href={v.url} target="_blank" rel="noopener noreferrer">{v.license}</a> · <a href={v.image} target="_blank" rel="noopener noreferrer">Photo source</a> · perspective rectifiée</div>)}</details>}
         {satellite&&hud&&<SatelliteMap key={satellite} lat={hud.lat} lon={hud.lon} heading={hud.heading} players={roomPlayers} room={!!socialToken} world={satellite==="world"} onClose={()=>setSatellite(null)}/>}
+        <details className="niko-avatar-panel" id="niko-avatar-panel">
+          <summary>{t("Créer mon avatar")}</summary>
+          <AvatarEditor engine={engine} onPreview={()=>{closePanels();engine.current?.leaveInterior();onMode("walk");setWalkThird(true);engine.current?.setWalkView(true);}}/>
+        </details>
         {quickPanel&&<button type="button" className="niko-close-panel" aria-label={t("Fermer le panneau")} onClick={closePanels}><X/></button>}
         <button type="button" className="world-focus" data-testid="world-focus" aria-pressed={immersive}
           onClick={() => setImmersive(v => !v)}>{immersive ? "Afficher le HUD" : "Mode cinéma"}</button>
@@ -385,7 +392,8 @@ export default function Explorer() {
       {!splash && <ConnectPanel engine={engine} hud={hud} onPlayers={setRoomPlayers} onSession={setSocialToken} onWorldMap={()=>{closePanels();setSatellite("world");}}/>}
       {!splash && <HomePanel engine={engine} session={socialToken}/>}
       {!splash && <RealityDirect engine={engine} onPreview={closePanels}/>}
-      {!splash && mode==="walk" && !hud?.indoors && !quickPanel && !immersive && <button type="button" className="world-walk-camera" data-testid="walk-view-toggle" aria-pressed={walkThird} onClick={()=>{const v=!walkThird;setWalkThird(v);engine.current?.setWalkView(v);}}>{walkThird?t("Vue subjective"):t("Vue personnage")}</button>}
+      {!splash && mode==="walk" && !hud?.indoors && !quickPanel && !immersive && !help && !satellite && !streetPhotos && !garageEngine && <button type="button" className="world-avatar-shortcut" data-testid="avatar-shortcut" aria-label={t("Créer mon avatar")} aria-controls="niko-avatar-panel" onClick={()=>{setMoreTools(false);togglePanel("avatar");}}><UserRound aria-hidden="true"/><span>Avatar</span></button>}
+      {!splash && mode==="walk" && !hud?.indoors && !quickPanel && !immersive && <button type="button" className="world-walk-camera" data-testid="walk-view-toggle" aria-label={walkThird?t("Vue subjective"):t("Vue personnage")} aria-pressed={walkThird} onClick={()=>{const v=!walkThird;setWalkThird(v);engine.current?.setWalkView(v);}}><Eye aria-hidden="true"/><span>{walkThird?t("Vue subjective"):t("Vue personnage")}</span></button>}
       {!splash && mode==="car" && !quickPanel && !immersive && <div className="world-car-options"><button type="button" data-testid="car-flight-toggle" onClick={()=>engine.current?.toggleCarFlight()}>{hud?.carFlight==="landing"?"Annuler descente":hud?.carFlight==="jump"?"Décoller":hud?.carFlight?"Atterrir":"Décoller"}</button>{!hud?.carFlight&&<button type="button" onClick={()=>engine.current?.jumpCar()}>Saut</button>}<button type="button" onClick={()=>{const v=!chase;setChase(v);engine.current?.setCarView(v);}}>{chase?"Vue capot":"Vue poursuite"}</button><button type="button" data-testid="garage-open" onClick={openGarage}>Garage</button><button type="button" data-testid="cockpit-live-weather" onClick={()=>onTime("live")}>Météo réelle</button><button type="button" data-testid="cockpit-radio" onClick={()=>togglePanel("radio")}>Autoradio</button><button type="button" data-testid="car-headlights" aria-label="Changer les feux de la voiture" data-beam={hud?.headlightMode??"auto"} onClick={()=>engine.current?.cycleHeadlights()}>{hud?.headlightMode==="high"?"Phares":hud?.headlightMode==="low"?"Codes":hud?.headlightMode==="off"?"Feux OFF":"Feux auto"}</button>{(hud?.carHealth??100)<100&&<button type="button" data-testid="car-repair" disabled={!!hud?.carFlight||(hud?.speedKmh??0)>3.6} onClick={()=>{if(engine.current?.repairCar())toast.success("Voiture réparée");}}>Réparer</button>}</div>}
       {!splash && mode==="car" && hud && <div className="world-speedometer" data-testid="car-speedometer" aria-label="Vitesse voiture"><strong>{Math.round(hud.speedKmh)}</strong><span>KM/H · {hud.carFlight?"VOL":garageProfile.chassis==="electric"?"EV":"MOTEUR"}</span><span data-testid="car-health" style={{color:(hud.carHealth??100)<40?"#ff8b79":"#b9ebd2"}}>ÉTAT {hud.carHealth??100}%{hud.carDisabled?" · MOTEUR HS":""}</span>{(hud.carShock??0)>0&&<span role="status">CHOC {Math.round(hud.carImpactSpeed??0)} km/h · {hud.carImpactKind==="traffic"?"circulation":"obstacle"}</span>}{hud.carFlight&&<span className="world-flight-readout">{Math.round(hud.carFlightHeight??0)} M · {hud.carFlight==="landing"?"DESCENTE":hud.carFlight==="takeoff"?"DÉCOLLAGE":hud.carFlight==="jump"?"SAUT":"HOVER"}</span>}<div data-testid="cockpit-weather" style={{fontSize:10,maxWidth:210,lineHeight:1.35}}><span>{hud.weatherMode==="live"?(hud.weatherSource==="model"?"MÉTÉO RÉELLE · MODÈLE":hud.weatherSource==="stale"?"MÉTÉO · DONNÉE ANCIENNE":"MÉTÉO · INDISPONIBLE"):"MÉTÉO SIMULÉE"}</span><div>{hud.weatherLabel??"Chargement…"}</div>{hud.weatherMode==="live"&&Number.isFinite(hud.weatherWind)&&<span>VENT {Math.round(hud.weatherWind!)} km/h</span>}</div><div className="world-rpm"><i style={{width:Math.min(100,(hud.engineRpm??850)/6500*100)+"%"}}/></div><span>{hud.gear===-1?"R":hud.gear??1} · {Math.round(hud.engineRpm??850)} TR/MIN{(hud.tractionSlip??0)>.2?" · TCS":""}</span></div>}
       {!splash && mode==="fly" && hud && <div className="world-speedometer" data-testid="flight-instruments"><strong>{Math.round(hud.altitude)}</strong><span>M AGL · {Math.round(hud.speedKmh)} KM/H</span></div>}

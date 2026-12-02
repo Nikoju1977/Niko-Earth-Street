@@ -671,14 +671,39 @@ jobs:
               await page.waitForFunction(()=>window.__france3d&&!window.__france3d.scanDiagnostics().renderFailed);
               await page.waitForFunction(()=>window.__france3d.scanDiagnostics().frames>1);
               await page.getByTestId("travel-overlay").waitFor({state:"hidden",timeout:60000});
+              const tools=page.getByRole("button",{name:"Outils",exact:true});
+              const openTools=async()=>{if(await tools.isVisible())await tools.click();};
+              if(viewport.width!==1280){
+                const nav=page.getByTestId("niko-dock");
+                assert.equal(await nav.getByRole("button").count(),6);
+                await page.getByRole("button",{name:"Sources",exact:true}).click();
+                await page.getByTestId("hud-attribution").getByRole("link",{name:/OpenStreetMap/}).waitFor();
+                await page.getByRole("button",{name:"Sources",exact:true}).click();
+                await page.getByTestId("walk-view-toggle").click();
+                await page.getByTestId("hud-crosshair").waitFor();
+                await page.getByTestId("walk-view-toggle").click();
+                await page.getByTestId("hud-crosshair").waitFor({state:"hidden"});
+                await page.getByTestId("avatar-shortcut").click();
+                const editor=page.getByTestId("avatar-editor");
+                await editor.getByRole("button",{name:"Urbain",exact:true}).click();
+                await editor.getByRole("combobox",{name:"Caméra épaule"}).selectOption("left");
+                await editor.getByRole("button",{name:"Voir mon avatar"}).click();
+                await editor.waitFor({state:"hidden"});
+                assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko-avatar-v1")).jacket),"#294452");
+                assert.equal(await page.evaluate(()=>localStorage.getItem("niko-avatar-shoulder-v1")),"left");
+
+              }
+              await openTools();
               for(const id of ["mode-garage"]){const b=await page.getByTestId(id).boundingBox();assert(b&&b.x>=0&&b.y>=0&&b.x+b.width<=viewport.width+1&&b.y+b.height<=viewport.height+1,"Mode outside viewport: "+id);}
               await page.getByRole("button",{name:"Mode satellite",exact:true}).click();
               const satellite=page.getByTestId("satellite-view");await satellite.waitFor();
               const dock=await page.getByTestId("niko-dock").boundingBox(),map=await satellite.boundingBox();assert(dock&&map&&map.y>=dock.y+dock.height-1,"satellite overlaps menu");
               await satellite.getByRole("button",{name:"Retour 3D"}).click();await satellite.waitFor({state:"hidden"});
+              await openTools();
               await page.getByRole("button",{name:"Photos de rue Panoramax",exact:true}).click();
               const street=page.getByTestId("street-photos");await street.waitFor();const sr=await street.boundingBox();assert(sr&&sr.y>=dock.y+dock.height-1,"street panel overlaps menu");
               await street.getByRole("button",{name:"Retour 3D"}).click();await street.waitFor({state:"hidden"});
+              await openTools();
               await page.getByTestId("mode-garage").click({timeout:30000});
               const panel=page.getByTestId("garage-panel");
               await panel.waitFor({state:"visible"});
@@ -696,6 +721,7 @@ jobs:
               await panel.getByRole("button",{name:"Enregistrer",exact:true}).click();
               await panel.waitFor({state:"hidden"});
               assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("niko.garage.v1")).rims),"bronze");
+              await openTools();
               await page.getByTestId("mode-garage").click();
               await panel.getByRole("button",{name:"Graphite",exact:true}).click();
               await panel.getByRole("button",{name:"Fermer le garage"}).click();
@@ -722,6 +748,7 @@ jobs:
                 await page.getByTestId("touch-up").waitFor();
                 const overlap=await page.evaluate(()=>{const a=document.querySelector("[data-testid=flight-instruments]").getBoundingClientRect();return [...document.querySelectorAll(".world-touch .world-move-key,.world-stick")].some(el=>{const b=el.getBoundingClientRect();return a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;});});assert(!overlap,"flight instruments overlap");
                 await page.getByRole("button",{name:"À pied",exact:true}).click();
+                await openTools();
                 await page.getByRole("button",{name:"Scanner le décor réel",exact:true}).click();
                 await page.getByTestId("touch-pad").waitFor({state:"hidden"});
                 await page.getByRole("button",{name:"Fermer le panneau",exact:true}).click();

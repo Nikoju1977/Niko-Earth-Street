@@ -670,3 +670,60 @@
   width:64px;height:64px;bottom:calc(var(--touch-bottom) + 88px);
  }
 }
+
+/* Play-first touch HUD. Primary modes stay visible even when the tool drawer is closed. */
+.raus-world .world-more-tools,.raus-world .world-source-summary,.raus-world .world-walk-camera svg{display:none}
+@media (max-width:1050px) {
+ .raus-world.niko-quick-ui[data-touch=true] .niko-dock {
+  display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:44px;
+  overflow:visible;gap:3px;padding:3px;
+  width:calc(100% - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right)));
+ }
+ .raus-world.niko-quick-ui[data-touch=true] .niko-dock button {
+  min-width:0;width:100%;height:44px;padding:2px;white-space:normal;
+ }
+ .raus-world.niko-quick-ui[data-touch=true] .niko-dock button span {
+  white-space:normal;overflow-wrap:normal;line-height:1.04;font-size:10px;
+ }
+ .raus-world.niko-quick-ui[data-touch=true] .niko-dock .world-more-tools{display:grid}
+ .raus-world.niko-quick-ui[data-touch=true][data-more-tools=false] .niko-dock button:not([data-quick],.world-more-tools){display:none}
+ .raus-world.niko-quick-ui[data-touch=true] .niko-mode-strip{max-width:42%;min-height:26px}
+ .raus-world.niko-quick-ui[data-touch=true] .niko-mode-strip strong{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .raus-world.niko-quick-ui[data-touch=true]:is([data-mode=walk],[data-mode=interior]) .niko-mode-strip span{display:none}
+ .raus-world.niko-quick-ui[data-touch=true] .world-source-summary{display:flex;align-items:center;gap:4px;padding-inline:4px}
+ .raus-world.niko-quick-ui[data-touch=true] .world-source-summary :is(a,button){pointer-events:auto;font:inherit;font-size:10px;color:#d0dfeb;text-shadow:0 1px 3px #000;background:#07121be8;border-radius:8px;padding:6px;min-height:28px}
+ .raus-world.niko-quick-ui[data-touch=true] .world-source-summary button{min-width:56px}
+ .raus-world.niko-quick-ui[data-touch=true] [data-testid=world-header] [data-testid=hud-attribution]{
+  width:auto;max-width:min(100%,360px);white-space:normal;overflow:visible;padding:6px 8px;line-height:1.75;color:#e0e9f2;
+ }
+ .raus-world.niko-quick-ui[data-touch=true][data-sources=false] [data-testid=world-header] [data-testid=hud-attribution]{display:none}
+ .raus-world.niko-quick-ui[data-touch=true] .world-walk-camera{display:grid;place-items:center;width:44px;height:44px;padding:0}
+ .raus-world.niko-quick-ui[data-touch=true] .world-walk-camera svg{display:block;width:19px;height:19px}
+ .raus-world.niko-quick-ui[data-touch=true] .world-walk-camera span{display:none}
+}
+@media (max-height:480px) and (orientation:landscape) {
+ .raus-world.niko-quick-ui[data-touch=true][data-more-tools=true] .niko-dock{grid-template-columns:repeat(9,minmax(0,1fr))}
+}
+
+/* Dedicated avatar panel, with the same safe-area and touch rules as the other world panels. */
+.raus-world .niko-avatar-panel{position:absolute;z-index:42;right:max(12px,env(safe-area-inset-right));top:var(--niko-panel-top);width:min(420px,calc(100% - 24px));max-height:calc(100dvh - var(--niko-panel-top) - var(--niko-panel-bottom));overflow:auto;overscroll-behavior:contain;border:1px solid #47737c;background:#0d1924fb;color:#f1f7f5;border-radius:14px;touch-action:pan-y}
+.raus-world .niko-avatar-panel:not([open]){display:none}
+.niko-avatar-panel>summary{list-style:none;padding:12px 64px 12px 14px;min-height:44px;background:#203d49;font-weight:700;cursor:pointer}
+.niko-avatar-panel>summary::-webkit-details-marker{display:none}
+.niko-avatar-panel [data-testid=avatar-editor]{padding:6px 12px 14px;font-size:13px}
+.niko-avatar-panel .avatar-edit-note,.niko-avatar-panel small{color:#c4d5df}
+.niko-avatar-panel .avatar-controls input[type=color]{min-width:44px;height:34px}
+.niko-avatar-panel .avatar-controls input[type=range]{width:min(112px,28vw)}
+.niko-avatar-panel .avatar-actions,.niko-avatar-panel .avatar-presets{display:flex;flex-wrap:wrap;gap:6px}
+.niko-avatar-panel button,.avatar-settings-link{min-height:44px}
+.niko-avatar-panel .avatar-actions button:last-child{background:#ace7de;color:#123238;font-weight:700}
+.niko-avatar-panel [role=status]{min-height:1.5em;color:#9be0d5}
+.raus-world .world-avatar-shortcut{position:absolute;z-index:28;right:calc(max(10px,env(safe-area-inset-right)) + 128px);bottom:126px;display:flex;align-items:center;gap:6px;min-width:44px;min-height:44px;padding:5px 9px;border:1px solid #527b86;border-radius:9px;background:#112331ec;color:#fff;cursor:pointer;touch-action:manipulation}
+.world-avatar-shortcut svg{width:18px;height:18px}
+@media (max-width:1050px) {
+ .raus-world.niko-quick-ui[data-touch=true] .world-avatar-shortcut{right:calc(max(10px,env(safe-area-inset-right)) + 52px);bottom:calc(var(--touch-bottom) + 120px);width:44px;justify-content:center;padding:0}
+ .raus-world.niko-quick-ui[data-touch=true] .world-avatar-shortcut span{display:none}
+}
+@media (max-height:480px) and (orientation:landscape) {
+ .raus-world.niko-quick-ui[data-touch=true] .world-avatar-shortcut{right:128px;bottom:calc(var(--touch-bottom) + 62px)}
+}

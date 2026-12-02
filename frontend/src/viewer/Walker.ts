@@ -10,6 +10,7 @@ export class Walker {
  private head=new THREE.Group();
  private legs:THREE.Group[]=[];
  private knees:THREE.Group[]=[];
+ private ankles:THREE.Group[]=[];
  private arms:THREE.Group[]=[];
  private elbows:THREE.Group[]=[];
  private motion={speed:0,phase:0,gait:0,run:0};
@@ -32,7 +33,9 @@ export class Walker {
   const seams=new THREE.MeshStandardMaterial({color:0x29292c,roughness:.65});
   const fabric=new THREE.MeshStandardMaterial({color:0x111114,roughness:.96});
   const boots=new THREE.MeshStandardMaterial({color:0x0b0b0d,roughness:.52});
-  const sole=new THREE.MeshStandardMaterial({color:0x252528,roughness:.97});
+  const sole=new THREE.MeshStandardMaterial({color:0x534c46,roughness:.95});
+  const tread=new THREE.MeshStandardMaterial({color:0x28272a,roughness:1});
+  const heelSeam=new THREE.MeshStandardMaterial({color:0x403733,roughness:.83});
   const skin=new THREE.MeshStandardMaterial({color:0xc79576,roughness:.68});
   const hair=new THREE.MeshStandardMaterial({color:0x30231f,roughness:.92});
   // Small deterministic material microstructure, not photographic evidence.
@@ -107,10 +110,14 @@ export class Walker {
    const leg=pivot(this.pelvis,side*.092,-.025,0);this.legs.push(leg);
    capsule(leg,fabric,.079,.445,0,-.196,0,.90,1.05);
    const knee=pivot(leg,0,-.40,0);this.knees.push(knee);
-   capsule(knee,fabric,.063,.355,0,-.15,0,.90,1);
-   capsule(knee,boots,.062,.16,0,-.31,0,1.02,1.05);
-   oval(knee,boots,0,-.389,-.057,.069,.061,.13);
-   box(knee,sole,0,-.438,-.059,.135,.028,.236);
+   capsule(knee,fabric,.063,.32,0,-.137,0,.90,1);
+   const ankle=pivot(knee,0,-.355,0);this.ankles.push(ankle);
+   // Independent ankle, rounded toe, contrasting midsole and a readable heel from behind.
+   capsule(ankle,boots,.06,.153,0,-.010,0,1.02,1.16);
+   oval(ankle,boots,0,-.068,-.074,.070,.050,.137);
+   const midsole=capsule(ankle,sole,.056,.262,0,-.101,-.070,1.16,.33);midsole.rotation.x=Math.PI/2;
+   const outsole=capsule(ankle,tread,.055,.254,0,-.118,-.070,1.16,.22);outsole.rotation.x=Math.PI/2;
+   oval(ankle,heelSeam,0,-.058,.064,.043,.037,.008);
    const arm=pivot(this.chest,side*.219,.315,0);this.arms.push(arm);
    capsule(arm,leather,.063,.293,side*.023,-.129,0,1.05,1);
    const elbow=pivot(arm,side*.024,-.253,0);this.elbows.push(elbow);
@@ -157,6 +164,9 @@ export class Walker {
    const a=phase+i*Math.PI,w=Math.sin(a);
    this.legs[i].rotation.x=pose(this.legs[i].rotation.x,w*amp);
    this.knees[i].rotation.x=pose(this.knees[i].rotation.x,Math.max(0,-w)*(.63+.27*run)*gait);
+   const legPitch=this.legs[i].rotation.x+this.knees[i].rotation.x;
+   const roll=w>=0 ? w*.16 : w*.24;
+   this.ankles[i].rotation.x=pose(this.ankles[i].rotation.x,Math.max(-.55,Math.min(.48,-legPitch+roll*gait)));
    this.arms[i].rotation.x=pose(this.arms[i].rotation.x,-w*amp*.78+.015*Math.sin(this.idle+i)*(1-gait));
    this.arms[i].rotation.z=(i===0?1:-1)*.07;
    this.elbows[i].rotation.x=pose(this.elbows[i].rotation.x,-.13-run*.38-Math.max(0,w)*.22*gait);
