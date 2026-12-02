@@ -167,3 +167,6 @@ Le script crée avatar.source.json et contrôle structure, limites (48 MiB, 1000
 
 ## Avatar GLB original (lot 41)
 Le fichier avatar.glb contient 15093 sommets, 24320 triangles, 19 os, cinq clips et des matériaux PBR sans textures photographiques. Générateur original reproductible tools/generate_avatar.mjs, aucune photo publiée. La géométrie stylisée est inspirée des vêtements et traits visibles de la référence; proportions et mouvement approximatifs. Le manifeste inclut le SHA-256. Test Godot d'import et contrôle du manifeste ajoutés, le secours est testé séparément. Pas de preuve de rendu ou de ressemblance photoréaliste.
+
+## Avatar V2 (lot 42)
+17992 sommets, 28664 triangles, 19 os, 5 clips et 4 textures couleur procédurales 64 x 64. Détails du visage et des doigts. Audit exécuté pendant la génération : indices, bornes, UV, normales, poids normalisés, orientation et aire des triangles, chronologie et quaternions des animations. Résultat : zéro triangle inversé ou dégénéré. Le workflow vérifie aussi la reproductibilité binaire. Les doigts restent liés à l'os de la main; pas de rig facial, pas de photographie intégrée. Import Godot et qualité visuelle à valider.

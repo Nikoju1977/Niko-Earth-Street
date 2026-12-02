@@ -4,11 +4,11 @@
   "license": "original-authorized",
   "attribution": "Studio Niko",
   "synthetic": false,
-  "sha256": "a54bac47bfb319d5291022e81c03ff273813258224df0f4773315344d153d03e",
-  "bytes": 908604,
-  "vertices": 15093,
-  "triangles": 24320,
-  "skinned_primitives": 11,
+  "sha256": "9f1c8e7e5e720f21e3c0b6228e99531a72bac23c452dd8fc3124e2e1692bd95c",
+  "bytes": 1273156,
+  "vertices": 17992,
+  "triangles": 28664,
+  "skinned_primitives": 13,
   "clips": [
     "fall",
     "idle",
@@ -16,5 +16,14 @@
     "run",
     "walk"
   ],
-  "note": "Original stylized geometry, not a facial scan or photographic textures. Runtime import and visual QA required."
+  "note": "V2 original stylized reference-inspired geometry and four procedural color textures. No facial scan or photographic textures. Godot import and visual QA required.",
+  "quality_audit": {
+    "vertices": 17992,
+    "triangles": 28664,
+    "joints": 19,
+    "clips": 5,
+    "textures": 4,
+    "flipped": 0,
+    "degenerate": 0
+  }
 }
