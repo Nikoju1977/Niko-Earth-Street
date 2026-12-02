@@ -60,3 +60,6 @@ GDGS MIT, révision c22024b33a24e06d8629c654825fabd0485b2dba. Depuis native/ultr
 
 ### Validation Gaussian
 Correctif: le fixture PLY utilise le nombre exact de champs et deux tests vérifient son intégrité. L'installateur conserve la licence MIT et applique un patch local documenté qui limite GDGS aux PLY afin de ne pas intercepter les GLB classiques. La CI demande un PNG de la vue du moteur en mode raster logiciel. Une capture non vide ne prouve pas à elle seule la qualité du rendu des gaussiennes.
+
+### Validation raster isolée (lot 13)
+L'option --raster-only de l'installateur exclut uniquement les deux dossiers de shaders Compute GLSL de l'import Godot Compatibility, dans la copie locale de CI. L'installation standard les conserve pour Forward+. Ne pas réutiliser ce checkout raster-only pour tester Compute. Un nouveau test graphique fixe compare deux PNG, gaussiennes visibles puis masquées, et exige au moins 100 pixels significativement différents et l'activation du backend Raster. Il ne valide ni une vraie capture photographique, ni le débit GPU, ni le mode Forward+.

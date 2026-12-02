@@ -20,7 +20,7 @@ jobs:
         working-directory: native/ultra/tools
         run: |
           python3 -m unittest -v test_splat_bundle
-          python3 install_gdgs.py
+          python3 install_gdgs.py --raster-only
           python3 -c 'from pathlib import Path; from splat_bundle import fixture; fixture(Path("../assets/splat")); from test_scan_bundle import fixture as scan; scan(Path("../assets/scan"))'
       - name: Install Godot reference version
         run: |
@@ -34,6 +34,14 @@ jobs:
           set -o pipefail
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/splat-import.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Error importing' "$RUNNER_TEMP/splat-import.log"; then exit 1; fi
+      - name: Prove visible Gaussian raster contribution (fixed-camera A/B)
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 90s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ULTRA_PROBE_DIR="$RUNNER_TEMP" Godot_v4.4.1-stable_linux.x86_64 --path native/ultra --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://splat_render_probe.gd 2>&1 | tee "$RUNNER_TEMP/splat-probe.log"
+          grep 'rendering backend: Raster' "$RUNNER_TEMP/splat-probe.log"
+          grep -E 'ULTRA_RENDER_PROBE changed_pixels=[0-9]+ pass=true' "$RUNNER_TEMP/splat-probe.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Shader compilation failed' "$RUNNER_TEMP/splat-probe.log"; then exit 1; fi
       - name: Validate splat resource and independent vehicle collision
         shell: bash
         run: |
@@ -52,3 +60,6 @@ jobs:
             ${{ runner.temp }}/splat-import.log
             ${{ runner.temp }}/splat-drive.log
             ${{ runner.temp }}/splat-preview.png
+            ${{ runner.temp }}/splat-probe.log
+            ${{ runner.temp }}/splats-on.png
+            ${{ runner.temp }}/splats-off.png

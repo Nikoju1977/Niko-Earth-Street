@@ -44,6 +44,7 @@ static func attach(parent: Node3D, env: WorldEnvironment) -> int:
 		var compositor := Compositor.new()
 		compositor.compositor_effects = [effect]
 		env.compositor = compositor
+	node.name = "NikoGaussianCapture"
 	node.set("gaussian",gaussian)
 	parent.add_child(node)
 	return expected
