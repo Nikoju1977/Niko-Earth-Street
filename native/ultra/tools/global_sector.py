@@ -143,7 +143,7 @@ def map_features(data,fwd,half):
                     emit("LineString",[a,b],tags,ids[i:i+2] if len(ids)==len(pts) else None)
     return dict(type="FeatureCollection",features=features)
 
-def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset=(0,0),cache=None,osm_extract=None,osm_provenance=None,offline=False,drive_side=None):
+def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset=(0,0),cache=None,osm_extract=None,osm_provenance=None,offline=False,drive_side=None,spawn_center=False):
     if not (200<=size<=2000 and 5<=step<=50 and size%step==0 and 10<=zoom<=15):
         raise ValueError("size 200..2000m; step 5..50m dividing size; zoom 10..15")
     synthetic=sampler is not None
@@ -188,7 +188,7 @@ def build(out,lat,lon,size=600,step=10,zoom=14,sampler=None,osm_data=None,offset
     features=map_features(osm_data,fwd,half)
     fmap=out/"map.json";fmap.write_text(json.dumps(features))
     target=out/"survey.glb"
-    meta=convert(dem,target,crs,"synthetic fixture" if synthetic else TERRAIN,"CC0" if synthetic else ATTR,synthetic,fmap,osm_endpoint,"CC0" if synthetic else "ODbL-1.0",road_spawn=not synthetic)
+    meta=convert(dem,target,crs,"synthetic fixture" if synthetic else TERRAIN,"CC0" if synthetic else ATTR,synthetic,fmap,osm_endpoint,"CC0" if synthetic else "ODbL-1.0",road_spawn=not synthetic,spawn_center=spawn_center)
     vegetation=mapped_trees(osm_data,fwd,half,step,rows,meta["origin_elevation"])
     vegetation["synthetic"]=synthetic
     vegetation["license"]="CC0" if synthetic else "ODbL-1.0"
@@ -217,5 +217,6 @@ if __name__=="__main__":
     p.add_argument("out",type=Path);p.add_argument("--lat",required=True,type=float);p.add_argument("--lon",required=True,type=float)
     p.add_argument("--size",type=int,default=600);p.add_argument("--step",type=int,default=10);p.add_argument("--zoom",type=int,default=14)
     p.add_argument("--osm-extract",type=Path);p.add_argument("--osm-source");p.add_argument("--cache",type=Path);p.add_argument("--offline",action="store_true")
+    p.add_argument("--spawn-center",action="store_true",help="prefer a drivable segment near the map centre")
     p.add_argument("--drive-side",choices=("left","right"))
-    a=p.parse_args();print(json.dumps(build(a.out,a.lat,a.lon,a.size,a.step,a.zoom,cache=a.cache,osm_extract=a.osm_extract,osm_provenance=a.osm_source,offline=a.offline,drive_side=a.drive_side),indent=2))
+    a=p.parse_args();print(json.dumps(build(a.out,a.lat,a.lon,a.size,a.step,a.zoom,cache=a.cache,osm_extract=a.osm_extract,osm_provenance=a.osm_source,offline=a.offline,drive_side=a.drive_side,spawn_center=a.spawn_center),indent=2))

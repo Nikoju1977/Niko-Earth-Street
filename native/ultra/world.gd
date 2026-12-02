@@ -1,6 +1,9 @@
 extends Node3D
 const Car = preload("res://vehicle.gd")
 const Walk = preload("res://walk_session.gd")
+const VillageWalk = preload("res://village_walk.gd")
+var village_walk: VillageWalk
+var village_supported := false
 var walk: Walk
 var walk_requested:=false
 var walk_notice:=0.0
@@ -11,6 +14,7 @@ var garage: Garage
 var garage_notice := 0.0
 const Contact = preload("res://road_contact.gd")
 const Furniture = preload("res://mapped_furniture.gd")
+const Vegetation = preload("res://mapped_vegetation.gd")
 const Traffic = preload("res://mapped_traffic.gd")
 var traffic_active := 0
 var traffic_collisions := false
@@ -56,6 +60,7 @@ var environment: Environment
 var cockpit := false
 var night := false
 var surveyed := false
+var survey_attribution := ""
 var smoke := false
 var smoke_survey := false
 var elapsed := 0.0
@@ -177,6 +182,10 @@ func _ready() -> void:
 		add_child(garage)
 		walk=Walk.new()
 		add_child(walk)
+		if village_supported:
+			village_walk=VillageWalk.new()
+			add_child(village_walk)
+			village_walk.begin(spawn,spawn_yaw)
 
 func lighting() -> void:
 	environment = Environment.new()
@@ -275,6 +284,13 @@ func import_scene() -> bool:
 	if marker:
 		spawn = marker.global_position
 		spawn_yaw = marker.global_rotation.y
+		detailed_trees += Vegetation.apply(root,"res://assets/vegetation.json",2000.)
+		var manifest_path := "res://assets/survey.source.json"
+		if FileAccess.file_exists(manifest_path):
+			var manifest: Variant = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
+			village_supported = VillageWalk.supports(manifest)
+			if manifest is Dictionary and not manifest.get("synthetic", true) and manifest.get("map_features",{}).get("license","") == "ODbL-1.0":
+				survey_attribution = "© contributeurs OpenStreetMap · openstreetmap.org/copyright"
 	else:
 		remove_child(root)
 		root.queue_free()
@@ -310,6 +326,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_R:
 			if walk!=null:walk.clear()
 			reset_car()
+			if village_walk!=null:village_walk.begin(spawn,spawn_yaw)
 		KEY_P:
 			if vehicle_damage and (walk==null or not walk.active()):car.call("repair_damage")
 
@@ -324,8 +341,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if walk!=null and walk_requested:
 		walk_requested=false
+		var speed_before_switch := car.linear_velocity.length()
 		var switched:=walk.enter_car() if walk.active() else walk.exit_car(car)
 		if not switched:walk_notice=3.0
+		elif village_walk!=null:village_walk.switched(car.global_position,speed_before_switch,walk.active())
 	if walk!=null and walk.active():
 		var input:=Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_Q) or Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),float(Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)))
 		walk.walker.walk_step(input,Input.is_physical_key_pressed(KEY_SHIFT),Input.is_physical_key_pressed(KEY_SPACE),delta,car.global_position,walk_position_allowed)
@@ -333,6 +352,8 @@ func _physics_process(delta: float) -> void:
 		else:update_walk_camera()
 	if traffic_collisions:
 		car.collision_mask = car.collision_mask | 2
+	if village_walk!=null:
+		village_walk.tick(car.global_position,walk.active(),walk.walker.global_position if walk.active() else car.global_position)
 	traffic_active=Traffic.tick(get_tree(),walk.walker.global_position if walk!=null and walk.active() else car.global_position,delta,night,traffic_collisions)
 	elapsed += delta
 	if stream != null:
@@ -416,6 +437,10 @@ func _process(delta: float) -> void:
 	if photo_stream != null:
 		hud.text += "\n%s · F6 %s · %d captures · %d gaussiennes" % ["STREAM SYNTHÉTIQUE" if photo_stream.synthetic else "STREAM PHOTO RECALÉ",Quality.NAMES[photo_quality.level],photo_stream.loaded.size(),photo_stream.total_points]
 
+	if village_walk!=null:
+		hud.text += "\n"+village_walk.caption(car.global_position,walk.walker.global_position if walk.active() else car.global_position)
+	if not survey_attribution.is_empty():
+		hud.text += "\n"+survey_attribution
 	hud.text += "\nSol : %s · Trafic simulé : %d" % [str(car.get("road_surface")),traffic_active]
 	if walk!=null:
 		walk_notice=maxf(0.,walk_notice-delta)

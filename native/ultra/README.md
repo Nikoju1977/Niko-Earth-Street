@@ -1,5 +1,7 @@
 # NIKO Earth Street — Ultra Reality (prototype natif)
 Prototype distinct du frontend web. Godot 4.4.1 (version de référence, non la plus récente), Forward+ pour GPU compatible, Compatibility pour test léger.
+[Pilote réel La Meilleraye : construire et jouer la balade du bourg](LA-MEILLERAYE.md)
+
 ## Démarrer
 Ouvrir project.godot dans Godot et F6/F5 (F5 recommandé). Ou godot --path native/ultra.
 Mode léger: godot --path native/ultra --rendering-method gl_compatibility.

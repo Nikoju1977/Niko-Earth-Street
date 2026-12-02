@@ -34,7 +34,7 @@ def read_grid(path):
             raise ValueError("invalid coordinates")
         return nx,ny,step,east,north,rows
 
-def convert(source, output, crs, provenance, license_id, synthetic=False, features=None, feature_source=None, feature_license=None,road_spawn=False):
+def convert(source, output, crs, provenance, license_id, synthetic=False, features=None, feature_source=None, feature_license=None,road_spawn=False,spawn_center=False):
     if crs != "EPSG:2154" and not (crs.startswith("+proj=aeqd ") and "+units=m" in crs and "+datum=WGS84" in crs):
         raise ValueError("requires metric Lambert-93 or local WGS84 azimuthal equidistant CRS")
     if not provenance.strip() or not license_id.strip():
@@ -87,7 +87,7 @@ def convert(source, output, crs, provenance, license_id, synthetic=False, featur
         if not feature_source or not feature_license:
             raise ValueError("feature source and license required")
         data=json.loads(features.read_text(encoding="utf-8"))
-        groups,counts=build_features(data,nx,ny,d,east,north,rows,base)
+        groups,counts=build_features(data,nx,ny,d,east,north,rows,base,spawn_center=spawn_center)
         meta["map_features"]=dict(counts,source=feature_source,license=feature_license,
                                   input_sha256=hashlib.sha256(features.read_bytes()).hexdigest())
         if road_spawn and counts.get("road_spawn") is not None:
@@ -96,6 +96,7 @@ def convert(source, output, crs, provenance, license_id, synthetic=False, featur
             gltf["nodes"][1]["translation"]=candidate["position"]
             gltf["nodes"][1]["rotation"]=[0,math.sin(yaw/2),0,math.cos(yaw/2)]
             meta["spawn_kind"]="mapped_road"
+            meta["spawn_preference"]="center" if spawn_center else "longest_segment"
         else:meta["spawn_kind"]="terrain_default"
         colors={"Sidewalks":[.42,.41,.38,1],"Kerbs":[.5,.49,.46,1],"RoadConcrete":[.38,.36,.33,1],"RoadPaving":[.30,.26,.23,1],"RoadGravel":[.39,.34,.27,1],"RoadEarth":[.28,.19,.12,1],"RoadMarkings":[.82,.82,.78,1],"Roads":[.075,.078,.082,1],"BuildingWalls":[.57,.51,.43,1],"BuildingRoofs":[.24,.15,.12,1],"FacadeFrames":[.72,.69,.62,1],"FacadeGlazing":[.065,.13,.19,1],"FacadeDoors":[.16,.09,.055,1]}
         for name,tris in groups.items():
