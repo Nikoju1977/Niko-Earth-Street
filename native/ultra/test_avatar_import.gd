@@ -13,6 +13,6 @@ func run_test() -> void:
 		ok=ok and rig.current_clip==&"walk"
 		var bones:=rig.find_children("*","Skeleton3D",true,false)
 		ok=ok and bones.size()>0
-		if bones.size()>0:ok=ok and (bones[0] as Skeleton3D).get_bone_count()>=15
+		if bones.size()>0:ok=ok and (bones[0] as Skeleton3D).get_bone_count()>=41
 	print("ULTRA_AVATAR_IMPORTED clips=5 pass=",ok)
 	quit(0 if ok else 1)

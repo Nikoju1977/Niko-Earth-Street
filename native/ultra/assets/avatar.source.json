@@ -4,10 +4,10 @@
   "license": "original-authorized",
   "attribution": "Studio Niko",
   "synthetic": false,
-  "sha256": "9f1c8e7e5e720f21e3c0b6228e99531a72bac23c452dd8fc3124e2e1692bd95c",
-  "bytes": 1273156,
-  "vertices": 17992,
-  "triangles": 28664,
+  "sha256": "f3ceb0e66dd539caa8fcaa693c1a30e659f5dfadbac0862ef2f4d06f5af6fede",
+  "bytes": 1560152,
+  "vertices": 19522,
+  "triangles": 30904,
   "skinned_primitives": 13,
   "clips": [
     "fall",
@@ -16,14 +16,17 @@
     "run",
     "walk"
   ],
-  "note": "V2 original stylized reference-inspired geometry and four procedural color textures. No facial scan or photographic textures. Godot import and visual QA required.",
+  "note": "V3 original stylized reference-inspired avatar; 20 finger/thumb bones, two eye bones, head movement, stylized eye closure by scale. No facial scan, eyelid mesh or validated Godot render.",
   "quality_audit": {
-    "vertices": 17992,
-    "triangles": 28664,
-    "joints": 19,
+    "vertices": 19522,
+    "triangles": 30904,
+    "joints": 41,
     "clips": 5,
     "textures": 4,
     "flipped": 0,
-    "degenerate": 0
+    "degenerate": 0,
+    "fingerTracks": 100,
+    "blinkTracks": 2,
+    "headTracks": 5
   }
 }

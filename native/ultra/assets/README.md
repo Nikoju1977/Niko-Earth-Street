@@ -170,3 +170,6 @@ Le fichier avatar.glb contient 15093 sommets, 24320 triangles, 19 os, cinq clips
 
 ## Avatar V2 (lot 42)
 17992 sommets, 28664 triangles, 19 os, 5 clips et 4 textures couleur procédurales 64 x 64. Détails du visage et des doigts. Audit exécuté pendant la génération : indices, bornes, UV, normales, poids normalisés, orientation et aire des triangles, chronologie et quaternions des animations. Résultat : zéro triangle inversé ou dégénéré. Le workflow vérifie aussi la reproductibilité binaire. Les doigts restent liés à l'os de la main; pas de rig facial, pas de photographie intégrée. Import Godot et qualité visuelle à valider.
+
+## Avatar V3 (lot 43)
+19522 sommets, 30904 triangles, 41 os, cinq clips, quatre textures. Ajoute vingt os de doigts/pouces et deux os oculaires; rotation de tête et nuque, flexion des doigts; fermeture stylisée des yeux par échelle verticale au repos (pas une paupière anatomique). 61 échantillons par clip, sans root motion. Audit exécuté : 100 pistes de doigts, 2 pistes de fermeture, 5 pistes de tête, aucun triangle inversé ou dégénéré. Le contrôle Godot est renforcé à 41 os minimum. Aucun visage photoréaliste ni animation d'entrée dans le véhicule validée. La ressemblance et l'import restent à évaluer.
