@@ -6,8 +6,9 @@ import json
 import math
 from pathlib import Path
 import tempfile
+import struct
 from urllib.request import Request,urlopen
-from splat_bundle import prepare
+from splat_bundle import prepare, REQUIRED
 
 URL="https://www.wakufactory.jp/wxr/splats/data/sakura1.ply"
 LICENSE_PAGE="https://www.wakufactory.jp/wxr/splats/sample.html"
@@ -36,15 +37,32 @@ def reduce(source,target):
         if not 0<count or not 1<=len(fields)<=62:raise ValueError("invalid point count")
         stride=4*len(fields);offset=f.tell()
         if source.stat().st_size-offset!=count*stride:raise ValueError("PLY byte count mismatch")
-        keep=min(BUDGET,count)
-        header[index]=f"element vertex {keep}"
-        with target.open("wb") as out:
-            out.write(("\n".join(header)+"\n").encode())
-            for j in range(keep):
-                i=j*count//keep
-                f.seek(offset+i*stride)
-                out.write(f.read(stride))
-    return count,keep
+        if not REQUIRED<=set(fields) or len(set(fields))!=len(fields):
+            raise ValueError("missing or duplicate Gaussian fields")
+        # GDGS does not use normals. Scaniverse can export NaN in those slots.
+        keep_fields=[k for k in fields if k in REQUIRED or k.startswith("f_rest_")]
+        indices=[fields.index(k) for k in keep_fields]
+        scale_indices=[keep_fields.index(f"scale_{i}") for i in range(3)]
+        rotation_indices=[keep_fields.index(f"rot_{i}") for i in range(4)]
+        candidates=min(BUDGET,count)
+        valid=bytearray();rejected=0
+        unpack=struct.Struct("<"+"f"*len(fields))
+        pack=struct.Struct("<"+"f"*len(keep_fields))
+        for j in range(candidates):
+            i=j*count//candidates
+            f.seek(offset+i*stride)
+            row=unpack.unpack(f.read(stride))
+            selected=[row[k] for k in indices]
+            if (not all(math.isfinite(v) for v in selected)
+                or any(abs(selected[k])>30 for k in scale_indices)
+                or sum(selected[k]**2 for k in rotation_indices)<1e-12):
+                rejected+=1;continue
+            valid.extend(pack.pack(*selected))
+        kept=candidates-rejected
+        if kept<1:raise ValueError("no valid sampled Gaussians")
+        new_header=["ply","format binary_little_endian 1.0",f"element vertex {kept}"]+["property float "+k for k in keep_fields]+["end_header"]
+        target.write_bytes(("\n".join(new_header)+"\n").encode()+valid)
+    return count,kept,rejected
 
 def main():
     out=Path(__file__).resolve().parents[1]/"assets/splat"
@@ -57,9 +75,9 @@ def main():
                 size+=len(chunk)
                 if size>LIMIT:raise ValueError("source exceeds bounded download")
                 digest.update(chunk);file.write(chunk)
-        original,kept=reduce(raw,reduced)
+        original,kept,rejected=reduce(raw,reduced)
         meta=prepare(reduced,out,[0,0,0],[0,0,180],1.,"Wakufactory Scaniverse sakura(trimmed): "+URL,"CC0-1.0",False)
-        meta.update(source_url=URL,license_url=LICENSE_PAGE,source_sha256=digest.hexdigest(),source_bytes=size,original_points=original,reduction="uniform index sampling" if original>kept else "none",georeferenced=False)
+        meta.update(source_url=URL,license_url=LICENSE_PAGE,source_sha256=digest.hexdigest(),source_bytes=size,original_points=original,reduction="uniform index sampling and invalid-record filtering",sampled_invalid=rejected,unused_attributes_removed=True,georeferenced=False)
         (out/"splat.json").write_text(json.dumps(meta,indent=2,allow_nan=False)+"\n")
-        print("ULTRA_REAL_CAPTURE original=",original," kept=",kept," source_sha256=",digest.hexdigest())
+        print("ULTRA_REAL_CAPTURE original=",original," kept=",kept," rejected=",rejected," source_sha256=",digest.hexdigest())
 if __name__=="__main__":main()

@@ -66,3 +66,6 @@ L'option --raster-only de l'installateur exclut uniquement les deux dossiers de 
 
 ## Capture photographique externe (lot 14)
 Source sélectionnée: Wakufactory, sakura(trimmed), capture iPad Pro/Scaniverse, CC0 déclarée sur https://www.wakufactory.jp/wxr/splats/sample.html. Le workflow télécharge un seul PLY avec limite de 160 Mio, conserve SHA256 source et réduit à 100000 points par échantillonnage uniforme d'indices si nécessaire. Cette réduction peut dégrader la qualité; pas de réentraînement. Les captures non conformes sont rejetées. Test raster A/B isolé à caméra cadrée sur l'AABB, PNG et manifeste en artefacts. Aucune position GPS, collision de cette capture, reconstruction urbaine ou mesure de FPS n'est démontrée. Pas de redistribution du PLY par ce workflow.
+
+### Nettoyage des captures réelles
+Le téléchargement réel a atteint la validation PLY mais contenait des valeurs non finies. Le nouveau filtre retire les attributs inutilisés (dont les normales), rejette les lignes dont les paramètres Gaussian utiles sont non finis, dont les log-échelles sortent de [-30,30], ou dont la rotation est dégénérée. Il conserve le nombre rejeté dans sampled_invalid et garde la validation stricte du PLY de sortie. Le test synthétique vérifie une normale NaN ignorée et une position NaN rejetée. Aucun rendu réel n'est affirmé avant la CI.

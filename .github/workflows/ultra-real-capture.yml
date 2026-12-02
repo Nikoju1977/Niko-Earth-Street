@@ -19,6 +19,7 @@ jobs:
       - name: Acquire bounded CC0 Scaniverse capture
         working-directory: native/ultra/tools
         run: |
+          python3 -m unittest -v test_acquire_real_splat
           python3 install_gdgs.py --raster-only
           python3 acquire_real_splat.py
       - name: Install reference Godot
