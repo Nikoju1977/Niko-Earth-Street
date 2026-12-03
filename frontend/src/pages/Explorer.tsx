@@ -1,3 +1,4 @@
+import {STREET_PILOT} from "@/viewer/streetPilot";
 import { readBridge,metrologyUrl } from "@/viewer/realityBridge";
 import { API_BASE } from "@/lib/api";
 import { GeoLabelCache, EMPTY_GEO_LABEL, geoCell, fetchGeoLabel } from "@/viewer/geoLabelCache";
@@ -487,7 +488,7 @@ export default function Explorer() {
                 <div className="mt-8 text-left">
                   <SearchBar onGo={onSearch} autoFocus />
                   {bridgeTarget&&<section data-testid="niko-reality-bridge" className="mt-3 rounded-xl border border-emerald-500/60 bg-slate-950/90 p-3 text-white text-sm"><strong>Cible NIKO Reality · estimation cartographique</strong><p>{bridgeTarget.lat.toFixed(6)}, {bridgeTarget.lon.toFixed(6)}</p><p>Altitude DEM : {bridgeTarget.altitude===null?"inconnue":bridgeTarget.altitude.toFixed(1)+" m"} · Hauteur : {bridgeTarget.height===null?"inconnue":bridgeTarget.height.toFixed(1)+" m"}</p><p>Emprise : {bridgeTarget.area===null?"inconnue":bridgeTarget.area.toFixed(1)+" m²"} · données transmises non vérifiées, aucun maillage importé.</p><button type="button" className="mt-2 rounded-lg border px-3 py-2" onClick={()=>{const target=bridgeTarget;setBridgeTarget(null);history.replaceState(null,"",location.pathname+location.search);goTo(target.lat,target.lon,"Cible NIKO Reality");}}>Explorer la cible NIKO</button><button type="button" className="ml-2 mt-2 rounded-lg border px-3 py-2" onClick={()=>{setBridgeTarget(null);history.replaceState(null,"",location.pathname+location.search);}}>Ignorer</button></section>}
-                  <button type="button" className="mt-3 rounded-xl border border-white/30 bg-slate-950/80 px-4 py-3 text-white" onClick={()=>goTo(47.559508,-1.401836,"La Meilleraye-de-Bretagne")}>{t("Explorer la zone pilote")}</button>
+                  <button type="button" className="mt-3 rounded-xl border border-white/30 bg-slate-950/80 px-4 py-3 text-white" onClick={()=>goTo(STREET_PILOT.lat,STREET_PILOT.lon,"La Meilleraye-de-Bretagne")}>{t("Explorer la zone pilote")}</button>
                 </div>
                 <button type="button" className="mt-3 rounded-xl border border-white/30 px-4 py-2 text-white" onClick={()=>setHelp(true)}>Mode d’emploi</button>
                 <p className="mt-4 font-mono text-[11px] text-slate-500">

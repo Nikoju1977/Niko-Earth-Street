@@ -9,7 +9,8 @@ import type { TerrainGrid, TileData } from "@/lib/types";
 import { sampleGrid } from "./terrain";
 import type { BuildRequest, MeshArrays, RoadMat, TileBuild, WorkerReply, WorldPlace, WorldPoi } from "./buildTypes";
 import { ROAD_MATS } from "./buildTypes";
-import { TILE_Z } from "./geo";
+import { TILE_Z, lonLatToGlobal } from "./geo";
+import {STREET_PILOT,PILOT_SLAB_LIMIT,facadeBayCount,inPilot,pilotStreetKind,pilotSlabs} from "./streetPilot";
 import { compactMesh } from "./compactMesh";
 
 const ctx = self as unknown as Worker;
@@ -185,7 +186,7 @@ function flatPolygon(acc: Acc, outer: Pt[], holes: Pt[][], y: number, c: number[
   }
 }
 
-function wallLoop(acc: Acc, ring: Pt[], y0: number, y1: number, c: number[], plain: boolean, vOff = 0, us = 3.6, vs = 3.3) {
+function wallLoop(acc: Acc, ring: Pt[], y0: number, y1: number, c: number[], plain: boolean, vOff = 0, us = 3.6, vs = 3.3, alignBays = false) {
   let dist = 0;
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i];
@@ -198,18 +199,19 @@ function wallLoop(acc: Acc, ring: Pt[], y0: number, y1: number, c: number[], pla
     const nz = -dx / len;
     const [u0,v0]=wallUV(dist,y0-vOff,plain,us,vs);
     const [u1,v1]=wallUV(dist+len,y1-vOff,plain,us,vs);
+    const left=alignBays?0:u0,right=alignBays?facadeBayCount(len,us):u1;
     // (a0, b1, b0) and (a0, a1, b1): counter-clockwise seen from outside
-    acc.v(a[0], y0, a[1], nx, 0, nz, u0, v0, c);
-    acc.v(b[0], y1, b[1], nx, 0, nz, u1, v1, c);
-    acc.v(b[0], y0, b[1], nx, 0, nz, u1, v0, c);
-    acc.v(a[0], y0, a[1], nx, 0, nz, u0, v0, c);
-    acc.v(a[0], y1, a[1], nx, 0, nz, u0, v1, c);
-    acc.v(b[0], y1, b[1], nx, 0, nz, u1, v1, c);
+    acc.v(a[0], y0, a[1], nx, 0, nz, left, v0, c);
+    acc.v(b[0], y1, b[1], nx, 0, nz, right, v1, c);
+    acc.v(b[0], y0, b[1], nx, 0, nz, right, v0, c);
+    acc.v(a[0], y0, a[1], nx, 0, nz, left, v0, c);
+    acc.v(a[0], y1, a[1], nx, 0, nz, left, v1, c);
+    acc.v(b[0], y1, b[1], nx, 0, nz, right, v1, c);
     dist += len;
   }
 }
 
-function tri(acc: Acc, A: number[], B: number[], C: number[], c: number[]) {
+function tri(acc: Acc, A: number[], B: number[], C: number[], c: number[], metricUV = false) {
   const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2];
   const vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
   let nx = uy * vz - uz * vy;
@@ -221,6 +223,14 @@ function tri(acc: Acc, A: number[], B: number[], C: number[], c: number[]) {
   if (ny < 0) {
     [B, C] = [C, B];
     nx = -nx; ny = -ny; nz = -nz;
+  }
+  if(metricUV){
+    for(const p of [A,B,C]){
+      const u=(Math.abs(nx)>.7?p[2]:p[0])*.48;
+      const v=(Math.abs(ny)>.6?p[2]:p[1])*.48;
+      acc.v(p[0],p[1],p[2],nx,ny,nz,u,v,c);
+    }
+    return;
   }
   acc.v(A[0], A[1], A[2], nx, ny, nz, 0, 0, c);
   acc.v(B[0], B[1], B[2], nx, ny, nz, 0, 0, c);
@@ -532,6 +542,10 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   // Land cover, waterways, sidewalks, and road under-paint on a 2048x2048 groundImage (0.8 m/px).
   // Road carriageways are rendered as crisp textured 3D ribbons above sidewalks (no sidewalk ever crosses a junction).
   H = (x: number, z: number) => sampleGrid(ter.h, ter.size, x / mpt + gx0 - t.x, z / mpt + gy0 - t.y);
+  const pilot = new Acc();
+  const gp=lonLatToGlobal(STREET_PILOT.lat,STREET_PILOT.lon);
+  const pilotCenter:Pt=[(gp.gx-gx0)*mpt,(gp.gy-gy0)*mpt];
+  const pilotTile=!coarse&&t.x===Math.floor(gp.gx)&&t.y===Math.floor(gp.gy);
   let groundImage: ImageBitmap | null = null;
   if (typeof OffscreenCanvas !== "undefined") {
     const paint = (R: number): OffscreenCanvas => {
@@ -1052,14 +1066,15 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     const hasGround = !coarse && b.mh < 0.5 && rel>=4;
     const split = Math.min(top,gMin + 3.3);
     const tint=residential?WHITE:facade;
+    const alignBays=pilotTile&&residential&&inPilot(bcx,bcz,pilotCenter);
     if (hasGround) {
       const ga = groundAcc(residential?"house-ground-"+styleIndex:city ? "shop" : "d");
-      wallLoop(ga, outer, base, split, tint, false, gMin, 7.2, 3.6);
-      for (const h of holes) wallLoop(ga, h, base, split, tint, false, gMin, 7.2, 3.6);
+      wallLoop(ga, outer, base, split, tint, false, gMin, 7.2, 3.6, alignBays);
+      for (const h of holes) wallLoop(ga, h, base, split, tint, false, gMin, 7.2, 3.6, alignBays);
     }
     const upper=residential?groundAcc("house-upper-"+styleIndex):walls;
-    if(top>(hasGround?split:base)+.05){wallLoop(upper, outer, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3);
-    for (const h of holes) wallLoop(upper, h, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3);}
+    if(top>(hasGround?split:base)+.05){wallLoop(upper, outer, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3,alignBays);
+    for (const h of holes) wallLoop(upper, h, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3,alignBays);}
 
     const pitched = holes.length === 0 && b.mh < 0.5 && area > 12 && area < 650 && rel <= 18 && outer.length <= 40;
     const roofPick = hash(seed * 1e6, 7);
@@ -1077,6 +1092,48 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     }
   }
   fpStarts.push(fpCoords.length / 2);
+  if(pilotTile){
+    const paths=t.roads.map((r)=>({r,style:ROAD_STYLE[r.kind],points:cleanRoadPoints(toW(r.pts))}));
+    const streetClearance=roadClearance(24);
+    for(const [id,{r,style,points}] of paths.entries()){
+      if(!style||r.tunnel||r.bridge)continue;
+      for(let j=1;j<points.length;j++)streetClearance.add(points[j-1],points[j],style.w,1.3,id);
+    }
+    const boxes:number[][]=[];
+    for(let i=0;i<fpBoxes.length;i+=4){
+      const box=fpBoxes.slice(i,i+4);
+      if(Math.hypot(Math.max(box[0]-pilotCenter[0],0,pilotCenter[0]-box[2]),Math.max(box[1]-pilotCenter[1],0,pilotCenter[1]-box[3]))<STREET_PILOT.radius+32)boxes.push(box);
+    }
+    const slabColor=lin("#a39b8d"),slabLight=lin("#aea598"),edgeColor=lin("#777168");
+    let budget=PILOT_SLAB_LIMIT;
+    const vert=(p:Pt,elevation:number)=>[p[0],H(p[0],p[1])+elevation,p[1]];
+    const nearest=paths.map(({points},id)=>({id,d:points.reduce((d,p)=>Math.min(d,Math.hypot(p[0]-pilotCenter[0],p[1]-pilotCenter[1])),Infinity)})).sort((a,b)=>a.d-b.d);
+    for(const {id} of nearest){
+      const {r,style,points}=paths[id];
+      if(!style||!pilotStreetKind(r.kind,r.bridge,r.tunnel)||budget<=0)continue;
+      const usable=([x,z]:Pt)=>!streetClearance.blocks(x,z,id)&&boxes.every(b=>x<b[0]-.4||x>b[2]+.4||z<b[1]-.4||z>b[3]+.4);
+      const roadY=.09+style.order*.012;
+      for(let j=1;j<points.length&&budget>0;j++){
+        for(const s of pilotSlabs(points[j-1],points[j],style.w,pilotCenter,usable,budget)){
+          const [x,z]=s.outerA;
+          if(!boxes.some(b=>Math.hypot(Math.max(b[0]-x,0,x-b[2]),Math.max(b[1]-z,0,z-b[3]))<24))continue;
+          const a=vert(s.innerA,roadY+.12),b=vert(s.innerB,roadY+.12),c=vert(s.outerB,roadY+.085),d=vert(s.outerA,roadY+.085);
+          const baseA=vert(s.innerA,roadY-.036),baseB=vert(s.innerB,roadY-.036);
+          const shade=(budget%5===0)?slabLight:slabColor;
+          tri(pilot,a,b,c,shade,true);tri(pilot,a,c,d,shade,true);
+          // Both sides of the street use outward-facing normals, toward the road.
+          const n=roadNormal(a,baseA,b);
+          if(n&&n[0]*(s.roadA[0]-a[0])+n[2]*(s.roadA[1]-a[2])>0){tri(pilot,a,baseA,b,edgeColor,true);tri(pilot,b,baseA,baseB,edgeColor,true);}
+          else {tri(pilot,a,b,baseA,edgeColor,true);tri(pilot,b,baseB,baseA,edgeColor,true);}
+          // Let the outside edge meet the ground, instead of appearing to hover above it.
+          const outA=vert(s.outerA,-.025),outB=vert(s.outerB,-.025),m=roadNormal(d,outA,c);
+          if(m&&m[0]*(d[0]-a[0])+m[2]*(d[2]-a[2])>0){tri(pilot,d,outA,c,edgeColor,true);tri(pilot,c,outA,outB,edgeColor,true);}
+          else {tri(pilot,d,c,outA,edgeColor,true);tri(pilot,c,outB,outA,edgeColor,true);}
+          budget--;
+        }
+      }
+    }
+  }
 
   // Terrain mesh (65x65 grid, same triangulation as sampleGrid) + skirts hiding seams between tiles
   const terrain = new Acc();
@@ -1212,6 +1269,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     roads: Object.fromEntries(ROAD_MATS.map((m) => [m, roads[m].out()])) as Record<RoadMat, MeshArrays>,
     surfaceRoads: Object.fromEntries(ROAD_MATS.map((m) => [m, surfaceRoads[m].out()])) as Record<RoadMat, MeshArrays>,
     decks,
+    streetPilot: pilot.out(),
     trees: new Float32Array(trees),
     fpCoords: new Float32Array(fpCoords),
     fpStarts: new Int32Array(fpStarts),
@@ -1232,7 +1290,7 @@ function transferables(b: TileBuild): Transferable[] {
     list.push(m.pos.buffer, m.nor.buffer, m.uv.buffer, m.col.buffer);
     if (m.index) list.push(m.index.buffer);
   };
-  [b.walls, b.terrain, b.stationSigns, ...b.groundWalls.map((g) => g.arrays), b.plainWalls, b.roofs, ...ROAD_MATS.map((m) => b.roads[m]), ...ROAD_MATS.map((m) => b.surfaceRoads[m])].forEach(add);
+  [b.walls, b.terrain, b.streetPilot, b.stationSigns, ...b.groundWalls.map((g) => g.arrays), b.plainWalls, b.roofs, ...ROAD_MATS.map((m) => b.roads[m]), ...ROAD_MATS.map((m) => b.surfaceRoads[m])].forEach(add);
   list.push(b.heights.buffer, b.monuments.buffer, b.trees.buffer, b.fpCoords.buffer, b.fpStarts.buffer, b.fpBoxes.buffer, b.nameSegs.buffer, b.spawnPts.buffer);
   if(b.trafficSegments)list.push(b.trafficSegments.buffer);
   const out = list as unknown as Transferable[];
@@ -1252,6 +1310,7 @@ ctx.onmessage = async (e: MessageEvent<BuildRequest>) => {
     b.plainWalls = compactMesh(b.plainWalls);
     b.roofs = compactMesh(b.roofs);
     b.stationSigns = compactMesh(b.stationSigns);
+    b.streetPilot = compactMesh(b.streetPilot);
     for (const g of b.groundWalls) g.arrays = compactMesh(g.arrays);
     for (const m of ROAD_MATS) { b.roads[m] = compactMesh(b.roads[m]); b.surfaceRoads[m] = compactMesh(b.surfaceRoads[m]); }
     const reply: WorkerReply = { type: "built", build: b };

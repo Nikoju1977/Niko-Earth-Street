@@ -503,7 +503,7 @@ export class TileManager {
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
-      if(name){mesh.name=name;if(name==="surface-road")mesh.userData.surfaceRoad=true;}
+      if(name){mesh.name=name;if((name==="surface-road"||name==="pilot-sidewalk"))mesh.userData.surfaceRoad=true;}
       g.add(mesh);
     };
     // Terrain with this tile's painted land cover
@@ -526,6 +526,7 @@ export class TileManager {
       g.add(tm);
     }
     for (const m of ROAD_MATS) { add(b.roads[m], this.mats.roads[m], false); add(b.surfaceRoads[m],this.mats.roads[m],false,true,"surface-road"); }
+    add(b.streetPilot, this.mats.stone, false, true, "pilot-sidewalk");
     add(b.walls, this.mats.walls, true,true,"facade-wall");
     for (const w of b.groundWalls) add(w.arrays, this.groundMaterial(w.key), true,true,"facade-wall");
     if (b.stationAtlas && b.stationSigns.pos.length) {

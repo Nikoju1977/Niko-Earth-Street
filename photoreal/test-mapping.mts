@@ -68,3 +68,32 @@ test("do not place the car on unloaded, out-of-range or fully blocked roads",()=
  assert.equal(findCarRoadStart([roads],0,0,0,40,()=>true),null);
  assert.equal(findCarRoadStart([roads],NaN,0,0,40,()=>false),null);
 });
+
+import {roadClearance} from "../frontend/src/viewer/roadClearance.ts";
+import {STREET_PILOT,PILOT_SLAB_LIMIT,facadeBayCount,inPilot,pilotStreetKind,pilotSlabs} from "../frontend/src/viewer/streetPilot.ts";
+test("street pilot: bounded, two shallow pavement bands outside the roadway",()=>{
+  const slabs=pilotSlabs([-30,0],[30,0],6,[0,0],()=>true,PILOT_SLAB_LIMIT);
+  assert(slabs.length>10);
+  assert(slabs.every(s=>Math.abs(s.innerA[1])>3&&Math.abs(s.outerA[1])-Math.abs(s.innerA[1])>1));
+  assert.equal(pilotSlabs([-30,0],[30,0],6,[0,0],()=>true,3).length,3);
+  assert.deepEqual(pilotSlabs([400,0],[430,0],6,[0,0],()=>true,3),[]);
+  assert.deepEqual(pilotSlabs([1,1],[1,1],6,[0,0],()=>true,3),[]);
+  assert(inPilot(STREET_PILOT.radius,0,[0,0]));
+  assert(!inPilot(STREET_PILOT.radius+.01,0,[0,0]));
+});
+test("street pilot: no slab crosses a side street and no highway, bridge or tunnel is paved",()=>{
+  const roads=roadClearance();
+  roads.add([-60,0],[60,0],6,1.3,1);
+  roads.add([0,-40],[0,40],5,1.3,2);
+  assert(roads.blocks(20,3.2));assert(!roads.blocks(20,3.2,1));
+  const slabs=pilotSlabs([-30,0],[30,0],6,[0,0],p=>!roads.blocks(...p,1),250);
+  assert(slabs.length>0&&slabs.every(s=>Math.sign(s.innerA[0])===Math.sign(s.innerB[0])&&Math.abs(s.innerA[0])>3.8&&Math.abs(s.innerB[0])>3.8));
+  assert(pilotStreetKind("tertiary",false,false));
+  for (const kind of ["trunk","motorway","path","rail"]) assert(!pilotStreetKind(kind,false,false));
+  assert(!pilotStreetKind("minor",true,false)&&!pilotStreetKind("minor",false,true));
+});
+test("pilot façade cells meet at integer UV boundaries across different widths",()=>{
+  assert.equal(facadeBayCount(6,7.2),1);
+  assert.equal(facadeBayCount(15,7.2),2);
+  assert.equal(facadeBayCount(32,7.2),4);
+});
