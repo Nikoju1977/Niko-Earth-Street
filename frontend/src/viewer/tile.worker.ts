@@ -10,7 +10,7 @@ import { sampleGrid } from "./terrain";
 import type { BuildRequest, MeshArrays, RoadMat, TileBuild, WorkerReply, WorldPlace, WorldPoi } from "./buildTypes";
 import { ROAD_MATS } from "./buildTypes";
 import { TILE_Z, lonLatToGlobal } from "./geo";
-import {STREET_PILOT,PILOT_SLAB_LIMIT,facadeBayCount,inPilot,pilotStreetKind,pilotSlabs} from "./streetPilot";
+import {STREET_PILOT,PILOT_SLAB_LIMIT,facadeBayCount,facadeFloorUV,inPilot,pilotStreetKind,pilotSlabs} from "./streetPilot";
 import { compactMesh } from "./compactMesh";
 
 const ctx = self as unknown as Worker;
@@ -197,8 +197,9 @@ function wallLoop(acc: Acc, ring: Pt[], y0: number, y1: number, c: number[], pla
     if (len < 0.05) continue;
     const nx = dz / len;
     const nz = -dx / len;
-    const [u0,v0]=wallUV(dist,y0-vOff,plain,us,vs);
-    const [u1,v1]=wallUV(dist+len,y1-vOff,plain,us,vs);
+    const [u0,rawV0]=wallUV(dist,y0-vOff,plain,us,vs);
+    const [u1,rawV1]=wallUV(dist+len,y1-vOff,plain,us,vs);
+    const [v0,v1]=alignBays?facadeFloorUV(y0,y1,vOff,vs,vs===3.6):[rawV0,rawV1];
     const left=alignBays?0:u0,right=alignBays?facadeBayCount(len,us):u1;
     // (a0, b1, b0) and (a0, a1, b1): counter-clockwise seen from outside
     acc.v(a[0], y0, a[1], nx, 0, nz, left, v0, c);

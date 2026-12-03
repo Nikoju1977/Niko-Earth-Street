@@ -5,7 +5,7 @@ Ouvrir **Explorer la zone pilote** sur la page d'accueil, puis juger le rendu à
 Dans la tuile du bourg, à moins de 290 mètres environ de la destination publique :
 
 - Dalles de trottoir et bordures basses en 3D, à proximité des bâtiments. Les tronçons qui risquent de traverser une voie ou d'empiéter sur une empreinte bâtie sont écartés. Un seul objet groupé et un budget fixe par tuile ; aucun ajout au terrain lointain.
-- Répétitions des façades résidentielles calées sur chaque pan pour éviter les portes et fenêtres tronquées aux coins.
+- Répétitions des façades résidentielles calées sur chaque pan pour éviter les portes et fenêtres tronquées aux coins ou sous les toits.
 
 Il s'agit d'une **approximation visuelle** calculée depuis des axes et empreintes OpenStreetMap, pas de trottoirs, de marquages ou de façades relevés sur place. Les bordures sont décoratives : pas de changement de collision, de navigation, de terrain ou de données personnelles. Le rendu peut s'interrompre aux limites de la tuile. Les extérieurs hors pilote restent inchangés.
 

@@ -70,7 +70,7 @@ test("do not place the car on unloaded, out-of-range or fully blocked roads",()=
 });
 
 import {roadClearance} from "../frontend/src/viewer/roadClearance.ts";
-import {STREET_PILOT,PILOT_SLAB_LIMIT,facadeBayCount,inPilot,pilotStreetKind,pilotSlabs} from "../frontend/src/viewer/streetPilot.ts";
+import {STREET_PILOT,PILOT_SLAB_LIMIT,facadeBayCount,facadeFloorUV,inPilot,pilotStreetKind,pilotSlabs} from "../frontend/src/viewer/streetPilot.ts";
 test("street pilot: bounded, two shallow pavement bands outside the roadway",()=>{
   const slabs=pilotSlabs([-30,0],[30,0],6,[0,0],()=>true,PILOT_SLAB_LIMIT);
   assert(slabs.length>10);
@@ -96,4 +96,7 @@ test("pilot façade cells meet at integer UV boundaries across different widths"
   assert.equal(facadeBayCount(6,7.2),1);
   assert.equal(facadeBayCount(15,7.2),2);
   assert.equal(facadeBayCount(32,7.2),4);
+  assert.deepEqual(facadeFloorUV(0,4.2,0,3.3,false),[0,1]);
+  assert.deepEqual(facadeFloorUV(0,7.1,0,3.3,false),[0,2]);
+  assert.deepEqual(facadeFloorUV(8,12,9,3.6,true),[-1/3,1]);
 });

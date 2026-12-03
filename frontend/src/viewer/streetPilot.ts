@@ -13,6 +13,16 @@ export function facadeBayCount(span:number,nominal:number) {
   return Math.max(1,Math.round(span/nominal));
 }
 
+export function facadeFloorUV(base:number,top:number,origin:number,storey:number,ground:boolean):[number,number] {
+  // Start the painted door at ground level, not at the buried foundation.
+  // Align the eaves to the top of a full storey so the roof cannot cut through a window.
+  if(ground){
+    const scale=Math.max(.15,top-origin);
+    return [(base-origin)/scale,1];
+  }
+  return [0,Math.max(1,Math.round((top-base)/storey))];
+}
+
 type Point = RoadPoint;
 export type Slab = { innerA:Point; innerB:Point; outerA:Point; outerB:Point; roadA:Point };
 export function pilotSlabs(a:Point,b:Point,width:number,center:Point,usable:(point:Point)=>boolean,budget:number):Slab[] {
