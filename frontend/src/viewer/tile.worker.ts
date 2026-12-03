@@ -1,3 +1,4 @@
+import {facadeEdge,FACADE_PILOT,type FacadeQuad,type Surface} from "./streetFacades";
 import {HOUSE_STYLES,selectHouseStyle,inferredRoofHeight} from "./houseStyle";
 import {cleanRoadPoints,interiorPortal,roadNormal} from "./roadGeometry";
 import {roadClearance} from "./roadClearance";
@@ -543,7 +544,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   // Land cover, waterways, sidewalks, and road under-paint on a 2048x2048 groundImage (0.8 m/px).
   // Road carriageways are rendered as crisp textured 3D ribbons above sidewalks (no sidewalk ever crosses a junction).
   H = (x: number, z: number) => sampleGrid(ter.h, ter.size, x / mpt + gx0 - t.x, z / mpt + gy0 - t.y);
-  const pilot = new Acc();
+  const pilot = new Acc(), pilotFacades = new Acc(), pilotGlazing = new Acc();
   const gp=lonLatToGlobal(STREET_PILOT.lat,STREET_PILOT.lon);
   const pilotCenter:Pt=[(gp.gx-gx0)*mpt,(gp.gy-gy0)*mpt];
   const pilotTile=!coarse&&t.x===Math.floor(gp.gx)&&t.y===Math.floor(gp.gy);
@@ -982,6 +983,17 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   // Buildings (sitting on the terrain: base = lowest ground point of the footprint)
   const wx=(t.x+.5)/2**t.z, wy=(t.y+.5)/2**t.z;
   const tileLat=Math.atan(Math.sinh(Math.PI*(1-2*wy)))*180/Math.PI,tileLon=wx*360-180;
+  const facadeX=pilotCenter[0]+FACADE_PILOT.dx,facadeZ=pilotCenter[1]+FACADE_PILOT.dz;
+  const detailHouses = pilotTile ? new Set(t.buildings.flatMap(b=>{
+    const fp=ring(b.rings[0]);
+    if(fp.length<3||fp.length>14||b.rings.length!==1||b.church||b.h>15||b.mh>=.5||Math.abs(signedArea(fp))<28)return [];
+    const x=fp.reduce((a,p)=>a+p[0],0)/fp.length,z=fp.reduce((a,p)=>a+p[1],0)/fp.length;
+    const d=Math.hypot(x-facadeX,z-facadeZ);
+    return d<=FACADE_PILOT.radius?[{b,d}]:[];
+  }).sort((a,b)=>a.d-b.d).slice(0,FACADE_PILOT.maxHouses).map(i=>i.b)) : new Set();
+  const localRoads=pilotTile?t.roads.filter(r=>!r.bridge&&!r.tunnel&&ROAD_STYLE[r.kind]?.walk)
+    .flatMap(r=>{const ps=cleanRoadPoints(toW(r.pts));return ps.slice(1).map((b,i)=>[ps[i],b] as const);}):[];
+  let facadeBudget:number=FACADE_PILOT.maxTriangles;
   for (const b of t.buildings) {
     const outer = ring(b.rings[0]);
     if (outer.length < 3) continue;
@@ -1068,13 +1080,56 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     const split = Math.min(top,gMin + 3.3);
     const tint=residential?WHITE:facade;
     const alignBays=pilotTile&&residential&&inPilot(bcx,bcz,pilotCenter);
-    if (hasGround) {
+    let detailed=false;
+    if(detailHouses.has(b)&&residential&&facadeBudget>0){
+      const roadDistance=(x:number,z:number)=>{
+        let min=Infinity;
+        for(const [a,b] of localRoads){
+          const dx=b[0]-a[0],dz=b[1]-a[1],f=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));
+          min=Math.min(min,(a[0]+dx*f-x)**2+(a[1]+dz*f-z)**2);
+        }
+        return Math.sqrt(min);
+      };
+      let entry=-1,best=Infinity;
+      for(let i=0;i<outer.length;i++){
+        const a=outer[i],b=outer[(i+1)%outer.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+        if(len<2.8)continue;
+        const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+        const score=roadDistance(x+dz/len*2.7,z-dx/len*2.7)-Math.min(len,12)*.17;
+        if(score<best){best=score;entry=i;}
+      }
+      const walls:FacadeQuad[]=outer.flatMap((a,i)=>facadeEdge(a,outer[(i+1)%outer.length],{
+        base,grade:gMin,top,seed:(seed+i*.29)%1,
+        windowWidth:Math.min(1.6,style.windowWidth/82),windowHeight:Math.max(.92,Math.min(1.62,style.windowHeight/98)),
+        shutters:style.name!=="modern",
+      },i===entry));
+      if(walls.length&&walls.length*2<=facadeBudget) {
+        const col:Record<Surface,number[]>={wall:lin(style.wall),base:lin(style.plinth),stone:lin(style.stone?"#d2c8b7":"#e6dccb"),
+          frame:lin(style.frame),shutter:lin(style.shutter),door:lin(style.shutter),reveal:lin(style.stone?"#7d7568":"#918777"),
+          pane:lin("#35464b"),paneTop:lin("#596b74")};
+        for(const q of walls){
+          const [nx,ny,nz]=q.normal;
+          const glass=q.surface==="pane"||q.surface==="paneTop";
+          const acc=glass?pilotGlazing:pilotFacades;
+          const c=col[q.surface];
+          for(const k of [0,1,2,0,2,3]){
+            const [x,y,z]=q.vertices[k];
+            const u=(Math.abs(nx)>.7?z:x)*.46, v=(Math.abs(ny)>.6?z:y)*.46;
+            // Small permanent contact shading at the plinth is independent of shadow quality.
+            const factor=q.surface==="wall"?Math.min(1,.83+(y-gMin)*.12):1;
+            acc.v(x,y,z,nx,ny,nz,u,v,factor===1?c:c.map(ch=>ch*factor));
+          }
+        }
+        facadeBudget-=walls.length*2;detailed=true;
+      }
+    }
+    if (!detailed && hasGround) {
       const ga = groundAcc(residential?"house-ground-"+styleIndex:city ? "shop" : "d");
       wallLoop(ga, outer, base, split, tint, false, gMin, 7.2, 3.6, alignBays);
       for (const h of holes) wallLoop(ga, h, base, split, tint, false, gMin, 7.2, 3.6, alignBays);
     }
     const upper=residential?groundAcc("house-upper-"+styleIndex):walls;
-    if(top>(hasGround?split:base)+.05){wallLoop(upper, outer, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3,alignBays);
+    if(!detailed&&top>(hasGround?split:base)+.05){wallLoop(upper, outer, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3,alignBays);
     for (const h of holes) wallLoop(upper, h, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3,alignBays);}
 
     const pitched = holes.length === 0 && b.mh < 0.5 && area > 12 && area < 650 && rel <= 18 && outer.length <= 40;
@@ -1271,6 +1326,8 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     surfaceRoads: Object.fromEntries(ROAD_MATS.map((m) => [m, surfaceRoads[m].out()])) as Record<RoadMat, MeshArrays>,
     decks,
     streetPilot: pilot.out(),
+    pilotFacades:pilotFacades.out(),
+    pilotGlazing:pilotGlazing.out(),
     trees: new Float32Array(trees),
     fpCoords: new Float32Array(fpCoords),
     fpStarts: new Int32Array(fpStarts),
@@ -1291,7 +1348,7 @@ function transferables(b: TileBuild): Transferable[] {
     list.push(m.pos.buffer, m.nor.buffer, m.uv.buffer, m.col.buffer);
     if (m.index) list.push(m.index.buffer);
   };
-  [b.walls, b.terrain, b.streetPilot, b.stationSigns, ...b.groundWalls.map((g) => g.arrays), b.plainWalls, b.roofs, ...ROAD_MATS.map((m) => b.roads[m]), ...ROAD_MATS.map((m) => b.surfaceRoads[m])].forEach(add);
+  [b.walls, b.terrain, b.streetPilot, b.pilotFacades, b.pilotGlazing, b.stationSigns, ...b.groundWalls.map((g) => g.arrays), b.plainWalls, b.roofs, ...ROAD_MATS.map((m) => b.roads[m]), ...ROAD_MATS.map((m) => b.surfaceRoads[m])].forEach(add);
   list.push(b.heights.buffer, b.monuments.buffer, b.trees.buffer, b.fpCoords.buffer, b.fpStarts.buffer, b.fpBoxes.buffer, b.nameSegs.buffer, b.spawnPts.buffer);
   if(b.trafficSegments)list.push(b.trafficSegments.buffer);
   const out = list as unknown as Transferable[];
@@ -1312,6 +1369,8 @@ ctx.onmessage = async (e: MessageEvent<BuildRequest>) => {
     b.roofs = compactMesh(b.roofs);
     b.stationSigns = compactMesh(b.stationSigns);
     b.streetPilot = compactMesh(b.streetPilot);
+    b.pilotFacades = compactMesh(b.pilotFacades);
+    b.pilotGlazing = compactMesh(b.pilotGlazing);
     for (const g of b.groundWalls) g.arrays = compactMesh(g.arrays);
     for (const m of ROAD_MATS) { b.roads[m] = compactMesh(b.roads[m]); b.surfaceRoads[m] = compactMesh(b.surfaceRoads[m]); }
     const reply: WorkerReply = { type: "built", build: b };

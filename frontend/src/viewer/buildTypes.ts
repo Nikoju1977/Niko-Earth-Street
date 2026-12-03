@@ -49,6 +49,8 @@ export interface TileBuild {
   roofs: MeshArrays;
   roads: Record<RoadMat, MeshArrays>; // ponts & portails de tunnels
   surfaceRoads: Record<RoadMat, MeshArrays>; // chaussées au sol, masquables sans supprimer les ponts
+  pilotFacades: MeshArrays;
+  pilotGlazing: MeshArrays;
   streetPilot: MeshArrays; // decorative, not a collision or navigation surface
   trees: Float32Array; // stride 6: x, y, z, scale, type (0 leafy, 1 conifer), shade
   fpCoords: Float32Array; // footprint rings (x,z pairs)

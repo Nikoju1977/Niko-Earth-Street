@@ -10,3 +10,7 @@ Dans la tuile du bourg, à moins de 290 mètres environ de la destination publiq
 Il s'agit d'une **approximation visuelle** calculée depuis des axes et empreintes OpenStreetMap, pas de trottoirs, de marquages ou de façades relevés sur place. Les bordures sont décoratives : pas de changement de collision, de navigation, de terrain ou de données personnelles. Le rendu peut s'interrompre aux limites de la tuile. Les extérieurs hors pilote restent inchangés.
 
 Tests de géométrie : `node --experimental-strip-types --test photoreal/test-mapping.mts`. Pour une comparaison de rendu, choisir un point de la même rue et contrôler les raccords aux intersections, la hauteur du trottoir, et la continuité des fenêtres à un angle. Aucun objectif de parité GTA VI ni de performances sur téléphone réel n'est affirmé.
+
+## Façades en relief, rue de la Forêt
+
+Un secteur plus resserré remplace les façades peintes d'au plus seize bâtiments par de la vraie géométrie : baies évidées, vitres opaques et réfléchissantes en retrait de 23 cm, tableaux, encadrements, appuis et volets. Dimensions et finitions varient selon le bâtiment et son pan. Les portes sont placées sur le pan le plus proche d'une rue ; ce ne sont pas des accès réels. Deux maillages groupés, limite de 27 000 triangles, sans nouvelles textures ni sources réseau obligatoires. L'éclairage du jeu, le plan des bâtiments et les collisions ne changent pas.

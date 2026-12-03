@@ -100,3 +100,27 @@ test("pilot façade cells meet at integer UV boundaries across different widths"
   assert.deepEqual(facadeFloorUV(0,7.1,0,3.3,false),[0,2]);
   assert.deepEqual(facadeFloorUV(8,12,9,3.6,true),[-1/3,1]);
 });
+
+import {facadeEdge} from "../frontend/src/viewer/streetFacades.ts";
+const relief={base:-.8,grade:0,top:7.25,windowWidth:1.28,windowHeight:1.34,shutters:true,seed:.39};
+test("detailed facade: panes recessed 23 cm behind cut-out walls, no coplanar painted window",()=>{
+ const qs=facadeEdge([0,0],[12,0],relief,true);
+ const panes=qs.filter(q=>q.surface==="pane"||q.surface==="paneTop");
+ assert(panes.length>12);
+ for(const q of panes){
+  assert(q.vertices.every(p=>Math.abs(p[2]-.23)<1e-10));
+  const [x,y]=q.vertices.reduce(([x,y],p)=>[x+p[0]/4,y+p[1]/4],[0,0]);
+  assert(!qs.filter(a=>a.surface==="wall"||a.surface==="base").some(a=>{
+   const xs=a.vertices.map(p=>p[0]),ys=a.vertices.map(p=>p[1]);return x>Math.min(...xs)&&x<Math.max(...xs)&&y>Math.min(...ys)&&y<Math.max(...ys);
+  }));
+ }
+ assert(qs.some(q=>q.surface==="door"));assert(!facadeEdge([0,0],[12,0],relief,false).some(q=>q.surface==="door"));
+});
+test("detailed facade: accurate outward normals, multiple surfaces, bounded floor count",()=>{
+ const qs=facadeEdge([0,0],[7,4],relief,false);
+ assert(qs.some(q=>q.surface==="stone"&&q.normal[1]>.99));
+ assert(qs.some(q=>q.surface==="reveal"&&q.normal[1]<-.99));
+ assert(qs.every(q=>Math.abs(Math.hypot(...q.normal)-1)<1e-9&&q.vertices.every(p=>p[1]<=relief.top)));
+ assert(facadeEdge([0,0],[1,0],relief,true).every(q=>q.surface==="base"||q.surface==="wall"));
+ assert.deepEqual(facadeEdge([0,0],[0,0],relief,true),[]);
+});
