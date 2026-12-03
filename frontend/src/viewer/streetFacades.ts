@@ -5,7 +5,7 @@ export type FacePoint = [number,number];
 export type Surface = "wall"|"base"|"stone"|"reveal"|"frame"|"door"|"shutter"|"pane"|"paneTop"|"zinc"|"joint"|"hardware";
 export type FacadeQuad = { vertices:[Vec,Vec,Vec,Vec]; normal:Vec; surface:Surface };
 type Opening={lo:number;hi:number;bottom:number;top:number;door:boolean;shutters:boolean};
-export type FacadeConfig={base:number;grade:number;top:number;windowWidth:number;windowHeight:number;shutters:boolean;seed:number};
+export type FacadeConfig={base:number;grade:number;top:number;windowWidth:number;windowHeight:number;shutters:boolean;seed:number;floors?:number|null};
 const EPS=1e-5;
 
 /** Keep winding and normals outward on front, back and the four reveals. */
@@ -79,7 +79,7 @@ export function facadeEdge(a:FacePoint,b:FacePoint,cfg:FacadeConfig,entry:boolea
   }
  };
  if(len<2.6||top-grade<2.4||grade<base-.01){wall(0,len,base,top);return result;}
- const floors=Math.max(1,Math.min(4,Math.round((top-grade)/3.12)));
+ const floors=Math.max(1,Math.min(4,Math.min(cfg.floors??4,Math.round((top-grade)/2.52))));
  const floor=(top-grade)/floors;
  const bays=Math.max(1,Math.min(8,Math.round((len-.6)/(2.9+(seed-.5)*.8))));
  const pitch=(len-.6)/bays;

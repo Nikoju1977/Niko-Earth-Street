@@ -136,3 +136,44 @@ test("street details add gutters, drainpipe, metal fittings and a raised plinth 
  assert(main.some(q=>q.surface==="stone"&&q.vertices.some(p=>p[1]===.43&&p[2]<0)));
  assert(main.length<510);
 });
+
+import {containedRoof,clippedGable} from "../frontend/src/viewer/containedRoofs.ts";
+import {useVillageBuildings} from "../frontend/src/viewer/villageBuildings.ts";
+import {VILLAGE_BUILDINGS} from "../frontend/src/viewer/villageIgnData.ts";
+test("village roof: all pitched triangles stay inside the true convex footprint",()=>{
+ const pts=[[0,0],[12,0],[11,7],[1,6]] as const;
+ for(const kind of ["gable","hip"] as const){
+  const r=containedRoof(pts,4.2,2.3,kind)!;
+  assert(r&&Math.abs(r.effectiveRise-2.3)<1e-8);
+  for(const tri of [...r.roof,...r.sides])for(const [x,y,z] of tri){
+   assert(y>=4.2&&y<=6.5);
+   for(let i=0;i<pts.length;i++){
+    const [a,b]=pts[i],[c,d]=pts[(i+1)%pts.length];
+    assert((c-a)*(z-b)-(d-b)*(x-a)>-1e-8);
+   }
+  }
+ }
+ assert(containedRoof([[0,0],[4,0],[8,0],[8,5],[0,5]],4,2,"gable"));
+ assert.equal(containedRoof([[0,0],[8,0],[8,3],[3,3],[3,8],[0,8]],4,2,"hip"),null);
+ assert.equal(containedRoof([[0,0],[7,7],[0,7],[7,0]],4,2,"gable"),null);
+});
+test("IGN village pack supplies measured heights only in the public pilot tile",()=>{
+ const b=useVillageBuildings([],VILLAGE_BUILDINGS,8128,5725,4096);
+ assert.equal(b.length,370);
+ assert(b.filter(i=>i.village!.eave!=null).length>330);
+ assert(b.some(i=>i.village!.eave!=null&&i.h<4&&i.village!.use!==2));
+ assert(b.some(i=>i.church));
+ assert.equal(useVillageBuildings([],VILLAGE_BUILDINGS,8129,5725,4096).length,0);
+ assert.equal(useVillageBuildings([],VILLAGE_BUILDINGS.slice(0,20),8128,5725,4096).length,0);
+});
+test("village roof: concave L-shape keeps exact plan area with no triangles in the missing wing",()=>{
+ const l=[[0,0],[8,0],[8,3],[3,3],[3,8],[0,8]] as const;
+ const r=clippedGable(l,[[0,1,3],[1,2,3],[0,3,5],[3,4,5]],[4,2.1],[1,0],4,2)!;
+ assert(r&&r.roof.length>4&&r.sides.length>0);
+ let area=0;
+ for(const [a,b,c] of r.roof){
+  area+=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))/2;
+  for(const v of [a,b,c])assert(!(v[0]>3.00001&&v[2]>3.00001));
+ }
+ assert(Math.abs(area-39)<1e-9);
+});

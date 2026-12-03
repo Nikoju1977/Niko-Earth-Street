@@ -308,6 +308,7 @@ export default function Explorer() {
           >
             <a href="https://www.lechasseur.art" target="_blank" rel="noopener noreferrer" className="hover:underline">Source RAUS · lechasseur.art</a>{" · "}
             <a href="https://cartes.gouv.fr/" target="_blank" rel="noopener noreferrer" className="hover:underline">© IGN · BD ORTHO</a>{" · "}
+            <a href="https://geoservices.ign.fr/bdtopo" target="_blank" rel="noopener noreferrer" className="hover:underline">© IGN · BD TOPO (bâti pilote)</a>{" · "}
             <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer" className="hover:text-slate-200 hover:underline">OpenFreeMap</a>
             {" · "}
             <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer" className="hover:text-slate-200 hover:underline">© OpenMapTiles</a>
