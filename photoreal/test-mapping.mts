@@ -121,6 +121,18 @@ test("detailed facade: accurate outward normals, multiple surfaces, bounded floo
  assert(qs.some(q=>q.surface==="stone"&&q.normal[1]>.99));
  assert(qs.some(q=>q.surface==="reveal"&&q.normal[1]<-.99));
  assert(qs.every(q=>Math.abs(Math.hypot(...q.normal)-1)<1e-9&&q.vertices.every(p=>p[1]<=relief.top)));
- assert(facadeEdge([0,0],[1,0],relief,true).every(q=>q.surface==="base"||q.surface==="wall"));
+ assert(facadeEdge([0,0],[1,0],relief,true).every(q=>["base","wall","stone"].includes(q.surface)));
  assert.deepEqual(facadeEdge([0,0],[0,0],relief,true),[]);
+});
+
+test("street details add gutters, drainpipe, metal fittings and a raised plinth within the facade envelope",()=>{
+ const main=facadeEdge([0,0],[12,0],relief,true);
+ const side=facadeEdge([0,0],[12,0],relief,false);
+ const zinc=main.filter(q=>q.surface==="zinc"),sideZinc=side.filter(q=>q.surface==="zinc");
+ assert(zinc.length>sideZinc.length&&sideZinc.length===4);
+ assert(zinc.flatMap(q=>q.vertices).every(p=>p[0]>=0&&p[0]<=12&&p[1]<=relief.top&&p[2]<0&&p[2]>-.21));
+ assert(zinc.some(q=>q.vertices.some(p=>p[1]<.3)));
+ assert(main.some(q=>q.surface==="hardware"&&q.vertices.some(p=>p[2]<0)));
+ assert(main.some(q=>q.surface==="stone"&&q.vertices.some(p=>p[1]===.43&&p[2]<0)));
+ assert(main.length<510);
 });

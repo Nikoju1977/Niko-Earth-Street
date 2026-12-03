@@ -14,3 +14,5 @@ Tests de géométrie : `node --experimental-strip-types --test photoreal/test-ma
 ## Façades en relief, rue de la Forêt
 
 Un secteur plus resserré remplace les façades peintes d'au plus seize bâtiments par de la vraie géométrie : baies évidées, vitres opaques et réfléchissantes en retrait de 23 cm, tableaux, encadrements, appuis et volets. Dimensions et finitions varient selon le bâtiment et son pan. Les portes sont placées sur le pan le plus proche d'une rue ; ce ne sont pas des accès réels. Deux maillages groupés, limite de 27 000 triangles, sans nouvelles textures ni sources réseau obligatoires. L'éclairage du jeu, le plan des bâtiments et les collisions ne changent pas.
+
+Les façades détaillées ont maintenant des gouttières en volume, une descente d'eau côté rue, des soubassements saillants et de petites ferrures. La pierre présente des joints et variations de teinte par bloc ; l'enduit conserve un grain plus subtil. Le traitement ne charge aucune photo supplémentaire et garde les deux maillages groupés. Les détails d'architecture ne sont pas un relevé de terrain ni des éléments de collision.

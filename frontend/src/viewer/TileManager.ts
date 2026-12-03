@@ -1,3 +1,4 @@
+import {createStreetFacadeMaterial} from "./streetFacadeMaterial";
 import {streamingPriority} from "./immersionPolicy";
 // Streams map tiles around the explorer and ANTICIPATES where they are heading:
 // the 3x3 block around the player is always kept warm, and the tiles along the
@@ -230,6 +231,7 @@ export class TileManager {
   private waiters = new Map<string, Array<() => void>>();
   private aniso = 8;
   private hideTrees = false;
+  private pilotWall = createStreetFacadeMaterial();
   private pilotGlass = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.29,metalness:.18,envMapIntensity:.7});
   private groundMats = new Map<string, THREE.MeshStandardMaterial>();
   private monumentPool = new THREE.MeshBasicMaterial({ map: makeLampPoolTex(), color: "#ffd896", transparent: true, opacity: 0, visible: false, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
@@ -310,6 +312,7 @@ export class TileManager {
 
   dispose() {
     this.pilotGlass.dispose();
+    this.pilotWall.dispose();
     for (const m of this.groundMats.values()) { m.map?.dispose(); m.bumpMap?.dispose(); m.dispose(); }
     this.monumentPool.map?.dispose();
     this.monumentPool.dispose();
@@ -529,7 +532,7 @@ export class TileManager {
     }
     for (const m of ROAD_MATS) { add(b.roads[m], this.mats.roads[m], false); add(b.surfaceRoads[m],this.mats.roads[m],false,true,"surface-road"); }
     add(b.streetPilot, this.mats.stone, false, true, "pilot-sidewalk");
-    add(b.pilotFacades, this.mats.stone, true, true, "pilot-facade-relief");
+    add(b.pilotFacades, this.pilotWall, true, true, "pilot-facade-relief");
     add(b.pilotGlazing,this.pilotGlass,false,true,"pilot-facade-glazing");
     add(b.walls, this.mats.walls, true,true,"facade-wall");
     for (const w of b.groundWalls) add(w.arrays, this.groundMaterial(w.key), true,true,"facade-wall");

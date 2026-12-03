@@ -2,7 +2,7 @@
 export const FACADE_PILOT = {dx:-51,dz:-29,radius:66,maxHouses:16,maxTriangles:27000} as const;
 export type Vec = [number,number,number];
 export type FacePoint = [number,number];
-export type Surface = "wall"|"base"|"stone"|"reveal"|"frame"|"door"|"shutter"|"pane"|"paneTop";
+export type Surface = "wall"|"base"|"stone"|"reveal"|"frame"|"door"|"shutter"|"pane"|"paneTop"|"zinc"|"joint"|"hardware";
 export type FacadeQuad = { vertices:[Vec,Vec,Vec,Vec]; normal:Vec; surface:Surface };
 type Opening={lo:number;hi:number;bottom:number;top:number;door:boolean;shutters:boolean};
 export type FacadeConfig={base:number;grade:number;top:number;windowWidth:number;windowHeight:number;shutters:boolean;seed:number};
@@ -40,6 +40,10 @@ export function facadeEdge(a:FacePoint,b:FacePoint,cfg:FacadeConfig,entry:boolea
   if(t<=bot)return;
   plane(l,r,bot,Math.min(t,band),0,"base");
   plane(l,r,Math.max(bot,band),t,0,"wall");
+  if(bot<=band-.07&&t>=band&&r-l>.15){
+   plane(l,r,band-.07,band,.042,"stone");
+   push([p(l,band,0),p(r,band,0),p(r,band,.042),p(l,band,.042)],[0,1,0],"stone");
+  }
  };
  const recess=(o:Opening)=>{
   const {lo:l,hi:r,bottom:bot,top:t,door}=o,depth=door?-.15:-.23;
@@ -52,7 +56,8 @@ export function facadeEdge(a:FacePoint,b:FacePoint,cfg:FacadeConfig,entry:boolea
   plane(l+f,r-f,bot,bot+f,fz,"frame");plane(l+f,r-f,t-f,t,fz,"frame");
   if(door){
    plane(l+f,r-f,bot+f,t-f,depth,"door");
-   plane(r-.21,r-.13,bot+.94,bot+.99,fz+.025,"stone");
+   plane(r-.22,r-.16,bot+.91,bot+1.02,fz+.025,"hardware");
+   plane(r-.23,r-.10,bot+.965,bot+.995,fz+.055,"hardware");
   }else{
    const cm=(l+r)/2,cy=bot+(t-bot)*.53;
    plane(l+f,r-f,bot+f,cy,depth,"pane");
@@ -66,6 +71,10 @@ export function facadeEdge(a:FacePoint,b:FacePoint,cfg:FacadeConfig,entry:boolea
     const sw=Math.min(.38,(r-l)*.31);
     plane(l-sw-.055,l-.045,bot+.02,t-.01,.045,"shutter");
     plane(r+.045,r+sw+.055,bot+.02,t-.01,.045,"shutter");
+    for(const sy of [bot+.16,t-.17]){
+     plane(l-sw-.042,l-.062,sy,sy+.028,.052,"hardware");
+     plane(r+.062,r+sw+.042,sy,sy+.028,.052,"hardware");
+    }
    }
   }
  };
@@ -90,6 +99,33 @@ export function facadeEdge(a:FacePoint,b:FacePoint,cfg:FacadeConfig,entry:boolea
    start=hi;
   }
   wall(start,len,wallBase,y1);
+ }
+ // Shallow formed-metal gutter. Continuous along the exterior face, not a painted line.
+ const gz=[.012,.045,.112,.174,.198],gy=[-.045,-.125,-.15,-.123,-.048];
+ const gRight=len-.025,gLeft=.025;
+ for(let i=0;i<gz.length-1;i++){
+  const y=top+gy[i],y2=top+gy[i+1];
+  push([p(gLeft,y,gz[i]),p(gRight,y,gz[i]),p(gRight,y2,gz[i+1]),p(gLeft,y2,gz[i+1])],
+    [n[0]*(gy[i+1]-gy[i]),-(gz[i+1]-gz[i]),n[2]*(gy[i+1]-gy[i])],"zinc");
+ }
+ // Only faces with a street entry get a downspout. Small dog-leg under the eaves,
+ // then a vertical 76-mm pipe kept clear of the bays at the end of the face.
+ if(entry){
+  const px=seed>.6?len-.23:.23,r=.038;
+  const levels=[[grade+.18,.115],[grade+.29,.083],[top-.47,.083],[top-.29,.162],[top-.13,.162]];
+  for(let j=0;j<levels.length-1;j++){
+   const [y,d]=levels[j],[yy,dd]=levels[j+1];
+   if(yy<=y)continue;
+   for(let i=0;i<6;i++){
+    const a=2*Math.PI*i/6,b=2*Math.PI*(i+1)/6,m=(a+b)/2;
+    const ring=(y:number,d:number,t:number)=>p(px+r*Math.cos(t),y,d+r*Math.sin(t));
+    push([ring(y,d,a),ring(yy,dd,a),ring(yy,dd,b),ring(y,d,b)],
+     [x*Math.cos(m)+n[0]*Math.sin(m),0,z*Math.cos(m)+n[2]*Math.sin(m)],"zinc");
+   }
+  }
+  for(const yy of [grade+.68,grade+(top-grade)*.51]){
+   plane(px-.075,px+.075,yy,yy+.038,.123,"joint");
+  }
  }
  return result;
 }

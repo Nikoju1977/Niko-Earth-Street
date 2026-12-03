@@ -1106,7 +1106,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
       if(walls.length&&walls.length*2<=facadeBudget) {
         const col:Record<Surface,number[]>={wall:lin(style.wall),base:lin(style.plinth),stone:lin(style.stone?"#d2c8b7":"#e6dccb"),
           frame:lin(style.frame),shutter:lin(style.shutter),door:lin(style.shutter),reveal:lin(style.stone?"#7d7568":"#918777"),
-          pane:lin("#35464b"),paneTop:lin("#596b74")};
+          pane:lin("#35464b"),paneTop:lin("#596b74"),zinc:lin(seed<.48?"#798089":"#7b766e"),joint:lin("#46484a"),hardware:lin("#413830")};
         for(const q of walls){
           const [nx,ny,nz]=q.normal;
           const glass=q.surface==="pane"||q.surface==="paneTop";
@@ -1114,7 +1114,8 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
           const c=col[q.surface];
           for(const k of [0,1,2,0,2,3]){
             const [x,y,z]=q.vertices[k];
-            const u=(Math.abs(nx)>.7?z:x)*.46, v=(Math.abs(ny)>.6?z:y)*.46;
+            const kind=q.surface==="wall"?(style.stone?4096:2048):0;
+            const u=kind?kind+(-nz*x+nx*z):x*.46, v=kind?y:z*.46;
             // Small permanent contact shading at the plinth is independent of shadow quality.
             const factor=q.surface==="wall"?Math.min(1,.83+(y-gMin)*.12):1;
             acc.v(x,y,z,nx,ny,nz,u,v,factor===1?c:c.map(ch=>ch*factor));
