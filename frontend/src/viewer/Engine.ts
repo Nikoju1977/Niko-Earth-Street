@@ -256,12 +256,12 @@ export class Engine {
   constructor(container: HTMLElement, cb: EngineCallbacks, start: { lat: number; lon: number }) {
     this.container = container;
     this.cb = cb;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ antialias: !this.coarse, logarithmicDepthBuffer: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(renderBudget(container.clientWidth,container.clientHeight,window.devicePixelRatio,this.graphicsMode,0,this.coarse).ratio);
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = renderBudget(1,1,1,this.graphicsMode,0,this.coarse).shadow;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.dataset.testid = "threejs-viewport-canvas";
     this.renderer.domElement.style.touchAction = "none";
@@ -984,13 +984,13 @@ export class Engine {
     );
   }
 
-  private carBlocked(x:number,z:number,yaw:number){
+  private carBlocked(x:number,z:number,yaw:number,allowWater=false){
     const sy=Math.sin(yaw),cy=Math.cos(yaw);
     if(this.traffic.blocks(x,z,true))return true;
     // Conservative rectangular vehicle footprint, sample front, rear and side edges.
     for(const longitudinal of [-2.4,0,2.4])for(const lateral of [-.92,0,.92]){
       const a=x-sy*longitudinal+cy*lateral,b=z-cy*longitudinal-sy*lateral;
-      if(this.tiles.heightAt(a,b)===null||this.blocked(a,b)||this.traffic.blocks(a,b,true))return true;
+      if(this.tiles.heightAt(a,b)===null||(!allowWater&&this.tiles.blocksCarWater(a,b))||this.blocked(a,b)||this.traffic.blocks(a,b,true))return true;
     }
     return false;
   }
@@ -1048,7 +1048,7 @@ export class Engine {
       const nx=p.x-Math.sin(yaw)*speed*dt,nz=p.z-Math.cos(yaw)*speed*dt;
       const nextGround=this.tiles.heightAt(nx,nz);
       // Footprints lack roof heights: low flight conservatively stops at building/trees.
-      const clear=nextGround!==null&&f.y>=nextGround-.05&&(!this.carBlocked(nx,nz,yaw)||(!jumping&&f.y-nextGround>45));
+      const clear=nextGround!==null&&f.y>=nextGround-.05&&(!this.carBlocked(nx,nz,yaw,!jumping&&f.y-nextGround>3)||(!jumping&&f.y-nextGround>45));
       if(clear){p.x=nx;p.z=nz;this.yaw=yaw;}else if(!jumping)this.yaw=yaw;
       f={...f,speed:clear?speed:0};
       const g=clear&&nextGround!==null?nextGround:terrain;
@@ -1269,6 +1269,7 @@ export class Engine {
     const budget=renderBudget(w,h,window.devicePixelRatio,this.graphicsMode,this.quality,this.coarse);
     this.renderer.setPixelRatio(budget.ratio);this.renderer.setSize(w,h);
     this.sun.castShadow=budget.shadow;
+    this.renderer.shadowMap.enabled=budget.shadow;
     this.tiles?.setVisualBudget(this.graphicsMode,this.quality);
   }
 
