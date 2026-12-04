@@ -5,7 +5,8 @@ export type VillageRecord=[eave:number|null,rise:number|null,floors:number|null,
 export interface VillageBuilding extends TileBuilding { village?: {eave:number|null,rise:number|null,floors:number|null,use:number,wall:number,roof:number} }
 const [west,south,east,north]=VILLAGE_BOUNDS;
 const nw=lonLatToGlobal(north,west),se=lonLatToGlobal(south,east);
-export function useVillageBuildings(original:readonly TileBuilding[],records:readonly VillageRecord[],x:number,y:number,extent:number):VillageBuilding[]{
+export function useVillageBuildings(original:readonly TileBuilding[],records:readonly VillageRecord[],x:number,y:number,extent:number,lod:"detail"|"coarse"="detail"):VillageBuilding[]{
+ if(lod==="coarse")return [];
  if (x!==Math.floor(nw.gx)||y!==Math.floor(nw.gy)||!records.length||!Number.isFinite(extent)||extent<=0)return [...original];
  const xmin=(nw.gx-x)*extent,xmax=(se.gx-x)*extent,ymin=(nw.gy-y)*extent,ymax=(se.gy-y)*extent;
  const inside=(ring:number[])=>ring.length>=8&&ring.every((v,i)=>i%2?v>ymin&&v<ymax:v>xmin&&v<xmax);

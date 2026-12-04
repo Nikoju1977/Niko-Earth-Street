@@ -163,6 +163,7 @@ test("IGN village pack supplies measured heights only in the public pilot tile",
  assert(b.filter(i=>i.village!.eave!=null).length>330);
  assert(b.some(i=>i.village!.eave!=null&&i.h<4&&i.village!.use!==2));
  assert(b.some(i=>i.church));
+ assert.equal(useVillageBuildings([],VILLAGE_BUILDINGS,8128,5725,4096,"coarse").length,0);
  assert.equal(useVillageBuildings([],VILLAGE_BUILDINGS,8129,5725,4096).length,0);
  assert.equal(useVillageBuildings([],VILLAGE_BUILDINGS.slice(0,20),8128,5725,4096).length,0);
 });

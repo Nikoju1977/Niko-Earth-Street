@@ -17,16 +17,16 @@ export function stick(x:number,y:number,dead=0.12): {x:number;y:number} {
 }
 export function damping(dt:number,rate:number){return 1-Math.exp(-Math.max(0,Math.min(.1,Number.isFinite(dt)?dt:0))*Math.max(0,Number.isFinite(rate)?rate:0));}
 export function renderBudget(w:number,h:number,dpr:number,mode:GraphicsMode,level:number,mobile:boolean){
-  const maxPixels=mobile?1600000:3600000;
+  const maxPixels=mobile?(mode==="detail"?1600000:1050000):3600000;
   w=Number.isFinite(w)&&w>0?w:1;h=Number.isFinite(h)&&h>0?h:1;dpr=Number.isFinite(dpr)&&dpr>0?dpr:1;level=Number.isFinite(level)?level:0;
-  const cap=mode==="smooth"?1:mode==="detail"?2:mobile?1.35:1.75;
+  const cap=mode==="smooth"?1:mode==="detail"?2:mobile?1.15:1.75;
   const factors=[1,.85,.7,.58,.48];
   const area=w*h;
   // Avoid w*h overflowing for finite extreme dimensions, which would zero the budget.
   const budget=Number.isFinite(area)?Math.sqrt(maxPixels/Math.max(1,area)):Math.sqrt(maxPixels/w)/Math.sqrt(h);
   const base=Math.min(Math.max(1,dpr),cap,budget);
   const ratio=Math.max(0,Math.min(budget,base*(factors[Math.min(4,Math.max(0,Math.round(level)))]??1)));
-  return {ratio,shadow:level<(mode==="smooth"?1:mode==="detail"?3:2)};
+  return {ratio,shadow:(!mobile||mode==="detail")&&level<(mode==="smooth"?1:mode==="detail"?3:2)};
 }
 
 /** Photo and shadow budgets stay bounded independently of screen resolution. */
