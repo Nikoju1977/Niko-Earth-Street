@@ -10,6 +10,7 @@ import { sampleGrid } from "./terrain";
 import type { BuildRequest, MeshArrays, RoadMat, TileBuild, WorkerReply, WorldPlace, WorldPoi } from "./buildTypes";
 import { ROAD_MATS } from "./buildTypes";
 import { TILE_Z } from "./geo";
+import {levelCoastalWater,makeWaterMask,roadCarriesCar,uniqueRoadLines,waterwayWidth} from "./driveSurface";
 import { compactMesh } from "./compactMesh";
 
 const ctx = self as unknown as Worker;
@@ -127,7 +128,7 @@ const ROAD_STYLE: Record<string, { mat: RoadMat; w: number; walk?: boolean; orde
   trunk:      { mat: "major",  w: 11.0, order: 9, color: "#484c52", dashed: true },
   motorway:   { mat: "major",  w: 14.0, order: 10, color: "#45494f", dashed: true },
 };
-const WATERWAY_W: Record<string, number> = { river: 9, canal: 6, stream: 2.5, ditch: 1.5, drain: 1.5 };
+
 
 function hash(a: number, b: number) {
   let h = (a * 73856093) ^ (b * 19349663);
@@ -506,6 +507,10 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   const coarse = req.lod === "coarse";
   const { gx0, gy0, mpt } = req.origin;
   const ext = t.extent;
+  const waterMask=makeWaterMask(t.areas,t.waterways,ext/mpt);
+  const h=levelCoastalWater(ter.h,ter.size,ext,waterMask);
+  ter={...ter,h};
+  const tileRoads=uniqueRoadLines(t.roads,r=>ROAD_STYLE[r.kind]?.order??-1);
   const toW = (flat: number[]): Pt[] => {
     const out: Pt[] = [];
     for (let i = 0; i < flat.length; i += 2) {
@@ -617,12 +622,12 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     // 2. Waterways (rivers, canals, streams)
     g.strokeStyle = "#3f82ab";
     for (const w of t.waterways) {
-      g.lineWidth = Math.max(2, (WATERWAY_W[w.kind] ?? 3) * pxPerM);
+      g.lineWidth = Math.max(2, waterwayWidth(w.kind) * pxPerM);
       strokePts(w.pts);
     }
 
     // 3. Sidewalks + road under-paint (seals T-junctions & curves cleanly under 3D road ribbons)
-    const groundRoads = t.roads
+    const groundRoads = tileRoads
       .filter((r) => !r.bridge && !r.tunnel && ROAD_STYLE[r.kind])
       .sort((a, b) => ROAD_STYLE[a.kind].order - ROAD_STYLE[b.kind].order);
 
@@ -649,7 +654,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     // 5 378 bâtiments) la construction de l'ImageBitmap échoue faute de mémoire vidéo, et la
     // tuile entière était perdue — un trou définitif dans la ville. On refait la peinture en
     // 1024 puis 512 au lieu d'abandonner : mieux vaut un sol un peu moins net que pas de sol.
-    const base = coarse ? 512 : 2048;
+    const base = coarse ? 512 : req.mobile ? 1024 : 2048;
     for (const scale of [base, base / 2, 256]) {
       try {
         groundImage = paint(scale).transferToImageBitmap();
@@ -662,7 +667,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
 
   // Trees must never be planted on known road surfaces or their verges.
   const clearance = roadClearance();
-  for (const r of t.roads) {
+  for (const r of tileRoads) {
     const st = ROAD_STYLE[r.kind];
     if (!st || r.tunnel) continue;
     const points = cleanRoadPoints(toW(r.pts));
@@ -808,10 +813,10 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   }
 
   // 3D road carriageways (nettes à pied), vrais ponts et portails de tunnels.
-  const decks: { pts: number[]; y: number; hw: number; base: number }[] = [];
+  const decks: { pts: number[]; y: number; hw: number; base: number; drive:boolean }[] = [];
   const mouths: { p: Pt; dir: Pt; w: number }[] = [];
   const trafficSegments:number[]=[];
-  for (const r of t.roads) {
+  for (const r of tileRoads) {
     const st = ROAD_STYLE[r.kind];
     if (!st) continue;
     const pts = cleanRoadPoints(toW(r.pts));
@@ -844,8 +849,9 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
       const ox = (t.x - gx0) * mpt, oy = (t.y - gy0) * mpt;
       const flat: number[] = [];
       for (const p of pts) flat.push(p[0] - ox, p[1] - oy);
-      decks.push({ pts: flat, y: dy, hw, base: abut });
-    } else {
+      decks.push({ pts: flat, y: dy, hw, base: abut, drive:roadCarriesCar(r.kind) });
+    } else if(!req.mobile||!groundImage) {
+      // Mobile already has one composited road surface (or a real orthophoto), not stacked meshes.
       // Chaussée 3D nette à pied (texture asphalte/pavé/gravier/rail), sans trottoir 3D
       // (les trottoirs sont peints sur groundImage dessous) et hiérarchisée en Y pour des carrefours propres.
       const dy = 0.09 + st.order * 0.012;
@@ -1203,6 +1209,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     stationSigns: stationSignAcc.out(),
     stationAtlas,
     terrain: terrain.out(),
+    water:{mask:waterMask,extent:ext},
     groundImage,
     heights: ter.h,
     hSize: ter.size,

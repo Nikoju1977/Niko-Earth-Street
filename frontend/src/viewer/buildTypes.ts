@@ -31,6 +31,8 @@ export interface WallGroup {
   arrays: MeshArrays;
 }
 
+import type {WaterMask} from "./driveSurface";
+
 export interface TileBuild {
   key: string;
   epoch: number;
@@ -41,6 +43,7 @@ export interface TileBuild {
   stationSigns: MeshArrays;
   stationAtlas: ImageBitmap | null;
   terrain: MeshArrays;
+  water?: {mask:WaterMask;extent:number};
   groundImage: ImageBitmap | null;
   heights: Float32Array;
   hSize: number;
@@ -60,7 +63,7 @@ export interface TileBuild {
   pois: WorldPoi[];
   places: WorldPlace[];
   /** Tabliers de pont, en mètres locaux : la marche les suit au lieu de passer dessous. */
-  decks: { pts: number[]; y: number; hw: number; base: number }[];
+  decks: { pts: number[]; y: number; hw: number; base: number; drive?: boolean }[];
   stats: { buildings: number; roads: number; buildMs: number };
 }
 
@@ -74,6 +77,7 @@ export interface BuildRequest {
   lod?: "detail" | "coarse";
   /** false = pas d'arbres (survol) : ils ne se voient pas d'en haut et coûtent cher. */
   trees?: boolean;
+  mobile?: boolean;
 }
 
 export type WorkerReply =

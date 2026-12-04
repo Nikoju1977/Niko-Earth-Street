@@ -1,3 +1,4 @@
+import {blocksRoadWater} from "./driveSurface";
 import {streamingPriority} from "./immersionPolicy";
 // Streams map tiles around the explorer and ANTICIPATES where they are heading:
 // the 3x3 block around the player is always kept warm, and the tiles along the
@@ -307,6 +308,15 @@ export class TileManager {
     return base;
   }
 
+  blocksCarWater(x:number,z:number){
+    const g=worldToGlobal(this.origin,x,z);
+    const tx=Math.floor(g.gx),ty=Math.floor(g.gy);
+    const b=this.tiles.get(tileKey(tx,ty))?.build;
+    if(!b?.water)return false;
+    const {mask,extent}=b.water;
+    return blocksRoadWater(mask,b.decks,(g.gx-tx)*extent,(g.gy-ty)*extent,extent,this.origin.mpt);
+  }
+
   dispose() {
     for (const m of this.groundMats.values()) { m.map?.dispose(); m.bumpMap?.dispose(); m.dispose(); }
     this.monumentPool.map?.dispose();
@@ -348,7 +358,7 @@ export class TileManager {
     if (isFly !== this.hideTrees) this.hideTrees = isFly;
     // Le rayon de préchargement suit l'altitude : à 45 m en survol on ne voit pas à 6 km, et
     // charger 40 tuiles détaillées pour rien bloquait l'arrivée sur une grande ville.
-    const radius = !isFly ? 1 : altitude > 400 ? 4 : altitude > 150 ? 2 : 1;
+    const radius = !isFly ? 1 : this.photoMobile ? (altitude > 650 ? 3 : altitude > 320 ? 2 : 1) : altitude > 400 ? 4 : altitude > 150 ? 2 : 1;
     const want = new Map<string, { x: number; y: number; pr: number; ant: boolean; lod: "detail" | "coarse"; trees: boolean }>();
     const mpt = this.origin.mpt;
     const capSur = Number.isFinite(yaw) ? yaw : 0;
@@ -438,11 +448,12 @@ export class TileManager {
     const queue = [...this.tiles.values()]
       .filter((e) => e.status === "queued" || e.status === "anticipated")
       .sort((a, b) => a.priority - b.priority);
-    while (this.inflight < 4 && queue.length) {
+    const buildSlots=this.photoMobile?2:4;
+    while (this.inflight < buildSlots && queue.length) {
       const e = queue.shift()!;
       e.status = "loading";
       this.inflight++;
-      this.worker.postMessage({ type: "build", key: e.key, x: e.x, y: e.y, epoch: this.epoch, origin: { gx0: this.origin.gx0, gy0: this.origin.gy0, mpt }, lod: e.lod, trees: e.trees });
+      this.worker.postMessage({ type: "build", key: e.key, x: e.x, y: e.y, epoch: this.epoch, origin: { gx0: this.origin.gx0, gy0: this.origin.gy0, mpt }, lod: e.lod, trees: e.trees, mobile:this.photoMobile });
     }
   }
 
@@ -514,7 +525,7 @@ export class TileManager {
         const tx = new THREE.Texture(b.groundImage);
         tx.flipY = false;
         tx.colorSpace = THREE.SRGBColorSpace;
-        tx.anisotropy = this.aniso;
+        tx.anisotropy = Math.min(this.aniso,this.photoBudget.anisotropy);
         tx.needsUpdate = true;
         tmat = new THREE.MeshStandardMaterial({ map: tx, roughness: 1 });
       } else tmat = new THREE.MeshStandardMaterial({ color: "#97a771", roughness: 1 });
