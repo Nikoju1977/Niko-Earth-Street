@@ -1,3 +1,7 @@
+import {useVillageBuildings} from "./villageBuildings";
+import {VILLAGE_BUILDINGS} from "./villageIgnData";
+import {containedRoof,clippedGable} from "./containedRoofs";
+import {facadeEdge,FACADE_PILOT,type FacadeQuad,type Surface} from "./streetFacades";
 import {HOUSE_STYLES,selectHouseStyle,inferredRoofHeight} from "./houseStyle";
 import {cleanRoadPoints,interiorPortal,roadNormal} from "./roadGeometry";
 import {roadClearance} from "./roadClearance";
@@ -9,7 +13,8 @@ import type { TerrainGrid, TileData } from "@/lib/types";
 import { sampleGrid } from "./terrain";
 import type { BuildRequest, MeshArrays, RoadMat, TileBuild, WorkerReply, WorldPlace, WorldPoi } from "./buildTypes";
 import { ROAD_MATS } from "./buildTypes";
-import { TILE_Z } from "./geo";
+import { TILE_Z, lonLatToGlobal } from "./geo";
+import {STREET_PILOT,PILOT_SLAB_LIMIT,facadeBayCount,facadeFloorUV,inPilot,pilotStreetKind,pilotSlabs} from "./streetPilot";
 import {levelCoastalWater,makeWaterMask,roadCarriesCar,uniqueRoadLines,waterwayWidth} from "./driveSurface";
 import { compactMesh } from "./compactMesh";
 
@@ -186,7 +191,7 @@ function flatPolygon(acc: Acc, outer: Pt[], holes: Pt[][], y: number, c: number[
   }
 }
 
-function wallLoop(acc: Acc, ring: Pt[], y0: number, y1: number, c: number[], plain: boolean, vOff = 0, us = 3.6, vs = 3.3) {
+function wallLoop(acc: Acc, ring: Pt[], y0: number, y1: number, c: number[], plain: boolean, vOff = 0, us = 3.6, vs = 3.3, alignBays = false) {
   let dist = 0;
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i];
@@ -197,20 +202,22 @@ function wallLoop(acc: Acc, ring: Pt[], y0: number, y1: number, c: number[], pla
     if (len < 0.05) continue;
     const nx = dz / len;
     const nz = -dx / len;
-    const [u0,v0]=wallUV(dist,y0-vOff,plain,us,vs);
-    const [u1,v1]=wallUV(dist+len,y1-vOff,plain,us,vs);
+    const [u0,rawV0]=wallUV(dist,y0-vOff,plain,us,vs);
+    const [u1,rawV1]=wallUV(dist+len,y1-vOff,plain,us,vs);
+    const [v0,v1]=alignBays?facadeFloorUV(y0,y1,vOff,vs,y0<vOff-.1):[rawV0,rawV1];
+    const left=alignBays?0:u0,right=alignBays?facadeBayCount(len,us):u1;
     // (a0, b1, b0) and (a0, a1, b1): counter-clockwise seen from outside
-    acc.v(a[0], y0, a[1], nx, 0, nz, u0, v0, c);
-    acc.v(b[0], y1, b[1], nx, 0, nz, u1, v1, c);
-    acc.v(b[0], y0, b[1], nx, 0, nz, u1, v0, c);
-    acc.v(a[0], y0, a[1], nx, 0, nz, u0, v0, c);
-    acc.v(a[0], y1, a[1], nx, 0, nz, u0, v1, c);
-    acc.v(b[0], y1, b[1], nx, 0, nz, u1, v1, c);
+    acc.v(a[0], y0, a[1], nx, 0, nz, left, v0, c);
+    acc.v(b[0], y1, b[1], nx, 0, nz, right, v1, c);
+    acc.v(b[0], y0, b[1], nx, 0, nz, right, v0, c);
+    acc.v(a[0], y0, a[1], nx, 0, nz, left, v0, c);
+    acc.v(a[0], y1, a[1], nx, 0, nz, left, v1, c);
+    acc.v(b[0], y1, b[1], nx, 0, nz, right, v1, c);
     dist += len;
   }
 }
 
-function tri(acc: Acc, A: number[], B: number[], C: number[], c: number[]) {
+function tri(acc: Acc, A: number[], B: number[], C: number[], c: number[], metricUV = false) {
   const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2];
   const vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
   let nx = uy * vz - uz * vy;
@@ -222,6 +229,14 @@ function tri(acc: Acc, A: number[], B: number[], C: number[], c: number[]) {
   if (ny < 0) {
     [B, C] = [C, B];
     nx = -nx; ny = -ny; nz = -nz;
+  }
+  if(metricUV){
+    for(const p of [A,B,C]){
+      const u=(Math.abs(nx)>.7?p[2]:p[0])*.48;
+      const v=(Math.abs(ny)>.6?p[2]:p[1])*.48;
+      acc.v(p[0],p[1],p[2],nx,ny,nz,u,v,c);
+    }
+    return;
   }
   acc.v(A[0], A[1], A[2], nx, ny, nz, 0, 0, c);
   acc.v(B[0], B[1], B[2], nx, ny, nz, 0, 0, c);
@@ -264,20 +279,6 @@ function hipRoof(acc: Acc, ring: Pt[], f: Frame, y: number, rh: number, c: numbe
   }
 }
 
-function gableRoof(acc:Acc, ends:Acc, ring:Pt[], f:Frame, y:number, rise:number, color:number[], wall:number[]) {
-  const section=ring.map(p=>{const [x,z]=fromUV(f,p[0]*f.ax+p[1]*f.az,f.cv);return [x,y+rise,z];});
-  for(let i=0;i<ring.length;i++){
-    const j=(i+1)%ring.length,a=ring[i],b=ring[j];
-    const p=[a[0],y,a[1]],q=[b[0],y,b[1]],ra=section[i],rb=section[j];
-    if(Math.abs((a[0]-b[0])*f.ax+(a[1]-b[1])*f.az)<f.W*.08){
-      tri(ends,q,p,ra,wall);
-      tri(ends,q,ra,rb,wall);
-    }else{
-      tri(acc,p,q,rb,color);
-      tri(acc,p,rb,ra,color);
-    }
-  }
-}
 
 function box(acc: Acc, cx: number, cz: number, w: number, ax: number, az: number, y0: number, y1: number, c: number[]) {
   const h = w / 2;
@@ -507,6 +508,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   const coarse = req.lod === "coarse";
   const { gx0, gy0, mpt } = req.origin;
   const ext = t.extent;
+  const buildings=useVillageBuildings(t.buildings,VILLAGE_BUILDINGS,t.x,t.y,ext,req.lod);
   const waterMask=makeWaterMask(t.areas,t.waterways,ext/mpt);
   const h=levelCoastalWater(ter.h,ter.size,ext,waterMask);
   ter={...ter,h};
@@ -537,6 +539,10 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   // Land cover, waterways, sidewalks, and road under-paint on a 2048x2048 groundImage (0.8 m/px).
   // Road carriageways are rendered as crisp textured 3D ribbons above sidewalks (no sidewalk ever crosses a junction).
   H = (x: number, z: number) => sampleGrid(ter.h, ter.size, x / mpt + gx0 - t.x, z / mpt + gy0 - t.y);
+  const pilot = new Acc(), pilotFacades = new Acc(), pilotGlazing = new Acc();
+  const gp=lonLatToGlobal(STREET_PILOT.lat,STREET_PILOT.lon);
+  const pilotCenter:Pt=[(gp.gx-gx0)*mpt,(gp.gy-gy0)*mpt];
+  const pilotTile=!coarse&&t.x===Math.floor(gp.gx)&&t.y===Math.floor(gp.gy);
   let groundImage: ImageBitmap | null = null;
   if (typeof OffscreenCanvas !== "undefined") {
     const paint = (R: number): OffscreenCanvas => {
@@ -973,7 +979,18 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
   // Buildings (sitting on the terrain: base = lowest ground point of the footprint)
   const wx=(t.x+.5)/2**t.z, wy=(t.y+.5)/2**t.z;
   const tileLat=Math.atan(Math.sinh(Math.PI*(1-2*wy)))*180/Math.PI,tileLon=wx*360-180;
-  for (const b of t.buildings) {
+  const facadeX=pilotCenter[0]+FACADE_PILOT.dx,facadeZ=pilotCenter[1]+FACADE_PILOT.dz;
+  const detailHouses = pilotTile ? new Set(buildings.flatMap(b=>{
+    const fp=ring(b.rings[0]);
+    if(fp.length<3||fp.length>14||b.rings.length!==1||b.church||b.h>15||b.mh>=.5||Math.abs(signedArea(fp))<28)return [];
+    const x=fp.reduce((a,p)=>a+p[0],0)/fp.length,z=fp.reduce((a,p)=>a+p[1],0)/fp.length;
+    const d=Math.hypot(x-facadeX,z-facadeZ);
+    return d<=FACADE_PILOT.radius?[{b,d}]:[];
+  }).sort((a,b)=>a.d-b.d).slice(0,FACADE_PILOT.maxHouses).map(i=>i.b)) : new Set();
+  const localRoads=pilotTile?tileRoads.filter(r=>!r.bridge&&!r.tunnel&&ROAD_STYLE[r.kind]?.walk)
+    .flatMap(r=>{const ps=cleanRoadPoints(toW(r.pts));return ps.slice(1).map((b,i)=>[ps[i],b] as const);}):[];
+  let facadeBudget:number=FACADE_PILOT.maxTriangles;
+  for (const b of buildings) {
     const outer = ring(b.rings[0]);
     if (outer.length < 3) continue;
     if (signedArea(outer) < 0) outer.reverse();
@@ -985,7 +1002,8 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     for (const p of outer) gMin = Math.min(gMin, H(p[0], p[1]));
     // OSM often has no height: French town houses are 2-3 storeys, not 5 m boxes
     let rel = b.h;
-    if (!b.church && b.h <= 5 && b.mh < 0.5 && area > 35) rel = 7 + seed * 3.6;
+    if (!b.village&&!b.church&&b.h<=5&&b.mh<.5&&area>35) rel=7+seed*3.6;
+    if(b.village?.use===1&&b.village.eave===null)rel=8;
     const top = gMin + rel;
     const base = b.mh > 0.5 ? gMin + b.mh : gMin - 0.8;
 
@@ -1005,10 +1023,41 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     if (b.church) {
       const f = principalFrame(outer);
       wallLoop(plainWalls, outer, base, top, CHURCH_WALL, true);
-      hipRoof(roofs, outer, f, top, Math.min(f.W * 0.6, 14), CHURCH_ROOF);
+      if(b.village){
+        // Keep the wings within the surveyed outline; suggest a higher slate nave on an inset.
+        flatPolygon(roofs,outer,holes,top,CHURCH_ROOF);
+        const inside=(x:number,z:number)=>pointInRing(x,z,outer)&&!holes.some(h=>pointInRing(x,z,h));
+        for(const [w,l] of [[.33,.81],[.26,.70],[.23,.58]]){
+          const u=f.L*l/2,v=f.W*w/2;
+          const corners=[fromUV(f,f.cu-u,f.cv-v),fromUV(f,f.cu+u,f.cv-v),fromUV(f,f.cu+u,f.cv+v),fromUV(f,f.cu-u,f.cv+v)];
+          let fits=true;
+          for(let du=-u;du<=u&&fits;du+=.7)for(let dv=-v;dv<=v;dv+=.7)if(!inside(...fromUV(f,f.cu+du,f.cv+dv))){fits=false;break;}
+          if(!fits||!corners.every(p=>inside(...p)))continue;
+          const nave=containedRoof(corners,top+.025,Math.min(5.2,f.W*.40),"gable");
+          if(nave){for(const [a,b,c] of nave.roof)tri(roofs,a,b,c,CHURCH_ROOF,true);
+          for(const [a,b,c] of nave.sides)tri(plainWalls,a,c,b,CHURCH_WALL,true);break;}
+        }
+      }else hipRoof(roofs,outer,f,top,Math.min(f.W*.6,14),CHURCH_ROOF);
       const [mcx, mcz] = fromUV(f, f.cu, f.cv);
       monuments.push(mcx, base + 0.3, mcz, Math.max(24, f.L * 0.9));
-      if (rel < 30 && f.L >= 12) {
+      if(b.village&&f.L>=12){
+        // St-Étienne's belfry is an open lantern rather than the generic long spike.
+        const tw=Math.min(5.4,Math.max(3.2,f.W*.36));
+        const e1=fromUV(f,f.cu-f.L/2+tw*.9,f.cv),e2=fromUV(f,f.cu+f.L/2-tw*.9,f.cv);
+        const [cx,cz]=e1[0]<e2[0]?e1:e2;
+        if(pointInRing(cx,cz,outer)){
+          const th=top+10.7,ax=f.ax,az=f.az;
+          rectBox(plainWalls,cx,cz,tw,tw,ax,az,base,th-3.1,CHURCH_WALL);
+          rectBox(plainWalls,cx,cz,tw+.2,tw+.2,ax,az,th-3.1,th-2.85,lin("#ccc3b3"));
+          for(const u of [-1,1])for(const v of [-1,1]){
+            const p=tw*.34;
+            rectBox(plainWalls,cx+p*(u*ax-v*az),cz+p*(u*az+v*ax),tw*.19,tw*.19,ax,az,th-2.85,th,CHURCH_WALL);
+          }
+          const cap=box(plainWalls,cx,cz,tw+.25,ax,az,th-.13,th+.04,CHURCH_WALL);
+          hipRoof(roofs,cap,principalFrame(cap),th+.055,2.1,CHURCH_ROOF);
+          monuments.push(cx,th-2,16);
+        }
+      }else if (!b.village && rel < 30 && f.L >= 12) {
         const tw = Math.min(9, Math.max(4.5, f.W * 0.5));
         const e1 = fromUV(f, f.cu - f.L / 2 + tw / 2, f.cv);
         const e2 = fromUV(f, f.cu + f.L / 2 - tw / 2, f.cv);
@@ -1053,36 +1102,156 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
 
     const city = rel > 15;
     const facade = (city ? CITY_FACADES : FACADES)[Math.floor(seed * (city ? CITY_FACADES.length : FACADES.length))];
-    const residential=!coarse&&!city&&b.mh<.5;
-    const style=selectHouseStyle(seed,area,rel),styleIndex=HOUSE_STYLES.indexOf(style);
-    const hasGround = !coarse && b.mh < 0.5 && rel>=4;
-    const split = Math.min(top,gMin + 3.3);
+    const annex=b.village?.use===2||(!!b.village&&rel<2.8);
+    const residential=!coarse&&!city&&b.mh<.5&&!annex&&b.village?.use!==3;
+    const inferred=selectHouseStyle(seed,area,rel);
+    const style=b.village?.wall===1?(seed<.69?HOUSE_STYLES[0]:HOUSE_STYLES[2]):b.village?(seed<.58?HOUSE_STYLES[1]:HOUSE_STYLES[3]):inferred;
+    const styleIndex=HOUSE_STYLES.indexOf(style);
+    const hasGround = !coarse && b.mh < 0.5 && rel>=(b.village?2.8:4)&&!annex;
+    const floorH=b.village?rel/Math.max(1,b.village.floors??Math.round(rel/2.65)):3.3;
+    const split = Math.min(top,gMin + floorH);
     const tint=residential?WHITE:facade;
-    if (hasGround) {
+    const alignBays=residential&&(!!b.village||(pilotTile&&inPilot(bcx,bcz,pilotCenter)));
+    let detailed=false;
+    if(annex){
+      wallLoop(plainWalls,outer,base,top,lin("#b5ad9b"),true);
+      for(const h of holes)wallLoop(plainWalls,h,base,top,lin("#b5ad9b"),true);
+      detailed=true;
+    }
+    if(!detailed&&detailHouses.has(b)&&residential&&facadeBudget>0){
+      const roadDistance=(x:number,z:number)=>{
+        let min=Infinity;
+        for(const [a,b] of localRoads){
+          const dx=b[0]-a[0],dz=b[1]-a[1],f=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));
+          min=Math.min(min,(a[0]+dx*f-x)**2+(a[1]+dz*f-z)**2);
+        }
+        return Math.sqrt(min);
+      };
+      let entry=-1,best=Infinity;
+      for(let i=0;i<outer.length;i++){
+        const a=outer[i],b=outer[(i+1)%outer.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+        if(len<2.8)continue;
+        const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+        const score=roadDistance(x+dz/len*2.7,z-dx/len*2.7)-Math.min(len,12)*.17;
+        if(score<best){best=score;entry=i;}
+      }
+      const walls:FacadeQuad[]=outer.flatMap((a,i)=>facadeEdge(a,outer[(i+1)%outer.length],{
+        base,grade:gMin,top,seed:(seed+i*.29)%1,floors:b.village?.floors,
+        windowWidth:Math.min(1.6,style.windowWidth/82),windowHeight:Math.max(.92,Math.min(1.62,style.windowHeight/98)),
+        shutters:style.name!=="modern",
+      },i===entry));
+      if(walls.length&&walls.length*2<=facadeBudget) {
+        const col:Record<Surface,number[]>={wall:lin(style.wall),base:lin(style.plinth),stone:lin(style.stone?"#d2c8b7":"#e6dccb"),
+          frame:lin(style.frame),shutter:lin(style.shutter),door:lin(style.shutter),reveal:lin(style.stone?"#7d7568":"#918777"),
+          pane:lin("#35464b"),paneTop:lin("#596b74"),zinc:lin(seed<.48?"#798089":"#7b766e"),joint:lin("#46484a"),hardware:lin("#413830")};
+        for(const q of walls){
+          const [nx,ny,nz]=q.normal;
+          const glass=q.surface==="pane"||q.surface==="paneTop";
+          const acc=glass?pilotGlazing:pilotFacades;
+          const c=col[q.surface];
+          for(const k of [0,1,2,0,2,3]){
+            const [x,y,z]=q.vertices[k];
+            const kind=q.surface==="wall"?(style.stone?4096:2048):0;
+            const u=kind?kind+(-nz*x+nx*z):x*.46, v=kind?y:z*.46;
+            // Small permanent contact shading at the plinth is independent of shadow quality.
+            const factor=q.surface==="wall"?Math.min(1,.83+(y-gMin)*.12):1;
+            acc.v(x,y,z,nx,ny,nz,u,v,factor===1?c:c.map(ch=>ch*factor));
+          }
+        }
+        facadeBudget-=walls.length*2;detailed=true;
+      }
+    }
+    if (!detailed && hasGround) {
       const ga = groundAcc(residential?"house-ground-"+styleIndex:city ? "shop" : "d");
-      wallLoop(ga, outer, base, split, tint, false, gMin, 7.2, 3.6);
-      for (const h of holes) wallLoop(ga, h, base, split, tint, false, gMin, 7.2, 3.6);
+      wallLoop(ga, outer, base, split, tint, false, gMin, 7.2, 3.6, alignBays);
+      for (const h of holes) wallLoop(ga, h, base, split, tint, false, gMin, 7.2, 3.6, alignBays);
     }
     const upper=residential?groundAcc("house-upper-"+styleIndex):walls;
-    if(top>(hasGround?split:base)+.05){wallLoop(upper, outer, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3);
-    for (const h of holes) wallLoop(upper, h, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,3.3);}
+    if(!detailed&&top>(hasGround?split:base)+.05){wallLoop(upper, outer, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,floorH,alignBays);
+    for (const h of holes) wallLoop(upper, h, hasGround ? split : base, top, tint, false, hasGround?split:gMin,residential?7.2:3.6,floorH,alignBays);}
 
-    const pitched = holes.length === 0 && b.mh < 0.5 && area > 12 && area < 650 && rel <= 18 && outer.length <= 40;
-    const roofPick = hash(seed * 1e6, 7);
-    const shape=pitched?inferResidentialRoof(outer,seed):"flat";
-    if (shape!=="flat") {
-      const f = principalFrame(outer);
-      const rh = residential ? Math.max(.3,Math.min(7,f.W*style.roofPitch)) : inferredRoofHeight(f.W,seed);
-      const palette=inferredRoofFinish(tileLat,tileLon,roofPick)==="slate"?SLATE_ROOFS:TILE_ROOFS;
-      const rc=palette[Math.floor(hash(seed*1e6,11)*palette.length)];
-      if(shape==="gable")gableRoof(roofs,plainWalls,outer,f,top,rh,rc,facade);
-      else hipRoof(roofs, outer, f, top, rh, rc);
-    } else {
-      const rc = FLAT_ROOFS[Math.floor(seed * FLAT_ROOFS.length)];
-      flatPolygon(roofs, outer, holes, top, rc);
+    const pitched = holes.length===0&&b.mh<.5&&area>12&&area<650&&rel<=18&&outer.length<=40;
+    const roofPick=hash(seed*1e6,7);
+    const shape=pitched&&b.village?.rise!==0&&b.village?.roof!==3 ? (b.village?(roofPick<.79?"gable":"hip"):inferResidentialRoof(outer,seed)):"flat";
+    const finish=b.village?.roof===2?"tile":b.village?"slate":inferredRoofFinish(tileLat,tileLon,roofPick);
+    const palette=finish==="slate"?SLATE_ROOFS:TILE_ROOFS;
+    const color=palette[Math.floor(hash(seed*1e6,11)*palette.length)];
+    let covered=false;
+    if(shape!=="flat"){
+      const f=principalFrame(outer);
+      const measured=b.village?.rise;
+      const rise=measured!=null?measured:b.village?Math.min(3.2,f.W*.40):
+          (residential ? Math.max(.3,Math.min(7,f.W*style.roofPitch)) : inferredRoofHeight(f.W,seed));
+      const safe=containedRoof(outer,top,rise,shape);
+      if(safe){
+        for(const [a,b,c] of safe.roof)tri(roofs,a,b,c,color,true);
+        const gableColor=b.village?lin(style.wall):facade;
+        // Front face winding: the flat vertical side is visible from outside.
+        for(const [a,b,c] of safe.sides)tri(plainWalls,a,c,b,gableColor,true);
+        if(b.village&&residential&&safe.span>4&&safe.length>5&&seed<.77&&safe.effectiveRise>.6){
+          const [x,z]=safe.chimney,cy=top+safe.effectiveRise,ax=Math.cos(safe.angle),az=Math.sin(safe.angle);
+          rectBox(plainWalls,x,z,.64,.52,ax,az,cy-.46,cy+.57,lin("#805849"));
+          rectBox(plainWalls,x,z,.72,.60,ax,az,cy+.55,cy+.67,lin("#433b31"));
+        }
+        covered=true;
+      }else if(b.village&&measured!=null&&rise>=.55&&f.W>2.6&&area>=f.W*f.L*.58&&outer.length<=26){
+        const faces=ShapeUtils.triangulateShape(outer.map(p=>new Vector2(p[0],p[1])),[]);
+        const gable=clippedGable(outer,faces,fromUV(f,f.cu,f.cv),[f.ax,f.az],top,rise);
+        if(gable){
+          for(const [a,b,c] of gable.roof)tri(roofs,a,b,c,color,true);
+          for(const [a,b,c] of gable.sides)tri(plainWalls,a,b,c,lin(style.wall),true);
+          covered=true;
+        }
+      }
+    }
+    if(!covered){
+      const flat=b.village?color:FLAT_ROOFS[Math.floor(seed*FLAT_ROOFS.length)];
+      flatPolygon(roofs,outer,holes,top,flat);
     }
   }
   fpStarts.push(fpCoords.length / 2);
+  if(pilotTile){
+    const paths=tileRoads.map((r)=>({r,style:ROAD_STYLE[r.kind],points:cleanRoadPoints(toW(r.pts))}));
+    const streetClearance=roadClearance(24);
+    for(const [id,{r,style,points}] of paths.entries()){
+      if(!style||r.tunnel||r.bridge)continue;
+      for(let j=1;j<points.length;j++)streetClearance.add(points[j-1],points[j],style.w,1.3,id);
+    }
+    const boxes:number[][]=[];
+    for(let i=0;i<fpBoxes.length;i+=4){
+      const box=fpBoxes.slice(i,i+4);
+      if(Math.hypot(Math.max(box[0]-pilotCenter[0],0,pilotCenter[0]-box[2]),Math.max(box[1]-pilotCenter[1],0,pilotCenter[1]-box[3]))<STREET_PILOT.radius+32)boxes.push(box);
+    }
+    const slabColor=lin("#a39b8d"),slabLight=lin("#aea598"),edgeColor=lin("#777168");
+    let budget=PILOT_SLAB_LIMIT;
+    const vert=(p:Pt,elevation:number)=>[p[0],H(p[0],p[1])+elevation,p[1]];
+    const nearest=paths.map(({points},id)=>({id,d:points.reduce((d,p)=>Math.min(d,Math.hypot(p[0]-pilotCenter[0],p[1]-pilotCenter[1])),Infinity)})).sort((a,b)=>a.d-b.d);
+    for(const {id} of nearest){
+      const {r,style,points}=paths[id];
+      if(!style||!pilotStreetKind(r.kind,r.bridge,r.tunnel)||budget<=0)continue;
+      const usable=([x,z]:Pt)=>!streetClearance.blocks(x,z,id)&&boxes.every(b=>x<b[0]-.4||x>b[2]+.4||z<b[1]-.4||z>b[3]+.4);
+      const roadY=.09+style.order*.012;
+      for(let j=1;j<points.length&&budget>0;j++){
+        for(const s of pilotSlabs(points[j-1],points[j],style.w,pilotCenter,usable,budget)){
+          const [x,z]=s.outerA;
+          if(!boxes.some(b=>Math.hypot(Math.max(b[0]-x,0,x-b[2]),Math.max(b[1]-z,0,z-b[3]))<24))continue;
+          const a=vert(s.innerA,roadY+.12),b=vert(s.innerB,roadY+.12),c=vert(s.outerB,roadY+.085),d=vert(s.outerA,roadY+.085);
+          const baseA=vert(s.innerA,roadY-.036),baseB=vert(s.innerB,roadY-.036);
+          const shade=(budget%5===0)?slabLight:slabColor;
+          tri(pilot,a,b,c,shade,true);tri(pilot,a,c,d,shade,true);
+          // Both sides of the street use outward-facing normals, toward the road.
+          const n=roadNormal(a,baseA,b);
+          if(n&&n[0]*(s.roadA[0]-a[0])+n[2]*(s.roadA[1]-a[2])>0){tri(pilot,a,baseA,b,edgeColor,true);tri(pilot,b,baseA,baseB,edgeColor,true);}
+          else {tri(pilot,a,b,baseA,edgeColor,true);tri(pilot,b,baseB,baseA,edgeColor,true);}
+          // Let the outside edge meet the ground, instead of appearing to hover above it.
+          const outA=vert(s.outerA,-.025),outB=vert(s.outerB,-.025),m=roadNormal(d,outA,c);
+          if(m&&m[0]*(d[0]-a[0])+m[2]*(d[2]-a[2])>0){tri(pilot,d,outA,c,edgeColor,true);tri(pilot,c,outA,outB,edgeColor,true);}
+          else {tri(pilot,d,c,outA,edgeColor,true);tri(pilot,c,outB,outA,edgeColor,true);}
+          budget--;
+        }
+      }
+    }
+  }
 
   // Terrain mesh (65x65 grid, same triangulation as sampleGrid) + skirts hiding seams between tiles
   const terrain = new Acc();
@@ -1219,6 +1388,9 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     roads: Object.fromEntries(ROAD_MATS.map((m) => [m, roads[m].out()])) as Record<RoadMat, MeshArrays>,
     surfaceRoads: Object.fromEntries(ROAD_MATS.map((m) => [m, surfaceRoads[m].out()])) as Record<RoadMat, MeshArrays>,
     decks,
+    streetPilot: pilot.out(),
+    pilotFacades:pilotFacades.out(),
+    pilotGlazing:pilotGlazing.out(),
     trees: new Float32Array(trees),
     fpCoords: new Float32Array(fpCoords),
     fpStarts: new Int32Array(fpStarts),
@@ -1229,7 +1401,7 @@ function build(req: BuildRequest, t: TileData, ter: { h: Float32Array; size: num
     spawnPts: new Float32Array(spawn),
     pois,
     places,
-    stats: { buildings: t.buildings.length, roads: t.roads.length, buildMs: Math.round((performance.now() - t0) * 10) / 10 },
+    stats: { buildings: buildings.length, roads: t.roads.length, buildMs: Math.round((performance.now() - t0) * 10) / 10 },
   };
 }
 
@@ -1239,7 +1411,7 @@ function transferables(b: TileBuild): Transferable[] {
     list.push(m.pos.buffer, m.nor.buffer, m.uv.buffer, m.col.buffer);
     if (m.index) list.push(m.index.buffer);
   };
-  [b.walls, b.terrain, b.stationSigns, ...b.groundWalls.map((g) => g.arrays), b.plainWalls, b.roofs, ...ROAD_MATS.map((m) => b.roads[m]), ...ROAD_MATS.map((m) => b.surfaceRoads[m])].forEach(add);
+  [b.walls, b.terrain, b.streetPilot, b.pilotFacades, b.pilotGlazing, b.stationSigns, ...b.groundWalls.map((g) => g.arrays), b.plainWalls, b.roofs, ...ROAD_MATS.map((m) => b.roads[m]), ...ROAD_MATS.map((m) => b.surfaceRoads[m])].forEach(add);
   list.push(b.heights.buffer, b.monuments.buffer, b.trees.buffer, b.fpCoords.buffer, b.fpStarts.buffer, b.fpBoxes.buffer, b.nameSegs.buffer, b.spawnPts.buffer);
   if(b.trafficSegments)list.push(b.trafficSegments.buffer);
   const out = list as unknown as Transferable[];
@@ -1259,6 +1431,9 @@ ctx.onmessage = async (e: MessageEvent<BuildRequest>) => {
     b.plainWalls = compactMesh(b.plainWalls);
     b.roofs = compactMesh(b.roofs);
     b.stationSigns = compactMesh(b.stationSigns);
+    b.streetPilot = compactMesh(b.streetPilot);
+    b.pilotFacades = compactMesh(b.pilotFacades);
+    b.pilotGlazing = compactMesh(b.pilotGlazing);
     for (const g of b.groundWalls) g.arrays = compactMesh(g.arrays);
     for (const m of ROAD_MATS) { b.roads[m] = compactMesh(b.roads[m]); b.surfaceRoads[m] = compactMesh(b.surfaceRoads[m]); }
     const reply: WorkerReply = { type: "built", build: b };

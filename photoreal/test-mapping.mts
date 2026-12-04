@@ -68,3 +68,113 @@ test("do not place the car on unloaded, out-of-range or fully blocked roads",()=
  assert.equal(findCarRoadStart([roads],0,0,0,40,()=>true),null);
  assert.equal(findCarRoadStart([roads],NaN,0,0,40,()=>false),null);
 });
+
+import {roadClearance} from "../frontend/src/viewer/roadClearance.ts";
+import {STREET_PILOT,PILOT_SLAB_LIMIT,facadeBayCount,facadeFloorUV,inPilot,pilotStreetKind,pilotSlabs} from "../frontend/src/viewer/streetPilot.ts";
+test("street pilot: bounded, two shallow pavement bands outside the roadway",()=>{
+  const slabs=pilotSlabs([-30,0],[30,0],6,[0,0],()=>true,PILOT_SLAB_LIMIT);
+  assert(slabs.length>10);
+  assert(slabs.every(s=>Math.abs(s.innerA[1])>3&&Math.abs(s.outerA[1])-Math.abs(s.innerA[1])>1));
+  assert.equal(pilotSlabs([-30,0],[30,0],6,[0,0],()=>true,3).length,3);
+  assert.deepEqual(pilotSlabs([400,0],[430,0],6,[0,0],()=>true,3),[]);
+  assert.deepEqual(pilotSlabs([1,1],[1,1],6,[0,0],()=>true,3),[]);
+  assert(inPilot(STREET_PILOT.radius,0,[0,0]));
+  assert(!inPilot(STREET_PILOT.radius+.01,0,[0,0]));
+});
+test("street pilot: no slab crosses a side street and no highway, bridge or tunnel is paved",()=>{
+  const roads=roadClearance();
+  roads.add([-60,0],[60,0],6,1.3,1);
+  roads.add([0,-40],[0,40],5,1.3,2);
+  assert(roads.blocks(20,3.2));assert(!roads.blocks(20,3.2,1));
+  const slabs=pilotSlabs([-30,0],[30,0],6,[0,0],p=>!roads.blocks(...p,1),250);
+  assert(slabs.length>0&&slabs.every(s=>Math.sign(s.innerA[0])===Math.sign(s.innerB[0])&&Math.abs(s.innerA[0])>3.8&&Math.abs(s.innerB[0])>3.8));
+  assert(pilotStreetKind("tertiary",false,false));
+  for (const kind of ["trunk","motorway","path","rail"]) assert(!pilotStreetKind(kind,false,false));
+  assert(!pilotStreetKind("minor",true,false)&&!pilotStreetKind("minor",false,true));
+});
+test("pilot façade cells meet at integer UV boundaries across different widths",()=>{
+  assert.equal(facadeBayCount(6,7.2),1);
+  assert.equal(facadeBayCount(15,7.2),2);
+  assert.equal(facadeBayCount(32,7.2),4);
+  assert.deepEqual(facadeFloorUV(0,4.2,0,3.3,false),[0,1]);
+  assert.deepEqual(facadeFloorUV(0,7.1,0,3.3,false),[0,2]);
+  assert.deepEqual(facadeFloorUV(8,12,9,3.6,true),[-1/3,1]);
+});
+
+import {facadeEdge} from "../frontend/src/viewer/streetFacades.ts";
+const relief={base:-.8,grade:0,top:7.25,windowWidth:1.28,windowHeight:1.34,shutters:true,seed:.39};
+test("detailed facade: panes recessed 23 cm behind cut-out walls, no coplanar painted window",()=>{
+ const qs=facadeEdge([0,0],[12,0],relief,true);
+ const panes=qs.filter(q=>q.surface==="pane"||q.surface==="paneTop");
+ assert(panes.length>12);
+ for(const q of panes){
+  assert(q.vertices.every(p=>Math.abs(p[2]-.23)<1e-10));
+  const [x,y]=q.vertices.reduce(([x,y],p)=>[x+p[0]/4,y+p[1]/4],[0,0]);
+  assert(!qs.filter(a=>a.surface==="wall"||a.surface==="base").some(a=>{
+   const xs=a.vertices.map(p=>p[0]),ys=a.vertices.map(p=>p[1]);return x>Math.min(...xs)&&x<Math.max(...xs)&&y>Math.min(...ys)&&y<Math.max(...ys);
+  }));
+ }
+ assert(qs.some(q=>q.surface==="door"));assert(!facadeEdge([0,0],[12,0],relief,false).some(q=>q.surface==="door"));
+});
+test("detailed facade: accurate outward normals, multiple surfaces, bounded floor count",()=>{
+ const qs=facadeEdge([0,0],[7,4],relief,false);
+ assert(qs.some(q=>q.surface==="stone"&&q.normal[1]>.99));
+ assert(qs.some(q=>q.surface==="reveal"&&q.normal[1]<-.99));
+ assert(qs.every(q=>Math.abs(Math.hypot(...q.normal)-1)<1e-9&&q.vertices.every(p=>p[1]<=relief.top)));
+ assert(facadeEdge([0,0],[1,0],relief,true).every(q=>["base","wall","stone"].includes(q.surface)));
+ assert.deepEqual(facadeEdge([0,0],[0,0],relief,true),[]);
+});
+
+test("street details add gutters, drainpipe, metal fittings and a raised plinth within the facade envelope",()=>{
+ const main=facadeEdge([0,0],[12,0],relief,true);
+ const side=facadeEdge([0,0],[12,0],relief,false);
+ const zinc=main.filter(q=>q.surface==="zinc"),sideZinc=side.filter(q=>q.surface==="zinc");
+ assert(zinc.length>sideZinc.length&&sideZinc.length===4);
+ assert(zinc.flatMap(q=>q.vertices).every(p=>p[0]>=0&&p[0]<=12&&p[1]<=relief.top&&p[2]<0&&p[2]>-.21));
+ assert(zinc.some(q=>q.vertices.some(p=>p[1]<.3)));
+ assert(main.some(q=>q.surface==="hardware"&&q.vertices.some(p=>p[2]<0)));
+ assert(main.some(q=>q.surface==="stone"&&q.vertices.some(p=>p[1]===.43&&p[2]<0)));
+ assert(main.length<510);
+});
+
+import {containedRoof,clippedGable} from "../frontend/src/viewer/containedRoofs.ts";
+import {useVillageBuildings} from "../frontend/src/viewer/villageBuildings.ts";
+import {VILLAGE_BUILDINGS} from "../frontend/src/viewer/villageIgnData.ts";
+test("village roof: all pitched triangles stay inside the true convex footprint",()=>{
+ const pts=[[0,0],[12,0],[11,7],[1,6]] as const;
+ for(const kind of ["gable","hip"] as const){
+  const r=containedRoof(pts,4.2,2.3,kind)!;
+  assert(r&&Math.abs(r.effectiveRise-2.3)<1e-8);
+  for(const tri of [...r.roof,...r.sides])for(const [x,y,z] of tri){
+   assert(y>=4.2&&y<=6.5);
+   for(let i=0;i<pts.length;i++){
+    const [a,b]=pts[i],[c,d]=pts[(i+1)%pts.length];
+    assert((c-a)*(z-b)-(d-b)*(x-a)>-1e-8);
+   }
+  }
+ }
+ assert(containedRoof([[0,0],[4,0],[8,0],[8,5],[0,5]],4,2,"gable"));
+ assert.equal(containedRoof([[0,0],[8,0],[8,3],[3,3],[3,8],[0,8]],4,2,"hip"),null);
+ assert.equal(containedRoof([[0,0],[7,7],[0,7],[7,0]],4,2,"gable"),null);
+});
+test("IGN village pack supplies measured heights only in the public pilot tile",()=>{
+ const b=useVillageBuildings([],VILLAGE_BUILDINGS,8128,5725,4096);
+ assert.equal(b.length,370);
+ assert(b.filter(i=>i.village!.eave!=null).length>330);
+ assert(b.some(i=>i.village!.eave!=null&&i.h<4&&i.village!.use!==2));
+ assert(b.some(i=>i.church));
+ assert.equal(useVillageBuildings([],VILLAGE_BUILDINGS,8128,5725,4096,"coarse").length,0);
+ assert.equal(useVillageBuildings([],VILLAGE_BUILDINGS,8129,5725,4096).length,0);
+ assert.equal(useVillageBuildings([],VILLAGE_BUILDINGS.slice(0,20),8128,5725,4096).length,0);
+});
+test("village roof: concave L-shape keeps exact plan area with no triangles in the missing wing",()=>{
+ const l=[[0,0],[8,0],[8,3],[3,3],[3,8],[0,8]] as const;
+ const r=clippedGable(l,[[0,1,3],[1,2,3],[0,3,5],[3,4,5]],[4,2.1],[1,0],4,2)!;
+ assert(r&&r.roof.length>4&&r.sides.length>0);
+ let area=0;
+ for(const [a,b,c] of r.roof){
+  area+=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))/2;
+  for(const v of [a,b,c])assert(!(v[0]>3.00001&&v[2]>3.00001));
+ }
+ assert(Math.abs(area-39)<1e-9);
+});

@@ -25,3 +25,10 @@ mention d'attribution.
 
 --
 RAUS · https://www.lechasseur.art
+
+## Pilote bâti de La Meilleraye-de-Bretagne
+
+© IGN, BD TOPO®, couche BDTOPO_V3:batiment, extrait du 3 décembre 2026.
+[Licence Ouverte Etalab 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/) ;
+[produit, source et métadonnées](https://geoservices.ign.fr/bdtopo).
+Transformation pour le jeu : emprises du bourg, hauteurs à l'égout et données de matériaux lorsque renseignées, sélection bornée et conversion au repère de la tuile. Les photos du PLU ont servi de référence visuelle ; elles ne sont ni incluses ni distribuées.
