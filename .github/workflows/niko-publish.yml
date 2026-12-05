@@ -594,9 +594,18 @@ jobs:
               assert.equal(await p2.getByText('Test Alice · à pied',{exact:true}).count(),0);
               assert.equal(await second.evaluate(()=>window.__france3d.remotes.avatars.size),0);
               assert.deepEqual(runtimeErrors,[]);
+              // Finish the real room lifecycle before resuming the screenshot renderer.
+              await page.bringToFront();
+              await p1.getByRole('button',{name:'Fermer le salon'}).click();
+              await p1.getByLabel('Code du salon').waitFor({state:'hidden',timeout:30000});
+              created=false;
+              await page.close();
+              await second.bringToFront();
+              const beforeFrame=await second.evaluate(()=>window.__france3d.renderer.info.render.frame);
               await second.evaluate(()=>window.__france3d.setScanPaused(false));
-              await second.waitForTimeout(500);
+              await second.waitForFunction(frame=>window.__france3d.renderer.info.render.frame>frame&&!window.__france3d.renderer.getContext().isContextLost(),beforeFrame,{timeout:30000});
               await second.screenshot({path:process.env.RUNNER_TEMP+'/niko-connect.png'});
+              assert.deepEqual(runtimeErrors,[]);
               console.log('Two browser sessions: room, avatar registry, chat, block verified');
             } finally {
               if(created){await page.bringToFront();await p1.getByRole('button',{name:'Fermer le salon'}).click().catch(()=>{});await page.waitForTimeout(1000);}
