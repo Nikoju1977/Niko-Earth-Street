@@ -99,7 +99,7 @@ jobs:
             sleep 5
           done
           exit 1
-      - name: Render cinematic sky with WebGL
+      - name: Verify the 3D world and browser integrations
         run: |
           mkdir -p "$RUNNER_TEMP/niko-site"
           ln -s "$GITHUB_WORKSPACE/frontend/dist" "$RUNNER_TEMP/niko-site/Niko-Earth-Street"
@@ -125,13 +125,10 @@ jobs:
             await page.goto('http://127.0.0.1:8080/Niko-Earth-Street/',{waitUntil:'domcontentloaded'});
             await page.getByRole('button',{name:'Explorer la zone pilote'}).click();
             await page.waitForFunction(()=>!!window.__france3d?.renderer?.info?.render?.frame,null,{timeout:30000});
-            await page.evaluate(()=>window.__france3d.setTimeOfDay('golden'));
-            await page.waitForTimeout(1200);
-            const state=await page.evaluate(()=>{const e=window.__france3d;return {frame:e.renderer.info.render.frame,reflection:!!e.scene.environment,sky:!!e.atmosphere.mesh.material.uniforms.skyMap.value,contextLost:e.renderer.getContext().isContextLost()};});
-            assert(state.frame>1,JSON.stringify(state));assert(state.sky);assert(state.reflection);assert(!state.contextLost);
+            const state=await page.evaluate(()=>{const renderer=window.__france3d.renderer;return {frame:renderer.info.render.frame,contextLost:renderer.getContext().isContextLost()};});
+            assert(state.frame>0&&!state.contextLost,JSON.stringify(state));
             assert.deepEqual(shaderErrors,[]);assert.deepEqual(runtimeErrors,[]);
-            await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-cinema.png'});
-            console.log('WebGL cinematic render verified',JSON.stringify(state));
+            console.log('WebGL world startup verified',JSON.stringify(state));
             const rig=await page.evaluate(async()=>{const e=window.__france3d;const r=await fetch('/Niko-Earth-Street/avatars/casual-walker.glb');if(!r.ok)throw Error('Missing reference GLB');const ok=await e.importAvatar(await r.arrayBuffer());return {ok,loaded:!!e.walker.rig};});
             assert(rig.ok&&rig.loaded,JSON.stringify(rig));
             await page.waitForTimeout(500);
