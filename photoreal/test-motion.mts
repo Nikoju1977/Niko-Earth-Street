@@ -44,3 +44,14 @@ test("canopy geometry follows render budget and preserves detail when available"
  for(const mode of ["auto","detail"] as const){assert(detailedCanopy(mode,0,"detail",false));assert(detailedCanopy(mode,1,"detail",false));assert(!detailedCanopy(mode,2,"detail",false));assert(!detailedCanopy(mode,4,"detail",false));assert(!detailedCanopy(mode,0,"coarse",false));assert(!detailedCanopy(mode,0,"detail",true));}
  assert(!detailedCanopy("smooth",0,"detail",false));assert(!detailedCanopy("auto",NaN,"detail",false));
 });
+
+import {canopyTier} from "../frontend/src/viewer/motion.ts";
+test("emergency canopy tier is bounded and recovers detail",()=>{
+ assert.equal(canopyTier("auto",0,"detail",false),"detail");
+ assert.equal(canopyTier("detail",1,"detail",false),"detail");
+ assert.equal(canopyTier("auto",2,"detail",false),"coarse");
+ assert.equal(canopyTier("auto",0,"detail",true),"coarse");
+ for(const q of [3,4,NaN])assert.equal(canopyTier("auto",q,"detail",false),"minimal");
+ assert.equal(canopyTier("smooth",0,"detail",false),"minimal");
+ assert.equal(canopyTier("auto",1,"detail",false),"detail");
+});
