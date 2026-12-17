@@ -2,11 +2,15 @@ name: Publish NIKO Earth Street PWA
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/niko-publish.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: raus-pages
+  group: raus-pages-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
@@ -22,6 +26,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Read Pages configuration
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
       - uses: actions/setup-node@v4
         with:
@@ -155,6 +160,8 @@ jobs:
             assert(human.ok&&Math.abs(human.height-1.8)<.001&&Math.abs(human.measured-1.8)<.001&&human.scale.every(v=>v===1)&&human.skin.some(s=>s.bones===15&&s.uv===8&&s.photo),JSON.stringify(human));
             await page.evaluate(()=>window.__france3d.clearImportedAvatar());
             console.log('Actual NIKO 3D Vibes modules -> textured animated GLB -> Earth Street metric avatar verified (synthetic human fixture)',JSON.stringify(human));
+            // High fidelity rendering has already passed; use the supported smooth mode for UI interaction on software WebGL.
+            await page.evaluate(()=>window.__france3d.setGraphicsMode('smooth'));
             await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
             assert.equal(await page.getByRole('button',{name:'Radar',exact:true}).count(),0);
             assert.equal(await page.getByTestId('niko-radar').count(),0);
@@ -169,7 +176,7 @@ jobs:
                 const inspect=node=>{if(!node)return null;const r=node.getBoundingClientRect(),s=getComputedStyle(node);return {rect:r.toJSON(),display:s.display,visibility:s.visibility,pointerEvents:s.pointerEvents,position:s.position,hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,400)};};
                 return {button:inspect(el),dock:inspect(dock),viewport:[innerWidth,innerHeight],visibility:document.visibilityState,panel:document.querySelector('[data-testid="france-3d-explorer-container"]')?.getAttribute('data-panel'),frame:window.__france3d?.renderer?.info?.render?.frame};
               }).catch(e=>String(e)));
-              await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-world-smoke-failure.png',timeout:15000}).catch(()=>{});
+              await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-dock-failure.png',timeout:15000}).catch(()=>{});
               throw error;
             }
             // The SwiftShader runner can monopolize the UI thread after avatar rendering.
@@ -199,16 +206,29 @@ jobs:
             await page.waitForTimeout(500);
             const cloud=await page.evaluate(()=>window.__france3d.scanInterior());
             assert.equal(cloud.source,'synthetic-interior-raycast');assert(cloud.points.length>100);assert(cloud.points.every(p=>p.length===3&&p.every(Number.isFinite)));
-            await page.getByTestId('interior-notice').getByRole('button',{name:'Scanner',exact:true}).click();
-            const scanner=page.getByTestId('interior-scanner');
-            await scanner.waitFor({state:'visible'});
-            if(!await scanner.evaluate(el=>el.open)) await scanner.locator('summary').click();
-            const downloadPromise=page.waitForEvent('download');
-            await scanner.getByRole('button',{name:'Scanner l’intérieur (nuage de points JSON)'}).click();
-            assert.equal((await downloadPromise).suggestedFilename(),'niko-interieur-simule.json');
-            await page.getByRole('button',{name:'Fermer le panneau'}).click();
-            await page.getByRole('button',{name:'Sortir du bâtiment',exact:true}).click();
-            await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:15000});
+            // A real frame with the synthetic point cloud must render before isolated DOM interaction.
+            const cloudFrame=await page.evaluate(()=>window.__france3d.renderer.info.render.frame);
+            await page.waitForFunction(f=>window.__france3d.renderer.info.render.frame>f&&!window.__france3d.renderer.getContext().isContextLost(),cloudFrame,{timeout:30000});
+            await page.evaluate(()=>window.__france3d.setScanPaused(true));
+            try{
+              await page.getByTestId('interior-notice').getByRole('button',{name:'Scanner',exact:true}).click();
+              const scanner=page.getByTestId('interior-scanner');
+              await scanner.waitFor({state:'visible'});
+              if(!await scanner.evaluate(el=>el.open)) await scanner.locator('summary').click();
+              const [file]=await Promise.all([page.waitForEvent('download'),scanner.getByRole('button',{name:'Scanner l’intérieur (nuage de points JSON)'}).click()]);
+              assert.equal(file.suggestedFilename(),'niko-interieur-simule.json');
+              const {readFile}=await import('node:fs/promises');
+              const exported=JSON.parse(await readFile(await file.path(),'utf8'));
+              assert.equal(exported.source,'synthetic-interior-raycast');assert.equal(exported.unit,'m');assert(exported.points.length>100);assert(exported.points.every(p=>p.length===3&&p.every(Number.isFinite)));
+              await page.getByRole('button',{name:'Fermer le panneau'}).click();
+              await page.getByRole('button',{name:'Sortir du bâtiment',exact:true}).click();
+              await page.getByTestId('interior-notice').waitFor({state:'hidden',timeout:15000});
+            }catch(error){
+              await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-interior-failure.png',timeout:15000}).catch(()=>{});
+              throw error;
+            }finally{await page.evaluate(()=>window.__france3d.setScanPaused(false));}
+            const outsideFrame=await page.evaluate(()=>window.__france3d.renderer.info.render.frame);
+            await page.waitForFunction(f=>window.__france3d.renderer.info.render.frame>f&&!window.__france3d.renderer.getContext().isContextLost(),outsideFrame,{timeout:30000});
             await page.setViewportSize({width:390,height:844});
             const dock=await page.getByTestId('niko-dock').boundingBox();assert(dock&&dock.x>=0&&dock.x+dock.width<=391);
             await page.getByRole('button',{name:'Scanner le décor réel',exact:true}).click();
@@ -633,6 +653,7 @@ jobs:
           path: ${{ runner.temp }}/niko-*.png
           if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: frontend/dist
   integrated:
@@ -836,7 +857,7 @@ jobs:
           path: ${{ runner.temp }}/niko-specialist
           if-no-files-found: warn
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [build, integrated, specialist-qa]
     runs-on: ubuntu-24.04
     permissions:
