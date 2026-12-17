@@ -38,3 +38,9 @@ test("cached globe projection matches the original per-frame equations",()=>{
   assert(Math.abs(c.lat-Math.asin(Math.max(-1,Math.min(1,dy*Math.cos(.42)+dz*Math.sin(.42)))))<1e-10);
  }
 });
+
+import {detailedCanopy} from "../frontend/src/viewer/motion.ts";
+test("canopy geometry follows render budget and preserves detail when available",()=>{
+ for(const mode of ["auto","detail"] as const){assert(detailedCanopy(mode,0,"detail",false));assert(detailedCanopy(mode,1,"detail",false));assert(!detailedCanopy(mode,2,"detail",false));assert(!detailedCanopy(mode,4,"detail",false));assert(!detailedCanopy(mode,0,"coarse",false));assert(!detailedCanopy(mode,0,"detail",true));}
+ assert(!detailedCanopy("smooth",0,"detail",false));assert(!detailedCanopy("auto",NaN,"detail",false));
+});
