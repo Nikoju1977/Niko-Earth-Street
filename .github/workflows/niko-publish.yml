@@ -161,7 +161,15 @@ jobs:
             await page.evaluate(()=>window.__france3d.clearImportedAvatar());
             console.log('Actual NIKO 3D Vibes modules -> textured animated GLB -> Earth Street metric avatar verified (synthetic human fixture)',JSON.stringify(human));
             // High fidelity rendering has already passed; use the supported smooth mode for UI interaction on software WebGL.
-            await page.evaluate(()=>window.__france3d.setGraphicsMode('smooth'));
+            const canopy=await page.evaluate(()=>{
+              const e=window.__france3d;
+              const measure=()=>{let triangles=0,instances=0;e.scene.traverse(o=>{if(o.isInstancedMesh&&o.userData.canopy){instances+=o.count;triangles+=o.count*(o.geometry.index?.count??o.geometry.attributes.position.count)/3;}});return {triangles,instances};};
+              e.setGraphicsMode('detail');const detail=measure();e.setGraphicsMode('smooth');const smooth=measure();
+              return {detail,smooth};
+            });
+            assert.equal(canopy.detail.instances,canopy.smooth.instances);
+            assert(canopy.smooth.triangles<=canopy.detail.triangles);
+            if(canopy.detail.instances>0)console.log('Canopy geometry budget',JSON.stringify(canopy));
             await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
             assert.equal(await page.getByRole('button',{name:'Radar',exact:true}).count(),0);
             assert.equal(await page.getByTestId('niko-radar').count(),0);
