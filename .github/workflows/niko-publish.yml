@@ -169,6 +169,7 @@ jobs:
             });
             assert.equal(canopy.detail.instances,canopy.smooth.instances);
             assert(canopy.smooth.triangles<=canopy.detail.triangles);
+            assert(canopy.smooth.triangles<=32*canopy.smooth.instances,JSON.stringify(canopy));
             if(canopy.detail.instances>0)console.log('Canopy geometry budget',JSON.stringify(canopy));
             await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
             assert.equal(await page.getByRole('button',{name:'Radar',exact:true}).count(),0);
