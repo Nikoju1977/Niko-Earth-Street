@@ -99,7 +99,7 @@ jobs:
             sleep 5
           done
           exit 1
-      - name: Render cinematic sky with WebGL
+      - name: Browser integration and 3D rendering qualification
         run: |
           mkdir -p "$RUNNER_TEMP/niko-site"
           ln -s "$GITHUB_WORKSPACE/frontend/dist" "$RUNNER_TEMP/niko-site/Niko-Earth-Street"
@@ -172,14 +172,24 @@ jobs:
               await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-world-smoke-failure.png',timeout:15000}).catch(()=>{});
               throw error;
             }
+            // The SwiftShader runner can monopolize the UI thread after avatar rendering.
+            // Isolate the overlay interaction, still use a real pointer click, then prove rendering resumes.
+            const frameBeforePanel=await page.evaluate(()=>{const e=window.__france3d;e.setScanPaused(true);return e.renderer.info.render.frame;});
             await page.evaluate(()=>window.__france3d.cb.onError('Contrôle CI : notification cartographique temporaire'));
             const notice=page.locator('[data-sonner-toast]').filter({hasText:'Contrôle CI : notification cartographique temporaire'});
             await notice.waitFor({state:'visible',timeout:30000});
             assert.equal(await notice.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
             assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),true);
-            await page.getByRole('button',{name:'Fermer le panneau'}).click({timeout:90000});
-            await page.waitForFunction(()=>!document.querySelector('[data-testid="niko-connect"]')?.open);
-            assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),false);
+            try{
+              await page.getByRole('button',{name:'Fermer le panneau'}).click({timeout:30000});
+              await page.waitForFunction(()=>!document.querySelector('[data-testid="niko-connect"]')?.open);
+              assert.equal(await page.getByTestId('niko-connect').evaluate(el=>el.open),false);
+            }catch(error){
+              console.error('Panel close diagnostics',await page.evaluate(()=>{const el=document.querySelector('.niko-close-panel');const r=el?.getBoundingClientRect();return {rect:r?.toJSON(),hit:r?document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,500):null,diagnostics:window.__france3d.scanDiagnostics()};}).catch(String));
+              await page.screenshot({path:process.env.RUNNER_TEMP+'/niko-panel-failure.png',timeout:15000}).catch(()=>{});
+              throw error;
+            }finally{await page.evaluate(()=>window.__france3d.setScanPaused(false));}
+            await page.waitForFunction(f=>window.__france3d.renderer.info.render.frame>f&&!window.__france3d.renderer.getContext().isContextLost(),frameBeforePanel,{timeout:30000});
             // Wait for the real terrain load to finish, rather than entering during teleport.
             await page.waitForFunction(()=>window.__france3d?.stats()?.busy===false,null,{timeout:90000});
             // Inject only a synthetic nearby building fixture; no real private interior is inferred.
@@ -594,9 +604,17 @@ jobs:
               assert.equal(await p2.getByText('Test Alice · à pied',{exact:true}).count(),0);
               assert.equal(await second.evaluate(()=>window.__france3d.remotes.avatars.size),0);
               assert.deepEqual(runtimeErrors,[]);
+              await page.bringToFront();
+              await p1.getByRole('button',{name:'Fermer le salon'}).click();
+              await p1.getByLabel('Code du salon').waitFor({state:'hidden',timeout:30000});
+              created=false;
+              await page.close();
+              await second.bringToFront();
+              const beforeFrame=await second.evaluate(()=>window.__france3d.renderer.info.render.frame);
               await second.evaluate(()=>window.__france3d.setScanPaused(false));
-              await second.waitForTimeout(500);
+              await second.waitForFunction(frame=>window.__france3d.renderer.info.render.frame>frame&&!window.__france3d.renderer.getContext().isContextLost(),beforeFrame,{timeout:30000});
               await second.screenshot({path:process.env.RUNNER_TEMP+'/niko-connect.png'});
+              assert.deepEqual(runtimeErrors,[]);
               console.log('Two browser sessions: room, avatar registry, chat, block verified');
             } finally {
               if(created){await page.bringToFront();await p1.getByRole('button',{name:'Fermer le salon'}).click().catch(()=>{});await page.waitForTimeout(1000);}
@@ -661,8 +679,13 @@ jobs:
           const browser=await chromium.launch({channel:"chrome",args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
           try{
             for(const viewport of [{width:1280,height:800},{width:390,height:844},{width:360,height:665},{width:320,height:568},{width:844,height:390}]){
-              const context=await browser.newContext({locale:"fr-FR",reducedMotion:"no-preference",viewport,hasTouch:viewport.width!==1280});
+              const context=await browser.newContext({locale:"fr-FR",reducedMotion:"no-preference",serviceWorkers:"block",viewport,hasTouch:viewport.width!==1280});
               const page=await context.newPage();
+              const mapPng=Buffer.from(await page.evaluate(()=>{const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d");g.fillStyle="#374d31";g.fillRect(0,0,256,256);return c.toDataURL("image/png").split(",")[1];}),"base64");
+              const tileHandler=route=>route.fulfill({status:200,contentType:"image/png",body:mapPng});
+              await context.route("https://gibs.earthdata.nasa.gov/**",tileHandler);
+              await context.route(/^https:\/\/data\.geopf\.fr\/wmts\?/,tileHandler);
+              await context.route(/^https:\/\/api\.panoramax\.xyz\/api\/search\?/,route=>route.fulfill({status:200,json:{type:"FeatureCollection",features:[]},headers:{"access-control-allow-origin":"*"}}));
               const errors=[],shaderErrors=[];
               page.on("pageerror",e=>errors.push(e.message));
               page.on("console",m=>{if(/WebGLProgram.*(Error|error)|Shader Error|VALIDATE_STATUS|Stadium render failed/.test(m.text()))shaderErrors.push(m.text());});
@@ -672,7 +695,7 @@ jobs:
               await page.waitForFunction(()=>window.__france3d.scanDiagnostics().frames>1);
               await page.getByTestId("travel-overlay").waitFor({state:"hidden",timeout:60000});
               const tools=page.getByRole("button",{name:"Outils",exact:true});
-              const openTools=async()=>{if(await tools.isVisible())await tools.click();};
+              const openTools=async()=>{if(await tools.isVisible()&&(await tools.getAttribute("aria-expanded"))==="false")await tools.click();};
               if(viewport.width!==1280){
                 const nav=page.getByTestId("niko-dock");
                 assert.equal(await nav.getByRole("button").count(),6);
