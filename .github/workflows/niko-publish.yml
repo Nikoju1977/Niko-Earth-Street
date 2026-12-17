@@ -245,6 +245,9 @@ jobs:
             await page.getByRole('button',{name:'Fermer le panneau'}).click();
             await page.setViewportSize({width:640,height:480});
             console.log('Quick dock, mobile viewport, interior raycast and exit verified',cloud.points.length);
+            // The main world has passed render/exit checks. Pause its software WebGL while testing other pages.
+            await page.evaluate(()=>window.__france3d.setScanPaused(true));
+            try {
             // Explicit opt-in handoff from independent engine, without sending private scans.
             const bridgePage=await browser.newPage({locale:'fr-FR',viewport:{width:390,height:844}});
             try {
@@ -276,6 +279,9 @@ jobs:
               await metro.getByTestId('niko-reality-bridge').getByText(/Hauteur : 7.0 m/).waitFor();
               console.log('Integrated metrology fixture selection, negative DEM and return to immersive game verified');
             }finally{await metro.close();}
+            }finally{await page.bringToFront();await page.evaluate(()=>window.__france3d.setScanPaused(false));}
+            const afterMetro=await page.evaluate(()=>window.__france3d.renderer.info.render.frame);
+            await page.waitForFunction(f=>window.__france3d.renderer.info.render.frame>f&&!window.__france3d.renderer.getContext().isContextLost(),afterMetro,{timeout:30000});
 
             // Test navigation and image rendering with deterministic provider fixtures.
             await page.setViewportSize({width:390,height:844});
