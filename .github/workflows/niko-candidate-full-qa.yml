@@ -54,11 +54,16 @@ jobs:
           const browser=await chromium.launch({channel:"chrome",args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
           try{
             for(const viewport of [{width:1280,height:800},{width:390,height:844},{width:360,height:665},{width:320,height:568},{width:844,height:390}]){
-              const context=await browser.newContext({locale:"fr-FR",reducedMotion:"no-preference",viewport,hasTouch:viewport.width!==1280});
+              const context=await browser.newContext({locale:"fr-FR",reducedMotion:"no-preference",serviceWorkers:"block",viewport,hasTouch:viewport.width!==1280});
               // Exercise the real drawer and street panel, not the availability of the external catalogue.
-              await context.route("https://api.panoramax.xyz/api/search?**", route =>
-                route.fulfill({json:{type:"FeatureCollection",features:[]},headers:{"access-control-allow-origin":"*"}}));
+              await context.route(/^https:\/\/api\.panoramax\.xyz\/api\/search\?/, route =>
+                route.fulfill({status:200,json:{type:"FeatureCollection",features:[]},headers:{"access-control-allow-origin":"*"}}));
               const page=await context.newPage();
+              // Isolate satellite navigation from live tile latency; keep real clicks and UI assertions.
+              const mapPng=Buffer.from(await page.evaluate(()=>{const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d");g.fillStyle="#374d31";g.fillRect(0,0,256,256);return c.toDataURL("image/png").split(",")[1];}),"base64");
+              const tileHandler=route=>route.fulfill({status:200,contentType:"image/png",body:mapPng});
+              await context.route("https://gibs.earthdata.nasa.gov/**",tileHandler);
+              await context.route(/^https:\/\/data\.geopf\.fr\/wmts\?/,tileHandler);
               const errors=[],shaderErrors=[];
               page.on("pageerror",e=>errors.push(e.message));
               page.on("console",m=>{if(/WebGLProgram.*(Error|error)|Shader Error|VALIDATE_STATUS|Stadium render failed/.test(m.text()))shaderErrors.push(m.text());});
@@ -93,7 +98,9 @@ jobs:
               const dock=await page.getByTestId("niko-dock").boundingBox(),map=await satellite.boundingBox();assert(dock&&map&&map.y>=dock.y+dock.height-1,"satellite overlaps menu");
               await satellite.getByRole("button",{name:"Retour 3D"}).click();await satellite.waitFor({state:"hidden"});
               await openTools();
+              const streetResponse=page.waitForResponse(r=>r.url().startsWith("https://api.panoramax.xyz/api/search?")&&r.status()===200);
               await page.getByRole("button",{name:"Photos de rue Panoramax",exact:true}).click();
+              await streetResponse;
               const street=page.getByTestId("street-photos");await street.waitFor();const sr=await street.boundingBox();assert(sr&&sr.y>=dock.y+dock.height-1,"street panel overlaps menu");
               await street.getByText("Aucune photo compatible dans cette zone",{exact:true}).waitFor();
               await street.getByRole("button",{name:"Retour 3D",exact:true}).click();await street.waitFor({state:"hidden"});
