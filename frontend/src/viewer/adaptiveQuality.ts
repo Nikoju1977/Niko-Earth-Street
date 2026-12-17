@@ -26,10 +26,11 @@ export function sampleFrame(state:FrameWindow,now:number,active:boolean):{window
  * can make progress instead of submitting another frame immediately. */
 export function renderRestMs(costMs:number, menuOpen=false):number {
  if (!Number.isFinite(costMs)||costMs<0)return 0;
- const base=menuOpen?32:0;
- // Exceptionally expensive software/GPU frames need an actual input window.
- if(costMs>=250)return Math.max(base,Math.min(300,Math.ceil(costMs/2)));
- return Math.max(base,costMs>=40?Math.min(96,Math.ceil(costMs/3)):0);
+ // While a panel is open, favor DOM input over background 3D updates.
+ // Expensive frames receive a longer but bounded rest to let pointer/layout work run.
+ if(menuOpen)return Math.max(100,Math.min(1000,Math.ceil(costMs*2)));
+ if(costMs>=250)return Math.min(300,Math.ceil(costMs/2));
+ return costMs>=40?Math.min(96,Math.ceil(costMs/3)):0;
 }
 
 /** Preserve the existing deadline while allowing the DOM to commit mode/menu changes. */
