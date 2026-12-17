@@ -1,5 +1,9 @@
 /** Bounded radial joystick and device-aware rendering budgets. */
 export type GraphicsMode = "auto" | "smooth" | "detail";
+const RENDER_SCALE = [1,.85,.7,.58,.48];
+// Mobile Auto renders below the CSS grid under load. Keep more edge samples
+// without changing its peak pixel cap or the dedicated Fluidité preset.
+const MOBILE_AUTO_SCALE = [1,.9,.78,.67,.57];
 export function stick(x:number,y:number,dead=0.12): {x:number;y:number} {
   if(!Number.isFinite(x)||!Number.isFinite(y))return {x:0,y:0};
   dead=Number.isFinite(dead)?Math.max(0,Math.min(.95,dead)):.12;
@@ -20,7 +24,7 @@ export function renderBudget(w:number,h:number,dpr:number,mode:GraphicsMode,leve
   const maxPixels=mobile?(mode==="detail"?1600000:1050000):3600000;
   w=Number.isFinite(w)&&w>0?w:1;h=Number.isFinite(h)&&h>0?h:1;dpr=Number.isFinite(dpr)&&dpr>0?dpr:1;level=Number.isFinite(level)?level:0;
   const cap=mode==="smooth"?1:mode==="detail"?2:mobile?1.15:1.75;
-  const factors=[1,.85,.7,.58,.48];
+  const factors=mobile&&mode==="auto"?MOBILE_AUTO_SCALE:RENDER_SCALE;
   const area=w*h;
   // Avoid w*h overflowing for finite extreme dimensions, which would zero the budget.
   const budget=Number.isFinite(area)?Math.sqrt(maxPixels/Math.max(1,area)):Math.sqrt(maxPixels/w)/Math.sqrt(h);
