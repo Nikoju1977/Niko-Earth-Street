@@ -13,7 +13,7 @@ import { createGroundFacade,createResidentialFacade, type Materials } from "./ma
 import {CONIFER_PROFILE,CONIFER_PROFILE_COARSE,canopyRadius} from "./landscapeDetail";
 import { sampleGrid } from "./terrain";
 import { inOrthoRegion, loadPhotoTile } from "./ignOrtho";
-import {visualBudget, residentPhotoSize,showSurfaceRoad,type GraphicsMode} from "./motion";
+import {visualBudget, residentPhotoSize,showSurfaceRoad,canopyTier,type GraphicsMode} from "./motion";
 import { globalToLonLat } from "./geo";
 
 export type TileStatus = "none" | "queued" | "anticipated" | "loading" | "ready" | "error";
@@ -78,7 +78,11 @@ function makeCanopy(detail:number){
  geo.scale(1,1.15,.88).translate(0,1.2,0);
  return geo;
 }
-const deciduousGeo=makeCanopy(1),deciduousDetailGeo=makeCanopy(3);
+const deciduousGeo=makeCanopy(1),deciduousDetailGeo=makeCanopy(3),deciduousMinimalGeo=makeCanopy(0);
+const coniferMinimalGeo=new THREE.LatheGeometry([[0,0],[1,0],[.68,.8],[.42,1.5],[0,2.6]].map(([r,y])=>new THREE.Vector2(r,y)),4);
+function canopyGeometry(kind:"conifer"|"leafy",tier:ReturnType<typeof canopyTier>){
+ return kind==="conifer"?(tier==="detail"?coniferGeo:tier==="coarse"?coniferCoarseGeo:coniferMinimalGeo):(tier==="detail"?deciduousDetailGeo:tier==="coarse"?deciduousGeo:deciduousMinimalGeo);
+}
 const LEAFY = ["#57743c","#456333","#6b8144","#38572e"].map(c=>new THREE.Color(c));
 const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1, 5).translate(0, 0.5, 0);
 const poolGeo = new THREE.PlaneGeometry(13, 13);
@@ -133,7 +137,22 @@ export class TileManager {
   private photoRetry = new Map<Entry,number>();
   private photoMobile=window.matchMedia("(pointer:coarse)").matches;
   private photoBudget=visualBudget("auto",0,this.photoMobile);
-  setVisualBudget(mode:GraphicsMode,level:number){this.photoBudget=visualBudget(mode,level,this.photoMobile);}
+  private canopyMode:GraphicsMode="auto";
+  private canopyLevel=0;
+  setVisualBudget(mode:GraphicsMode,level:number){
+    this.photoBudget=visualBudget(mode,level,this.photoMobile);
+    if(this.canopyMode===mode&&this.canopyLevel===level)return;
+    this.canopyMode=mode;this.canopyLevel=level;
+    for(const entry of this.tiles.values()){
+      const tier=canopyTier(mode,level,entry.lod,this.hideTrees);
+      for(const child of entry.group?.children??[]){
+        if(!(child instanceof THREE.InstancedMesh))continue;
+        const kind=child.userData.canopy;
+        const geo=kind==="conifer"||kind==="leafy"?canopyGeometry(kind,tier):null;
+        if(geo&&child.geometry!==geo){child.geometry=geo;child.computeBoundingSphere();}
+      }
+    }
+  }
   setPhotoTerrain(enabled:boolean) {
     this.photoEnabled=enabled;
     if(!enabled) {this.photoJob?.ctrl.abort();for(const e of [...this.photoMaps.keys()])this.restorePhoto(e);this.photoRetry.clear();}
@@ -575,8 +594,10 @@ export class TileManager {
       // moins par tuile sur les 40 tuiles de la couronne.
       const withTrunk = !this.hideTrees;
       const trunks = withTrunk ? new THREE.InstancedMesh(trunkGeo, this.mats.trunk, n) : null;
-      const conifer=new THREE.InstancedMesh(e.lod==='detail'&&!this.hideTrees?coniferGeo:coniferCoarseGeo,this.mats.leaves,n);
-      const leafy=new THREE.InstancedMesh(e.lod==='detail'&&!this.hideTrees?deciduousDetailGeo:deciduousGeo,this.mats.leaves,n);
+      const tier=canopyTier(this.canopyMode,this.canopyLevel,e.lod,this.hideTrees);
+      const conifer=new THREE.InstancedMesh(canopyGeometry("conifer",tier),this.mats.leaves,n);
+      const leafy=new THREE.InstancedMesh(canopyGeometry("leafy",tier),this.mats.leaves,n);
+      conifer.userData.canopy="conifer";leafy.userData.canopy="leafy";
       const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),s=new THREE.Vector3(),p=new THREE.Vector3();
       let nc=0,nl=0;
       for(let i=0;i<n;i++){

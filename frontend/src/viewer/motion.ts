@@ -61,3 +61,14 @@ export function photoTextureBytes(size:number){
 export function showSurfaceRoad(photoSize:number,altitude:number):boolean {
  return !Number.isFinite(altitude)||altitude<45||photoSize<2048;
 }
+
+/** Reduce canopy geometry under load without changing tree positions or collision data. */
+export function canopyTier(mode:GraphicsMode,level:number,lod:"detail"|"coarse",fly:boolean):"detail"|"coarse"|"minimal"{
+ const q=Number.isFinite(level)?Math.max(0,Math.min(4,level)):4;
+ if(mode==="smooth"||q>=3)return "minimal";
+ if(fly||lod==="coarse"||q>=2)return "coarse";
+ return "detail";
+}
+export function detailedCanopy(mode:GraphicsMode,level:number,lod:"detail"|"coarse",fly:boolean):boolean{
+ return canopyTier(mode,level,lod,fly)==="detail";
+}
