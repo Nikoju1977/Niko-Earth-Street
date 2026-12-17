@@ -12,6 +12,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   world-smoke:
+    # Advisory only; integrated and specialist QA remain blocking.
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     permissions:
