@@ -61,3 +61,8 @@ export function photoTextureBytes(size:number){
 export function showSurfaceRoad(photoSize:number,altitude:number):boolean {
  return !Number.isFinite(altitude)||altitude<45||photoSize<2048;
 }
+
+/** Reduce canopy geometry under load without changing tree positions or collision data. */
+export function detailedCanopy(mode:GraphicsMode,level:number,lod:"detail"|"coarse",fly:boolean):boolean{
+ return lod==="detail"&&!fly&&mode!=="smooth"&&Number.isFinite(level)&&level<2;
+}
